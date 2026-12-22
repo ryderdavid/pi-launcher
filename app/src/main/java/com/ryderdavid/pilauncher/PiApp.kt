@@ -27,6 +27,7 @@ import com.ryderdavid.pilauncher.pi.Secret
 import com.ryderdavid.pilauncher.pi.Store
 import com.ryderdavid.pilauncher.safe.CrashGuard
 import com.ryderdavid.pilauncher.safe.SafeActivity
+import com.ryderdavid.pilauncher.widgets.Widgets
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +87,7 @@ class Parts(context: Context, apps: Apps? = null, client: Client = Client(), lin
     /** The emulator has no Tailscale of its own and uses the Mac's, so only the trial app goes without. */
     private val vpn = { BuildConfig.DEBUG || network?.getNetworkCapabilities(network.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
     val house = House(scope, store, mac, houseKey ?: KeystoreSecret(context.getSharedPreferences("link", Context.MODE_PRIVATE), "house"), prints, way = SafeWay(vpn), io = io)
+    val widgets = Widgets(context, scope, store, mac, { screen }, io)
     val chats = Chats(scope, store, mac, io)
     val reading = Reading(scope, store, mac, File(context.noBackupFilesDir, "reading"), io, free = { network?.isActiveNetworkMetered == false })
     val alerts = Alerts(context, mac).also { alerts -> mac.onChange = alerts::follow }

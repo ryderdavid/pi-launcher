@@ -62,6 +62,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -133,6 +135,17 @@ import com.ryderdavid.pilauncher.ui.LocalApps
 import com.ryderdavid.pilauncher.ui.Pi
 import com.ryderdavid.pilauncher.ui.PiTheme
 import com.ryderdavid.pilauncher.ui.Role
+import com.ryderdavid.pilauncher.widgets.AddActions
+import com.ryderdavid.pilauncher.widgets.AddPage
+import com.ryderdavid.pilauncher.widgets.AppWidget
+import com.ryderdavid.pilauncher.widgets.ChangeActions
+import com.ryderdavid.pilauncher.widgets.ChangeSheet
+import com.ryderdavid.pilauncher.widgets.OfferLook
+import com.ryderdavid.pilauncher.widgets.Offers
+import com.ryderdavid.pilauncher.widgets.WidgetActions
+import com.ryderdavid.pilauncher.widgets.WidgetBoard
+import com.ryderdavid.pilauncher.widgets.Widgets
+import com.ryderdavid.pilauncher.widgets.nameOf
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -177,6 +190,7 @@ class MainActivity : ComponentActivity() {
         parts.alerts.watching = true
         parts.mac.follow()
         parts.house.follow()
+        parts.widgets.listen()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
     }
     override fun onStop() {
@@ -186,7 +200,14 @@ class MainActivity : ComponentActivity() {
         parts.alerts.watching = false
         parts.mac.rest()
         parts.house.rest()
+        parts.widgets.rest()
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
+    }
+
+    /** Android starts a widget's own questions for this screen, and answers it the old way. */
+    @Deprecated("Android has no newer way for widgets")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == Widgets.SET_UP) parts.widgets.placed(resultCode == RESULT_OK) else @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
     }
 
     private fun placeIn(intent: Intent): String? = when (intent.action) {
@@ -222,6 +243,8 @@ private const val HOUSE = "house"
 private const val TONIGHT = "tonight"
 /** Everything in one room. */
 private const val ROOM = "room:"
+/** Choosing a widget, for a new place or for the one that is named. */
+private const val ADD = "add:"
 private fun pagePlace(chat: String?, url: String) = "$PAGE${chat.orEmpty()}|$url"
 private fun chatOfPage(place: String) = place.removePrefix(PAGE).substringBefore('|').ifEmpty { null }
 private fun urlOfPage(place: String) = place.substringAfter('|')
@@ -232,6 +255,8 @@ private fun placeOf(subject: String) = if (subject.startsWith("talk:")) CHAT + s
 @Composable
 private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Unit) {
     var path by rememberSaveable { mutableStateOf(listOf(MAIN)) }
+    /** A widget was just added on this phone. */
+    var justAdded by rememberSaveable { mutableStateOf(false) }
     val place = path.last()
     val go = { to: String -> if (path.last() != to) path = path + to }
     val back = { if (path.size > 1) path = path.dropLast(1) }
@@ -323,7 +348,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val chat: @Composable (String, Boolean) -> Unit = { id, beside ->
         Ask(
             parts, id, now, minute.time, act, { to -> path = path.takeWhile { it != place } + (CHAT + to) }, if (beside) ({ path = path.map { if (it == pageAt) pagePlace(null, urlOfPage(it)) else it } }) else ({ path = listOf(MAIN, SEARCH) }),
-            if (beside) null else back, draft(CHAT + id), pickedIn(picked, id), if (posture.open && pageAt != null) askPage else null,
+            if (beside) null else back, draft(CHAT + id), pickedIn(picked, id), if (posture.open && pageAt != null) askPage else null, { justAdded = true; path = listOf(MAIN, HOUSE) },
         ) { n -> picked = "$id/$n"; if (!posture.open || pageAt != null) go(SOURCE + id) }
     }
     val source: @Composable (String, Boolean) -> Unit = { id, beside ->
@@ -334,10 +359,32 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val clockOf = com.ryderdavid.pilauncher.ask.rememberClock().let { clock -> { at: Long -> clock.time(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()) } }
     val houseAct = remember(parts, mac.paired == null) {
         val home = parts.house
-        HouseActions(home::flip, { home.flip(it) }, home::dim, home::run, home::heat, home::shut, { thing -> parts.scope.launch { home.open(thing) } }, home::blind, { go(ROOM + it.id) }, { go(TONIGHT) }, connect = { go(CONNECT) }.takeIf { mac.paired == null })
+        HouseActions(home::flip, { home.flip(it) }, home::dim, home::run, home::heat, home::shut, { thing -> parts.scope.launch { home.open(thing) } }, home::blind, { go(ROOM + it.id) }, { go(TONIGHT) }, add = { go(ADD) }, connect = { go(CONNECT) }.takeIf { mac.paired == null })
     }
     LifecycleResumeEffect(atHouse) { if (atHouse) parts.scope.launch { parts.house.lookAhead() }; onPauseOrDispose {} }
-    val homeList: @Composable () -> Unit = { HouseSide(mainAct, strip) { HouseList(house, evening, minute.time, clockOf, houseAct) } }
+    val widgets = parts.widgets
+    val board by widgets.all.collectAsStateWithLifecycle()
+    val answers by widgets.answers.collectAsStateWithLifecycle()
+    val appsNow by widgets.changes.collectAsStateWithLifecycle()
+    var holding by rememberSaveable { mutableStateOf<String?>(null) }
+    val widgetAct = remember(parts, posture.open) { WidgetActions({ holding = it.key }, { go(ADD + it.key) }, { widgets.remove(it.key) }, { words -> askDesk(words) }, { phone, words -> if (!context.text(phone, words)) mac.notice(Notice("This phone has no app for text messages.")) }, parts.house::lastDay) }
+    LifecycleResumeEffect(atHouse) { val job = if (atHouse) parts.scope.launch { widgets.follow() } else null; onPauseOrDispose { job?.cancel() } }
+    val houseScroll = rememberScrollState()
+    // One that was added here goes at the end, so that is where to look. One from another phone moves nothing.
+    LaunchedEffect(justAdded, atHouse) { if (atHouse && justAdded) { delay(250); houseScroll.animateScrollTo(houseScroll.maxValue); justAdded = false } }
+    val homeList: @Composable () -> Unit = {
+        HouseSide(mainAct, strip, scroll = houseScroll) {
+            HouseList(house, evening, minute.time, clockOf, houseAct, empty = board.isEmpty()) {
+                WidgetBoard(board, answers, house, minute.time, clockOf, widgetAct, houseAct, { w, modifier -> key(appsNow) { widgets.info(w.app!!.id)?.let { AppWidget(widgets, w.app.id, it, w.size, modifier) } } }) { w -> appsNow; widgets.info(w.app!!.id) == null }
+            }
+        }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { widgets.allowed(it.resultCode == android.app.Activity.RESULT_OK) }
+    val adding: @Composable (String?) -> Unit = { instead ->
+        val offers by produceState<List<Offers>?>(null, appsNow) { value = widgets.offers() }
+        val done = { justAdded = instead == null; path = listOf(MAIN, HOUSE) }
+        AddPage(house, offers, mac.paired != null, clockOf, AddActions({ thing, size -> widgets.add(thing, size, instead); done() }, { offer, size -> widgets.add(offer, size, instead, permission::launch, done) }, { words, size -> widgets.ask(words, size, instead); done() }, widgetAct), back) { offer, modifier -> OfferLook(widgets, offer, modifier) }
+    }
     val later: @Composable (Boolean) -> Unit = { beside -> Tonight(house, evening, minute.time, clockOf, houseAct, close = if (beside) null else back) { if (!beside) strip(Modifier.padding(top = 8.dp)) } }
 
     // ---- Reading ----
@@ -372,7 +419,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
         !posture.open -> null
         place == MAIN || place == SEARCH -> yours
         atHouse && house.reach != Reach.None -> { { later(true) } }
-        place.startsWith(ROOM) -> homeList
+        place.startsWith(ROOM) || place.startsWith(ADD) -> homeList
         place.startsWith(PAGE) && web != null -> { { chatOfPage(place).let { id -> if (id != null) chat(id, true) else PageStart(draft(PAGE), askPage) } } }
         place.startsWith(READ) -> { { margin(readAt!!, true) } }
         place.startsWith(MARGIN) -> { { reading(readAt!!) } }
@@ -397,6 +444,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
                         place.startsWith(PAGE) && web != null -> WebSide(web, back, { outside(Uri.parse(web.url)) }, ask = if (posture.open || now.contact == Contact.NotPaired || now.contact == Contact.Revoked) null else ({ PageBar(draft(PAGE), askPage, chatOfPage(place)?.let { id -> { go(CHAT + id) } }) }))
                         place == HOUSE || place == TONIGHT && posture.open -> { BackHandler(onBack = back); homeList() }
                         place == TONIGHT -> later(false)
+                        place.startsWith(ADD) -> adding(place.removePrefix(ADD).ifEmpty { null })
                         place.startsWith(ROOM) -> {
                             val room = house.rooms.firstOrNull { it.id == place.removePrefix(ROOM) }
                             if (room == null) LaunchedEffect(place) { back() } else RoomPage(room, house, minute.time, houseAct, back) { if (!posture.open) strip(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) }
@@ -427,6 +475,12 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
             }
             Carried(carry)
         }
+    }
+    holding?.let { key ->
+        val at = board.indexOfFirst { it.key == key }
+        val widget = board.getOrNull(at)
+        if (widget == null) LaunchedEffect(key) { holding = null }
+        else ChangeSheet(nameOf(widget, answers[key]), widget.size, at == 0, at == board.lastIndex, ChangeActions({ widgets.size(key, it) }, { widgets.move(key, it) }, { holding = null; widgets.remove(key) }, { holding = null; widgets.again(key) }.takeIf { widget.answer?.sent == true }, { holding = null; widgets.setUp(widget) }.takeIf { widgets.canSetUp(widget) })) { holding = null }
     }
     held?.let { app ->
         val inDock = dock.any { it.id == app.id }
@@ -507,7 +561,7 @@ private fun android.content.Context.run(command: Command): Boolean = runCatching
 }.isSuccess
 
 @Composable
-private fun Ask(parts: Parts, id: String, now: Now, time: Long, cards: NowActions, openChat: (String) -> Unit, fresh: () -> Unit, close: (() -> Unit)?, draft: MutableState<String>, picked: Int?, /** Says it together with the page that is shown. */ askPage: ((String) -> Unit)?, source: (Int) -> Unit) {
+private fun Ask(parts: Parts, id: String, now: Now, time: Long, cards: NowActions, openChat: (String) -> Unit, fresh: () -> Unit, close: (() -> Unit)?, draft: MutableState<String>, picked: Int?, /** Says it together with the page that is shown. */ askPage: ((String) -> Unit)?, /** The answer became a widget. */ kept: () -> Unit, source: (Int) -> Unit) {
     val chats = parts.chats
     val context = LocalContext.current
     val talk by chats.open.collectAsStateWithLifecycle()
@@ -519,7 +573,7 @@ private fun Ask(parts: Parts, id: String, now: Now, time: Long, cards: NowAction
     val texts by chats.texts.collectAsStateWithLifecycle()
     val act = remember(id, askPage, source) {
         AskActions(
-            say = { askPage?.invoke(it) ?: chats.say(it, id) }, source = source, stop = chats::stop, giveTo = { chats.giveTo(it.id) }, again = chats::again, takeBack = chats::takeBack, carryOn = chats::carryOn, set = chats::put, fresh = fresh, openChat = openChat,
+            say = { askPage?.invoke(it) ?: chats.say(it, id) }, source = source, stop = chats::stop, widget = { parts.widgets.keep(id); kept() }, giveTo = { chats.giveTo(it.id) }, again = chats::again, takeBack = chats::takeBack, carryOn = chats::carryOn, set = chats::put, fresh = fresh, openChat = openChat,
             studio = { chats.open.value?.let { context.shareWithStudio(summary(it)) } }, lookEarlier = chats::refresh, look = { parts.mac.look() }, text = { phone, words -> if (!context.text(phone, words)) parts.mac.notice(Notice("This phone has no app for text messages.")) },
         )
     }

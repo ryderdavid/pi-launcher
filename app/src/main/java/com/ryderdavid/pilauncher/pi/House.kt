@@ -23,6 +23,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -92,6 +93,9 @@ data class HouseNow(val reach: Reach = Reach.None, val seen: Long? = null, val r
 }
 internal val MOVING = setOf("locking", "unlocking", "opening", "closing")
 
+/** What something was at one moment. */
+@Immutable data class Past(val at: Long, val value: Double)
+
 @Immutable @Serializable
 data class Change(val id: String, val state: String? = null, val brightness: Int? = null, val temperature: Double? = null)
 @Immutable @Serializable
@@ -146,7 +150,8 @@ class House(
     private fun forget() {
         access = null
         secret.forget()
-        rest()
+        following?.cancel(); following = null
+        // Whoever is looking keeps looking: the next Mac may know a house too.
         state.value = HouseNow(); night.value = null
     }
 
@@ -159,7 +164,7 @@ class House(
     /** While the home screen is in front. */
     fun follow() {
         wanted = true
-        if (asking?.isActive != true) asking = scope.launch { mac.now.map { it.contact == Contact.Good }.distinctUntilChanged().collect { if (it) askMac() } }
+        if (asking?.isActive != true) asking = scope.launch { mac.now.map { mac.paired.takeIf { _ -> it.contact == Contact.Good } }.distinctUntilChanged { was, now -> was === now }.collect { if (it != null) askMac() } }
         connect()
     }
     fun rest() { wanted = false; asking?.cancel(); asking = null; following?.cancel(); following = null; keep(); state.update { if (it.reach == Reach.Live) it.copy(reach = Reach.Coming, wants = emptyMap()) else it } }
@@ -180,7 +185,7 @@ class House(
                 if (moved) { following?.cancel(); following = null }
                 if (wanted) connect()
             }
-            is Answer.Refused -> if (answer.why.code == "no_house" && access != null) { store[KEPT] = ""; val follow = wanted; forget(); if (follow) { wanted = true } }
+            is Answer.Refused -> if (answer.why.code == "no_house" && access != null) { store[KEPT] = ""; forget() }
             Answer.Unreachable, null -> {}
         }
         lookAhead()
@@ -224,6 +229,7 @@ class House(
         private lateinit var socket: WebSocket
         private var next = 100
         private val answers = java.util.concurrent.ConcurrentHashMap<Int, CompletableDeferred<String?>>()
+        private val told = java.util.concurrent.ConcurrentHashMap<Int, CompletableDeferred<JsonElement?>>()
         private val raw = HashMap<String, Pair<String, JsonObject>>()
         private var rooms = emptyList<HouseRoom>()
         private var roomOf = emptyMap<String, String>()
@@ -250,6 +256,7 @@ class House(
                 if (session === this) session = null
                 socket.cancel()
                 answers.values.forEach { it.complete(DROPPED) }
+                told.values.forEach { it.complete(null) }
             }
         }
         private suspend fun hello(): Boolean? {
@@ -269,7 +276,7 @@ class House(
         private fun hear(said: JsonObject) {
             val id = said["id"]?.let { (it as? JsonPrimitive)?.intOrNull }
             when (said.text("type")) {
-                "result" -> if (id != null && id < 5) { lists[id] = said["result"]; if (lists.size == 4) { place(); show(raw.keys) } } else answers.remove(id)?.complete(if ((said["success"] as? JsonPrimitive)?.booleanOrNull == true) null else REFUSED)
+                "result" -> if (id != null && id < 5) { lists[id] = said["result"]; if (lists.size == 4) { place(); show(raw.keys) } } else told.remove(id)?.complete(said["result"]) ?: answers.remove(id)?.complete(if ((said["success"] as? JsonPrimitive)?.booleanOrNull == true) null else REFUSED)
                 "event" -> {
                     val event = said["event"] as? JsonObject ?: return
                     val changed = HashSet<String>()
@@ -312,6 +319,15 @@ class House(
             }
         }
 
+        /** Asks for something to read. Null when nothing came. */
+        suspend fun read(type: String, fill: JsonObjectBuilder.() -> Unit): JsonElement? {
+            val answer = CompletableDeferred<JsonElement?>()
+            val id = synchronized(answers) { next++ }
+            told[id] = answer
+            if (!socket.send(buildJsonObject { put("id", id); put("type", type); fill() }.toString())) { told.remove(id); return null }
+            return withTimeoutOrNull(ANSWER) { answer.await() }.also { told.remove(id) }
+        }
+
         /** Null when Home Assistant took it. Otherwise why not. */
         suspend fun call(domain: String, service: String, ids: List<String>, data: JsonObject): String? {
             val answer = CompletableDeferred<String?>()
@@ -323,6 +339,34 @@ class House(
             }.toString())
             if (!sent) { answers.remove(id); return DROPPED }
             return withTimeoutOrNull(ANSWER) { answer.await() ?: "" }?.ifEmpty { null } ?: if (answer.isCompleted) answer.await() else SILENT
+        }
+    }
+
+    // ---- Looking back ----
+
+    /** How something was over the last day, evenly spaced and oldest first. Null when it can't be read now. */
+    suspend fun lastDay(id: String): List<Past>? {
+        val line = session ?: return null
+        val heat = state.value.things[id]?.kind == Kind.Heat
+        val to = time(); val from = to - DAY
+        val got = withContext(io) {
+            line.read("history/history_during_period") {
+                put("start_time", java.time.Instant.ofEpochMilli(from).toString()); put("end_time", java.time.Instant.ofEpochMilli(to).toString())
+                put("entity_ids", JsonArray(listOf(JsonPrimitive(id)))); put("minimal_response", !heat); put("no_attributes", !heat); put("significant_changes_only", false)
+            }
+        } as? JsonObject ?: return null
+        val rows = (got[id] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { row ->
+            val value = if (heat) (row["a"] as? JsonObject)?.number("current_temperature") else row.text("s")?.toDoubleOrNull()
+            // Home Assistant leaves out when it was changed if that is when it was updated.
+            (row.number("lu") ?: row.number("lc"))?.let { at -> value?.let { Past((at * 1000).toLong(), it) } }
+        }.sortedBy { it.at }
+        if (rows.isEmpty()) return emptyList()
+        var next = 0
+        var value: Double? = null
+        return (0..STEPS).mapNotNull { step ->
+            val at = from + DAY * step / STEPS
+            while (next < rows.size && rows[next].at <= at) value = rows[next++].value
+            value?.let { Past(at, it) }
         }
     }
 
@@ -431,6 +475,8 @@ class House(
         const val PATIENCE = 3_000L
         private const val SLOW = 15_000L
         private const val SLOWER = 40_000L
+        private const val DAY = 86_400_000L
+        private const val STEPS = 48
         private val PAUSES = longArrayOf(500, 1_000, 3_000, 10_000, 30_000)
         private val EMPTY = JsonObject(emptyMap())
         const val LOOK_ONLY = "Pi is set to look only, so nothing in the house changes. Run \"pi-launcher hands-off off\" on your Mac to use it."

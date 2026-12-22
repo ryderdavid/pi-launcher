@@ -109,6 +109,7 @@ import com.ryderdavid.pilauncher.ui.ago
 class AskActions(
     val say: (String) -> Unit = {}, val stop: () -> Unit = {}, val giveTo: (Role) -> Unit = {}, val again: (String) -> Unit = {}, /** Gives back the words that never arrived. */ val takeBack: (String) -> String? = { null },
     val carryOn: (String) -> Unit = {}, val set: (key: String, name: String, state: BlockState) -> Unit = { _, _, _ -> },
+    /** Keeps the answer on the owner's page. */ val widget: () -> Unit = {},
     val fresh: () -> Unit = {}, val openChat: (String) -> Unit = {}, val studio: () -> Unit = {}, val lookEarlier: () -> Unit = {}, val look: suspend () -> Unit = {},
     /** Shows where a reason comes from. */ val source: (Int) -> Unit = {},
     /** Opens a text message with the words filled in. */ val text: (phone: String, words: String) -> Unit = { _, _ -> },
@@ -148,7 +149,7 @@ fun AskScreen(talk: Talk, blocks: Map<String, BlockState>, now: Now, earlier: Li
                     Column(Modifier.fillMaxWidth().heightIn(min = room), Arrangement.spacedBy(14.dp)) {
                         answerFirst(talk.parts.drop(turn)).forEach { key(it.key) { show(it) } }
                         if (talk.busy && (newest is Part.Mine || newest is Part.Passed || newest == null || (newest is Part.Words && !newest.open) || newest is Part.Blocks || newest is Part.Why || newest is Part.Without || (newest is Part.Looked && newest.tools.none { it.state == Check.State.Busy }))) Thinking(role)
-                        if (!talk.busy && (newest as? Part.Mine)?.problem == null) Others(role, act.giveTo)
+                        if (!talk.busy && (newest as? Part.Mine)?.problem == null) Others(role, act.giveTo, if (canKeep(talk)) act.widget else null)
                     }
                 }
             }
@@ -284,9 +285,15 @@ private fun EntryPart(key: String, now: Now, time: Long, act: NowActions, look: 
     }
 }
 
-/** Who else could take this. One tap and they do. */
+/** There is an answer, and it is whole. */
+private fun canKeep(talk: Talk) = !talk.busy && talk.parts.indexOfLast { it is Part.Words || it is Part.Blocks } > talk.parts.indexOfLast { it is Part.Mine }
+
+/** What else could be done with this. One tap and it is. */
 @Composable
-private fun Others(role: Role, giveTo: (Role) -> Unit) = FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+private fun Others(role: Role, giveTo: (Role) -> Unit, widget: (() -> Unit)?) = FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+    if (widget != null) Row(Modifier.clip(RoundedCornerShape(24.dp)).background(Pi.colors.tile).clickable(role = SemanticRole.Button, onClick = widget).heightIn(min = 48.dp).padding(start = 13.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Glyph(Paths.grid, 20.dp); Text("Keep as a widget", style = Type.label)
+    }
     Role.entries.filter { it != Role.Pi && it != role }.forEach { other ->
         Row(Modifier.clip(RoundedCornerShape(24.dp)).background(Pi.colors.tile).clickable(role = SemanticRole.Button) { giveTo(other) }.heightIn(min = 48.dp).padding(start = 9.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             RoleMark(other, 28.dp); Text("Ask ${other.title}", style = Type.label)
@@ -316,6 +323,7 @@ private fun MoreSheet(talk: Talk, earlier: List<ChatLine>, time: Long, act: AskA
 
 @Composable
 fun MoreList(talk: Talk, earlier: List<ChatLine>, time: Long, act: AskActions, close: () -> Unit) = Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+    if (canKeep(talk)) TapRow("Keep as a widget", { close(); act.widget() }, detail = "Stays on your page and is kept up to date", start = { Glyph(Paths.grid, 24.dp) })
     if (talk.parts.any { it is Part.Words }) TapRow("Continue in Pi Studio", { close(); act.studio() }, detail = "Shares what was said here", start = { Glyph(Paths.share, 24.dp) })
     val others = earlier.filter { it.id != talk.id }
     if (others.isNotEmpty()) Text("Earlier", style = Type.label, modifier = Modifier.padding(top = 10.dp).semantics { heading() })

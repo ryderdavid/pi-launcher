@@ -30,6 +30,8 @@ class FakeHouse {
     /** Things that take an order and then do nothing. */
     val stubborn = CopyOnWriteArrayList<String>()
     @Volatile var key = KEY
+    /** What was, by hours ago. */
+    val past = java.util.concurrent.ConcurrentHashMap<String, List<Pair<Double, String>>>()
     /** How long a lock takes. */
     @Volatile var slow = 0L
     private val things = LinkedHashMap<String, Pair<String, JsonObject>>()
@@ -103,6 +105,12 @@ class FakeHouse {
                     calls += Called(service, ids, data)
                     result("""{"context":{"id":"1"}}""")
                     ids.filter { it !in stubborn }.forEach { act(it, service, data) }
+                }
+                "history/history_during_period" -> {
+                    val now = System.currentTimeMillis() / 1000.0
+                    val asked = said["entity_ids"]!!.jsonArray.single().jsonPrimitive.content
+                    val rows = past[asked].orEmpty().joinToString(",") { (hoursAgo, state) -> """{"s":"$state","lu":${now - hoursAgo * 3600}}""" }
+                    result(if (rows.isEmpty()) "{}" else """{"$asked":[$rows]}""")
                 }
                 else -> webSocket.send("""{"id":$id,"type":"result","success":false,"error":{"code":"unknown_command","message":"Unknown command."}}""")
             }

@@ -194,6 +194,8 @@ class FakeMac {
             path == "/v1/chats" -> json(chatList)
             path == "/v1/house/access" -> access?.let { json(wire.encodeToString(it)) } ?: refusal(404, "no_house", "No house is connected on your Mac.")
             path == "/v1/house/evening" -> json(wire.encodeToString(evening))
+            path == "/v1/widgets" -> json(wire.encodeToString(widgets.toList()))
+            path.startsWith("/v1/widgets/") -> widget(request.method, path.split("/"))
             path == "/v1/days" -> json(wire.encodeToString(days))
             "/sources/" in path -> path.substringAfterLast('/').toInt().let { n -> sources[n]?.let { json(wire.encodeToString(com.ryderdavid.pilauncher.pi.Source(n, "", text = it))) } ?: refusal(410, "source_gone", "This is no longer kept on your Mac, so it can't be checked.") }
             path == "/v1/reading" -> json(wire.encodeToString(shelf.copy(at = System.currentTimeMillis())))
@@ -208,6 +210,18 @@ class FakeMac {
         }
     }
     private fun body(request: RecordedRequest) = (request.body?.utf8()?.ifEmpty { null }?.let { wire.parseToJsonElement(it) } as? JsonObject) ?: JsonObject(emptyMap())
+
+    /** Answers kept as widgets, by the rules of the service: the same id twice is one. */
+    val widgets = java.util.concurrent.CopyOnWriteArrayList<com.ryderdavid.pilauncher.widgets.KeptAnswer>()
+    var onWidget: (JsonObject) -> com.ryderdavid.pilauncher.widgets.KeptAnswer? = { null }
+    private fun widget(method: String, path: List<String>): MockResponse {
+        val id = path[3]
+        return when {
+            method == "DELETE" -> { widgets.removeIf { it.id == id }; MockResponse.Builder().code(204).build() }
+            method == "PUT" -> (widgets.firstOrNull { it.id == id } ?: onWidget(asked.last().second)?.copy(id = id)?.also { widgets += it })?.let { json(wire.encodeToString(it)) } ?: refusal(409, "nothing_said", "There is no answer to keep yet.")
+            else -> widgets.indexOfFirst { it.id == id }.let { at -> widgets[at] = widgets[at].copy(busy = true); json(wire.encodeToString(widgets[at]), 202) }
+        }
+    }
 
     private fun reading(request: RecordedRequest, path: List<String>): MockResponse {
         val id = path[3]

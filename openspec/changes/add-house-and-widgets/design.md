@@ -30,4 +30,6 @@ The service reads the house's own automations and Pi's jobs until morning (`GET 
 ## Risks
 
 - **Claude's widgets in another home app are unproven.** Try it, record it, and show other widgets either way.
+  - Tried on 22 December on a Galaxy A35 with Android 16. Claude offered eight widgets. "Chat" was placed and draws correctly. The four "Widget" sizes, which show something Claude made, disappeared from the list as soon as Claude's app ran: it switches them off itself, probably because nobody is signed in on that phone. So those are still unproven here. If they go while placed, the page offers the place again and takes them back when they return.
+  - Other apps on the same phone: Chrome's bookmark list loads, scrolls and answers taps; a widget with its own settings page opens it first, and backing out leaves nothing behind.
 - **Home Assistant commands during tests could switch real things.** Automated tests use a fake server. No test may touch the real house.

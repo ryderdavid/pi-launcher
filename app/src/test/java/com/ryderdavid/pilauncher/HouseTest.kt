@@ -93,6 +93,20 @@ class HouseTest {
         again.rest()
     }
 
+    @Test fun `paired again while looking`() {
+        start()
+        // The same Mac, set up afresh: the phone forgets the old one, and finds the house of the new one without a restart.
+        mac.feed = "feed-2"
+        until("the code") { kotlinx.coroutines.runBlocking { app.parts.mac.pair(mac.link()) } == com.ryderdavid.pilauncher.pi.Pairing.Done }
+        until("the house again") { app.parts.house.now.value.live }
+        see("2 lights on, locked up")
+        // And after leaving and coming back, which is what someone does when something seems stuck.
+        app.parts.mac.disconnect()
+        see("What do you look at every day?")
+        until("the code") { kotlinx.coroutines.runBlocking { app.parts.mac.pair(mac.link()) } == com.ryderdavid.pilauncher.pi.Pairing.Done }
+        until("the house again") { app.parts.house.now.value.live }
+    }
+
     @Test fun `Light tapped`() {
         start()
         assertEquals("Off", says("Kitchen"))

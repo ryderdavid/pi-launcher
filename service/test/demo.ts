@@ -13,6 +13,7 @@ import { defaultConfigFile, loadConfig } from "../src/config.ts";
 import { ROLES } from "../src/roster.ts";
 import { firebaseSender } from "../src/push.ts";
 import { FakeWeb, Library } from "./library.ts";
+import { HOUSE_KEY, HouseServer } from "./house-server.ts";
 import { MailWorld, PRIYA, use } from "./mail-world.ts";
 import { Search } from "./search-server.ts";
 import { list, outbox, propose } from "./world.ts";
@@ -46,7 +47,10 @@ web.picture = async () => ({ type: "image/png", bytes: png(900, 500) });
 const shelf = new Library(vault);
 shelf.write("Resources/Reading List.md", shelf.read().replace("### 2026-10\n", "- [ ] [Threat modelling a home network](https://lab.test/threats) — *Home Lab Weekly*, n.d. · added 2026-11-01\n- [ ] [Tool permissions that people actually read](https://agents.test/tools) — *Agents*, n.d. · added 2026-10-30\n### 2026-10\n"));
 let handsOff = false;
-const world = await MailWorld.open({ port, vault: { dir: vault }, search: { url: search.url, model: "quick" }, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }, { roles, actions: [outboxAppend, listAdd, door], tickMs: 1000, push, web, handsOff: () => handsOff });
+// An invented house. A phone on a cable needs its port too: adb reverse tcp:4398 tcp:4398
+const house = await new HouseServer().start(port - 1);
+house.slowMs = 400;
+const world = await MailWorld.open({ port, vault: { dir: vault }, search: { url: search.url, model: "quick" }, homeAssistant: { url: house.url, phoneUrl: house.url }, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }, { roles, actions: [outboxAppend, listAdd, door], tickMs: 1000, keys: { openrouter: "k1", anthropic: "k2", fastmail: "mail-key", homeassistant: HOUSE_KEY }, push, web, handsOff: () => handsOff });
 await world.call("PATCH", "/v1/settings", { quiet: { on: false, from: "22:30", to: "07:00" } });
 const say = (...words: unknown[]) => console.log(...words);
 let last = "";
@@ -120,10 +124,14 @@ const commands: Record<string, () => unknown> = {
   marks: () => { try { say(shelf.marks()); } catch { say("no highlights yet"); } },
   emptylist: () => (shelf.write("Resources/Reading List.md", "# Reading List\n"), say("the list is empty")),
   handsoff: () => (handsOff = !handsOff, say("hands off", handsOff)),
+  housedown: () => (house.down(), say("the house is down")),
+  houseup: () => (house.mood = "well", say("the house is up")),
+  back: () => (house.set("binary_sensor.back_door", house.state("binary_sensor.back_door") === "on" ? "off" : "on"), say("back door", house.state("binary_sensor.back_door"))),
+  calls: () => say(JSON.stringify(house.calls.map((c) => [`${c.domain}.${c.service}`, ...c.targets]))),
   outbox: () => say(JSON.stringify(world.outbox())),
   status: async () => say(JSON.stringify((await world.call("GET", "/v1/feed")).entries.map((e: any) => [e.section, e.title, e.detail, e.alert]))),
   ...answers,
-  quit: async () => (await world.close(), await search.stop(), rmSync(vault, { recursive: true, force: true }), process.exit(0)),
+  quit: async () => (await world.close(), await search.stop(), await house.stop(), rmSync(vault, { recursive: true, force: true }), process.exit(0)),
 };
 say(`ready on ${port}`);
 await commands.link!();

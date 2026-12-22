@@ -62,3 +62,7 @@ One line each: what, why, how to change it.
 - **Turning off a plain switch shows "Turn on" for a few seconds**, because something that must stay on may be behind it.
 - **Open, the house shows your list next to the rooms**, and the slider under the rooms shows the night. The drawing had the rooms across the whole screen; side by side keeps your widgets and the fold clear of each other. `homeAssistant.plan` in `connections.json` places the rooms as on a floor plan. Until then they are a grid, by floor.
 - **`pi-launcher hands-off` counts for the phone's house buttons too.**
+- **Widgets sit under the house tiles, in three sizes:** small (two share a row), wide and large. Hold one to change its size, move it or remove it; removing shows Undo.
+- **Android asks once whether Pi may show other apps' widgets.** Tick "Always allow" there and it won't ask again. No app can answer that for you.
+- **A question can be a widget.** Pi works it out again about once an hour, or once a day when it searches the web, and only if you looked at the last answer. Such a job can look, never do. It shows on every phone connected to the Mac; house and app widgets belong to one phone.
+- **When a widget's app is gone, its place stays** and offers another. If the app comes back, so does the widget.

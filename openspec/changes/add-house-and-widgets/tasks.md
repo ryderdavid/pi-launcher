@@ -9,7 +9,7 @@ Order between groups is on the Beads board.
 
 ## 2. Widgets
 
-- [ ] 2.1 Widget host and page. Tests: Add a widget, Widget's app removed. Try Claude's widgets and record the result in `design.md`.
+- [x] 2.1 Widget host and page. Tests: Add a widget, Widget's app removed. Try Claude's widgets and record the result in `design.md`.
 
 ## 3. General actions
 
@@ -22,4 +22,4 @@ Order between groups is on the Beads board.
 
 ## 5. Answers as widgets
 
-- [ ] 5.1 Keep an answer on the widget page. Test: Keep as widget.
+- [x] 5.1 Keep an answer on the widget page. Test: Keep as widget.

@@ -71,7 +71,9 @@ import com.ryderdavid.pilauncher.ui.Glyph
 import com.ryderdavid.pilauncher.ui.IconTap
 import com.ryderdavid.pilauncher.ui.Ink
 import com.ryderdavid.pilauncher.ui.PageHead
+import com.ryderdavid.pilauncher.ui.Look
 import com.ryderdavid.pilauncher.ui.Paths
+import com.ryderdavid.pilauncher.ui.PiButton
 import com.ryderdavid.pilauncher.ui.Pi
 import com.ryderdavid.pilauncher.ui.RoleMark
 import com.ryderdavid.pilauncher.ui.SwitchRow
@@ -83,12 +85,12 @@ import kotlin.math.roundToInt
 class HouseActions(
     val flipRoom: (HouseRoom) -> Unit = {}, val flip: (Thing) -> Unit = {}, val dim: (Thing, Int) -> Unit = { _, _ -> }, val run: (Thing) -> Unit = {}, val heat: (Thing, Double) -> Unit = { _, _ -> },
     /** Locks or closes at once. */ val shut: (Thing) -> Unit = {}, /** Unlocks or opens, after a fingerprint. */ val open: (Thing) -> Unit = {}, val blind: (Thing, Boolean) -> Unit = { _, _ -> },
-    val room: (HouseRoom) -> Unit = {}, val tonight: () -> Unit = {}, val add: (() -> Unit)? = null, val connect: (() -> Unit)? = null,
+    val room: (HouseRoom) -> Unit = {}, val tonight: () -> Unit = {}, /** Adds a widget. */ val add: (() -> Unit)? = null, val connect: (() -> Unit)? = null,
 )
 
-private val OFF = Color(0xFF22435F)
-private val CHIP = Color(0xFF2A4D6C)
-private val SOFT = Color(0xFFC6D3DC)
+internal val OFF = Color(0xFF22435F)
+internal val CHIP = Color(0xFF2A4D6C)
+internal val SOFT = Color(0xFFC6D3DC)
 
 /** What is worth knowing first: how many lights are on, and whether it is locked up. */
 fun summary(house: HouseNow): String {
@@ -109,8 +111,9 @@ fun roomsWithLights(house: HouseNow) = house.rooms.filter { house.lights(it.id).
 
 /** Everything about the house in one column, on the night. [widgets] are the owner's own, below it. */
 @Composable
-fun HouseList(house: HouseNow, evening: Evening?, time: Long, clock: (Long) -> String, act: HouseActions, modifier: Modifier = Modifier, widgets: @Composable ColumnScope.() -> Unit = {}) = Column(modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
+fun HouseList(house: HouseNow, evening: Evening?, time: Long, clock: (Long) -> String, act: HouseActions, modifier: Modifier = Modifier, /** There is no widget yet. */ empty: Boolean = false, widgets: @Composable ColumnScope.() -> Unit = {}) = Column(modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
     val none = house.reach == Reach.None
+    val nothing = none && empty
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(if (none) "Your widgets" else if (house.things.isEmpty()) "Your house" else summary(house), style = Type.title, modifier = Modifier.weight(1f).semantics { heading() })
         act.add?.let { IconTap(Paths.plus, "Add a widget", it, back = CHIP) }
@@ -125,6 +128,13 @@ fun HouseList(house: HouseNow, evening: Evening?, time: Long, clock: (Long) -> S
         }
     }
     widgets()
+    if (nothing) act.add?.let { add ->
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(OFF).padding(18.dp), Arrangement.spacedBy(12.dp)) {
+            Text("What do you look at every day?", style = Type.row)
+            Text("Put it here: a widget from one of your apps, or a question that Pi keeps answered.", style = Type.body, color = SOFT)
+            PiButton("Add a widget", add, look = Look.Decide)
+        }
+    }
     if (none) act.connect?.let { connect ->
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(OFF).clickable(role = Role.Button, onClick = connect).padding(18.dp), Arrangement.spacedBy(4.dp)) {
             Text("Your lights and locks can live here", style = Type.row)
@@ -205,7 +215,7 @@ private fun RowScope.DoorTile(thing: Thing, house: HouseNow, act: HouseActions) 
 /** [on] is null for something that isn't a switch, such as a lock. While the house can't be reached it only shows. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Tile(name: String, icon: String, value: String, on: Boolean?, live: Boolean, tap: () -> Unit, modifier: Modifier, color: Color, does: String? = null, more: (() -> Unit)? = null, faded: Boolean = false) {
+internal fun Tile(name: String, icon: String, value: String, on: Boolean?, live: Boolean, tap: () -> Unit, modifier: Modifier, color: Color, does: String? = null, more: (() -> Unit)? = null, faded: Boolean = false) {
     val back by animateColorAsState(color, label = "tile")
     val ink = if (color == OFF) Color.White else Ink.ink
     val haptics = LocalHapticFeedback.current
@@ -225,10 +235,10 @@ private fun Tile(name: String, icon: String, value: String, on: Boolean?, live: 
     }
 }
 
-private fun degrees(n: Double?) = n?.let { if (it % 1.0 == 0.0) "${it.toInt()}°" else "$it°" } ?: "–"
+internal fun degrees(n: Double?) = n?.let { if (it % 1.0 == 0.0) "${it.toInt()}°" else "$it°" } ?: "–"
 
 @Composable
-private fun Heat(thing: Thing, house: HouseNow, act: HouseActions) = CompositionLocalProvider(LocalContentColor provides Ink.ink) {
+internal fun Heat(thing: Thing, house: HouseNow, act: HouseActions) = CompositionLocalProvider(LocalContentColor provides Ink.ink) {
     val doing = when (thing.doing) { "heating" -> "warming"; "cooling" -> "cooling"; "idle" -> "resting"; else -> if (thing.on) null else "off" }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Ink.warm).alpha(if (house.old) .8f else 1f).padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -314,9 +324,9 @@ private fun DoorRow(t: Thing, house: HouseNow, act: HouseActions) {
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Glyph(if (t.kind == Kind.Lock) Paths.lock else Paths.door, 22.dp)
         Column(Modifier.weight(1f)) { Text(t.name, style = Type.row); Text(if (!t.answers) "Not answering" else doorSay(t, t.id in house.wants), style = Type.note, color = Pi.colors.soft) }
-        if (house.live && t.answers) com.ryderdavid.pilauncher.ui.PiButton(
+        if (house.live && t.answers) PiButton(
             if (t.kind == Kind.Lock) (if (shut) "Unlock" else "Lock") else if (shut) "Open" else "Close",
-            { if (t.kind == Kind.Blind) act.blind(t, shut) else if (shut) act.open(t) else act.shut(t) }, look = com.ryderdavid.pilauncher.ui.Look.Tile, enabled = !house.moving(t.id),
+            { if (t.kind == Kind.Blind) act.blind(t, shut) else if (shut) act.open(t) else act.shut(t) }, look = Look.Tile, enabled = !house.moving(t.id),
         )
     }
 }

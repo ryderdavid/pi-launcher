@@ -105,6 +105,9 @@ data class Talk(val id: String, val role: String = "desk", val parts: List<Part>
     private fun put(part: Part) = copy(parts = if (parts.any { it.key == part.key }) parts.map { if (it.key == part.key) part else it } else parts + part)
 }
 
+/** The answer in a list of events, as it would show in its conversation. */
+fun answerIn(events: List<JsonElement>): List<Part> = events.foldIndexed(Talk("")) { i, talk, event -> talk.with(i + 1L, readEvent(event.toString())) }.parts.filter { it is Part.Words || it is Part.Blocks }
+
 private inline fun <reified T> JsonObject.read(): T? = runCatching { wire.decodeFromJsonElement<T>(this) }.getOrNull()
 private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.contentOrNull
 private fun JsonObject?.flag(key: String): Boolean = (this?.get(key) as? JsonPrimitive)?.booleanOrNull == true

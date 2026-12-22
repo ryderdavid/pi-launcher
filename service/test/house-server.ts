@@ -110,6 +110,15 @@ export class HouseServer {
             ok();
             return say({ id: said.id, type: "event", event: { a: Object.fromEntries([...this.things].filter(([id]) => !said.entity_ids || said.entity_ids.includes(id)).map(([id, t]) => [id, { s: t.state, a: t.attributes, c: "x", lc: Date.now() / 1000 }])) } });
           }
+          case "history/history_during_period": {
+            // A made-up day: numbers go gently up and down around what they are now.
+            const from = Date.parse(said.start_time) / 1000, now = Date.now() / 1000;
+            return ok(Object.fromEntries((said.entity_ids as string[]).filter((id) => this.things.has(id)).map((id) => {
+              const { state, attributes } = this.things.get(id)!, middle = Number(attributes.current_temperature ?? state);
+              const steps = Array.from({ length: 48 }, (_, i) => ({ lu: from + ((now - from) * i) / 48, wave: middle * (1 + 0.06 * Math.sin(i / 7)) }));
+              return [id, steps.map(({ lu, wave }) => (id.startsWith("climate.") ? { s: state, a: { current_temperature: Math.round(wave) }, lu } : { s: Number.isFinite(wave) ? wave.toFixed(1) : state, lu }))];
+            })));
+          }
           case "call_service": {
             if (this.mood === "refuses") return no("home_assistant_error", "The device didn't accept this.");
             this.call(said.domain, said.service, [said.target?.entity_id ?? said.service_data?.entity_id].flat(), said.service_data ?? {});
