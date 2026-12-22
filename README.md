@@ -2,7 +2,7 @@
 
 An Android home app for one Galaxy Z Fold 8, with Pi as the assistant, and the small Mac service behind it.
 
-**State:** planning. No code yet. Build step 1 is drafted in `openspec/changes/add-durable-jobs-and-approvals/` and waits for the owner's approval.
+**State:** planning. No code yet. Every step is planned below. The owner approved step 1 on 22 December 2026.
 
 | Read | For |
 |---|---|
@@ -10,7 +10,7 @@ An Android home app for one Galaxy Z Fold 8, with Pi as the assistant, and the s
 | [docs/REVIEW.md](docs/REVIEW.md) | What was checked against the real code and phone, and what was corrected |
 | [Design canvas](https://claude.ai/artifact/9dMyxviDcpkCHPEb5pM5wp) | How it looks and behaves (private to the owner) |
 
-Planned layout: `service/` (Node service), `packages/` (the Pi package), `android/` (the launcher).
+Planned layout: `service/` (Node service), `packages/` (the Pi package), `app/` (the launcher).
 
 ## Plan
 
