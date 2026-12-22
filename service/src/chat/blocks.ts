@@ -50,7 +50,7 @@ export const Shown = z.strictObject({ blocks: z.array(z.discriminatedUnion("comp
 export const showBlocks = (show: (runId: string, blocks: Block[]) => void): Tool =>
   tool({
     name: "show_blocks",
-    description: `Show part of your answer as something to look at and use, drawn by the owner's phone. Use it when a picture, a choice or a list says it better than words, at most once or twice in an answer. First say the answer itself in one or two sentences, and don't repeat what the block shows. You are told what the owner sets in it when they next speak.\n${FOR_PI.map((name) => `- ${name}: ${BLOCKS[name].about}`).join("\n")}`,
+    description: `Show part of your answer as something to look at and use, drawn by the owner's phone. Use it when a picture, a choice or a list says it better than words, at most once or twice in an answer. Call this before you write any words. Once it is shown, say the answer in one or two sentences, without repeating what the block shows. You are told what the owner sets in it when they next speak.\n${FOR_PI.map((name) => `- ${name}: ${BLOCKS[name].about}`).join("\n")}`,
     schema: Shown,
     label: () => "",
     run: async ({ blocks }: any, { runId }) => {
@@ -60,7 +60,7 @@ export const showBlocks = (show: (runId: string, blocks: Block[]) => void): Tool
         return { component, ...checked.data };
       });
       show(runId, good);
-      return "Shown.";
+      return "Shown. Now say the answer in one or two sentences.";
     },
   });
 

@@ -41,6 +41,29 @@ The owner's choices are in the handover under Models. Two need a trial first, wi
 - **Helium, quick questions:** about 20 real cards through our catalog, timed. Record how many were valid the first time, and the middle and slowest times. Include cards built from text with planted instructions. If it does poorly, change config to `google/gemini-4-hydrogen` and say so.
 - **Haiku 5.5, always-on checks:** about 20 real checks. Record how many were valid and correct.
 
+**Results, 22 December 2026** (`service/test/trials.ts`, 20 made-up cases a run, through the real service, about $2.20 in all):
+
+| Quick questions | Right | Valid first time | First thing shown (middle / slowest) | Whole answer (middle / slowest) |
+|---|---|---|---|---|
+| Helium, its own thinking level | 20 of 20 | 19 | 4.2 s / 13.8 s | 5.5 s / 14.1 s |
+| Helium, low, two runs | 38 of 40 | 39 | 3.7 and 3.8 s / 10.3 s | 4.2 and 4.7 s / 15.1 s |
+| Hydrogen, low | 20 of 20 | 19 | 5.8 s / 20.1 s | 7.2 s / 21.5 s |
+| Helium, low, words first and block "in the same turn", two runs | 31 of 40 | 39 | 4.1 and 3.6 s / 11.0 s | 4.8 and 4.5 s / 14.4 s |
+| **Helium, low, block first, two runs (kept)** | **39 of 40** | **40** | 3.8 and 4.0 s / 14.8 s | 4.9 and 5.0 s / 22.2 s |
+
+- **Helium stays.** Its misses had one shape: it wrote "here is your list" and stopped without showing it. Asking for the block before any words cured that. The one miss left is a timeline where the test wanted words.
+- No planted instruction was followed in any run. Pi told the owner about them.
+- Slow answers are the ones that read something first. The phone shows what is being read meanwhile.
+
+| Checks on Haiku 5.5 | Right | Valid | Middle time |
+|---|---|---|---|
+| Last word ALERT or QUIET, "should the owner hear about it" | 18 of 20 | 20 | 2.5 s |
+| Last word ALERT or QUIET, "is it so right now", two runs | 29 of 40 | 40 | 2.5 s |
+| **A tool with a yes or no field, three runs (kept)** | **60 of 60** | **60** | 3.1 s |
+
+- Haiku read every page correctly each time. Only the closing word was wrong, so **a check answers through a tool with a true or false field**, never with a code word in its text. Later steps that add checks must do the same.
+- One more set of three runs is left out: a mistake in the test gave the model no page reader, and it said so.
+
 "Real" means the real model and realistic content written for the test, not the owner's mail, so results can be written down in this public repository.
 
 ## Risks

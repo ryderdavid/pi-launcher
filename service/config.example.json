@@ -300,7 +300,7 @@
       ]
     },
     "thinking": {
-      "desk": "low",
+      "quick": "low", "desk": "low",
       "research": "medium"
     }
   }

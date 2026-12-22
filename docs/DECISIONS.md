@@ -32,3 +32,5 @@ One line each: what, why, how to change it.
 - **A conversation from the last two hours is offered in the bar** as "Carry on". Anything else starts a new one.
 - **"Continue in Pi Studio" shares the conversation as plain text**, because Pi Studio stays as it is.
 - **Your question stays at the top while the answer grows below it.** Nothing jumps while you read.
+- **Gemini Helium answers quick questions**, with little thinking time. It was right 39 times in 40 trials, and about two seconds faster than Hydrogen. Results: the live chat design, D6.
+- **A regular check answers yes or no in a field, not in words.** In trials that was right 60 times in 60; a closing word was not.

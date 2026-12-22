@@ -17,7 +17,7 @@ export const jobCreate = (jobs: () => Jobs, timeZone: string, roles: string[]): 
     description: "Set up something to be done regularly by one of the assistants, such as a morning summary or watching a price. Suggest a sensible time yourself when the owner gave none.",
     schema: z.strictObject({
       title: z.string().trim().min(1).max(60).describe("A few words, like: Morning weather"), role: z.enum(roles as [string, ...string[]]).describe("Who does it"),
-      request: z.string().trim().min(1).max(2000).describe("What to do each time, complete in itself: whoever does it sees only this."), when: When,
+      request: z.string().trim().min(1).max(2000).describe("What to do each time, complete in itself: whoever does it sees only this."), when: When.describe('Either {"kind":"daily","time":"07:10","days":[1,2,3,4,5]} or {"kind":"every","minutes":60}'),
     }),
     level: "ask",
     min: "direct",
