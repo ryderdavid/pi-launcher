@@ -37,7 +37,7 @@ Fold 8 launcher  <-- Tailscale -->  launcher service (Mac Studio)
 - Several screens may watch the same conversation. There is no reason to carry over the one-viewer rule.
 - Use a separate agent folder, so its skills, MCP servers and conversations stay apart from coding sessions. It starts signed out: give it its own API key, and never copy `~/.pi/agent/auth.json`.
 - Carry its own pinned Pi SDK (1.10.0). The Studio daemon uses the global install and refuses any other version.
-- The phone uses a small API of our own. Never forward raw Pi frames: `catalog.setTools` and `sdk.call` could widen a role.
+- The phone uses a small API of our own for jobs, approvals and the feed. Live chat is planned to use AG-UI from step 3, if the trial passes (see Build order). Either way, never forward raw Pi frames: `catalog.setTools` and `sdk.call` could widen a role.
 - Loopback port 4310, Tailscale Serve port 8460 (both free on 21 December). Studio daemons use 4173 upwards. Never touch the Serve root `/`, which is public.
 
 ### Logic to port
@@ -131,7 +131,7 @@ Font Onest. Ink `#10212e`, second text `#4a5c69`, tile `#ecefed`, line `#e3e6e4`
 
 1. **One job, one approval.** Port the session logic into the new service. It stores a job, runs it with no phone attached, saves a question, survives a restart, acts once when approved. Test with curl. No launcher yet.
 2. **Bare home app** on the real phone: HOME role, app list, Now fed by the service, approve from the card. Measure the screens. Test split screen and Claude widgets in a third-party home app.
-3. **Bring in the A2UI module** and the warm Talk process. Bar and chat with existing blocks.
+3. **Bring in the A2UI module** and the warm Talk process. Bar and chat with existing blocks. Start with the AG-UI trial below.
 4. **Open flat:** OpenNow with the drag, then OpenWhy.
 5. **Reading and OpenBook** from Obsidian.
 6. **House, widgets, OpenHouse.**
@@ -139,6 +139,40 @@ Font Onest. Ink `#10212e`, second text `#4a5c69`, tile `#ecefed`, line `#e3e6e4`
 8. **Control screens and Grow.** Until then, edit config on the Mac.
 
 Stop and rethink if step 1 is unreliable. Everything rests on it.
+
+### Step 3 starts with a trial of AG-UI
+
+Owner's decision, 22 December 2026: plan on AG-UI for the live chat between the service and the phone, subject to a short trial. Step 1 does not change. Pi Studio and its daemon stay as they are.
+
+**Why.** AG-UI and A2UI are not alternatives. A2UI describes what to draw; AG-UI carries the live events, and A2UI cards can travel inside them. The service has to turn Pi's raw frames into clean messages anyway (`docs/REVIEW.md`, finding 3), so for live chat those can be a standard. It should also make another agent, such as Hermes, easier to connect later.
+
+**Boundaries**
+
+- AG-UI carries live activity only: reply text, tool activity, progress, A2UI cards.
+- Jobs and approvals keep the service's own API and saved record. AG-UI may say that something needs the owner. It never grants permission, and the owner's yes never travels through the chat stream. Don't use AG-UI's interrupt and resume feature for approvals.
+- Clients cannot change a role's tools through AG-UI. Its run input has a `tools` field: ignore or refuse it.
+- Pi-only features use AG-UI custom events. If most events end up custom, reconsider.
+- Pin versions, and keep the Kotlin client behind a thin layer of our own.
+- Keep our A2UI 1.0 renderer. This does not mean switching to Google's.
+
+**Reconnecting is ours to build.** The AG-UI 1.0 HTTP binding has no resumption: a broken stream cannot be re-entered, and clients must ignore SSE `id:` fields. So the service must keep a run going when the phone drops, keep its events, and offer its own way to rejoin. `Replay` in `session.ts` already does this with a cursor for Pi Studio. AG-UI's `MESSAGES_SNAPSHOT`, which replaces the client's copy of the conversation, may be the simpler way to catch up. Several screens watching one conversation need the same rejoin route.
+
+**The trial.** One real Pi conversation over AG-UI with a tool call, an A2UI card and a connection dropped mid-reply. Test reconnecting first; it is the hardest part.
+
+- Pass: the phone resumes with no lost or repeated text, the card renders in our renderer, and most events are standard. Our rejoin route counts as ours, not as a custom event.
+- Fail: use our own small message format instead.
+
+**Existing work.** Checked 22 December 2026 by reading code; nothing was run. No official Pi integration or drop-in Pi extension was found.
+
+- https://github.com/shengxiao20/pi-app : best starting point. MIT, so keep its notice if anything is copied. A Node service that runs the Pi SDK and streams AG-UI 1.0. The converter is `desktop/server/agui-adapter.ts` (218 lines, read at `a6c0c6a`). It covers reply text, tool start, arguments and result, run start, finish and error, and notifications as a custom event. It lacks replay after a disconnect, thinking, partial tool progress, A2UI cards, user sign-in and remote-access security, and takes text prompts only. It writes straight to one HTTP response, so the part that keeps events is new work.
+- https://github.com/NhanChau2409/personal-agent : also links Pi to AG-UI, but has no licence. Read for ideas, do not copy.
+- Versions seen: `@ag-ui/core` 1.0.6; `com.ag-ui.community:kotlin-client` 0.5.0, a community SDK. The published 0.5.0 source declares protocol 1.0, has a strict 1.0 decoder and has the activity events. It has no reconnect logic.
+
+**Still to check**
+
+- The Kotlin client 0.5.0 against a real AG-UI 1.0 server, before the trial. The source looks compatible, but nothing was run.
+- How well all of Pi's events map to AG-UI.
+- Whether pi-app runs on Pi 1.10.0. It accepts `^1.5.0`.
 
 ## Rules on the Mac
 
