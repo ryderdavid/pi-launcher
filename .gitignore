@@ -20,3 +20,4 @@ google-services.json
 
 # Beads activity log: stays on this Mac, the repo is public
 .beads/interactions.jsonl
+dist/

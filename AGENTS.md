@@ -2,7 +2,7 @@
 
 ## This repository
 
-The launcher service, its Pi package and the Android home app. Read `docs/handover/README.md` first, then `docs/REVIEW.md`.
+The launcher service, its Pi package and the Android home app. Building the app? `docs/BUILD.md` is the brief: read it first, and again whenever you lose context. Then `docs/STATUS.md`. For the design, read `docs/handover/README.md` and `docs/REVIEW.md`.
 
 ### Boundaries
 
@@ -36,7 +36,7 @@ Not included: installing on the Fold, any other Firebase change, and anything el
 
 ### Working
 
-- Every change starts as an OpenSpec change, tracked in Beads (prefix `pil`). No code before the owner approves the change.
+- Every change starts as an OpenSpec change, tracked in Beads (prefix `pil`). No code before the owner approves the change; starting the build goal in `docs/BUILD.md` approves the ten changes that exist now.
 - No pull requests: merge to `main` with merge commits.
 - The working OpenSpec CLI is `node ~/.pi/agent/npm/node_modules/@fission-ai/openspec/bin/openspec.js`. The one on PATH can print nothing and still exit 0.
 - Closing a bead needs `spec: <change>` or `spec: none - <why>` in the reason.

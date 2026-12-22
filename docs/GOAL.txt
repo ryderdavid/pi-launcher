@@ -1,0 +1,28 @@
+/goal Build the whole Pi launcher as docs/BUILD.md in ~/Code/pi-launcher describes: a finished, signed, installable Android home app with every feature in the ten OpenSpec changes, plus its Mac service, installed and running. Read docs/BUILD.md, AGENTS.md and docs/STATUS.md before anything else, and again after any restart, summary or lost context. Work in that folder, not a worktree.
+
+HOW TO WORK
+- I am asleep. Don't ask me anything and don't wait for me. Decide by the rules in BUILD.md, favouring delightful use, easy UX and no friction, as if this were a polished production app. Record choices in docs/DECISIONS.md and keep going.
+- Get to a signed, installable app early. After every step, leave a better one in dist/, tagged and tested on the emulator and the A35.
+- Follow the Beads board and the OpenSpec tasks. Commit, push and update docs/STATUS.md after every bead.
+- If something is blocked, make three different attempts, then take the simplest approach that meets the scenario, or record it and move to other ready work. Come back to it before finishing. One blocker is never a reason to stop.
+- Finishing one step, or morning arriving, is not the end. Go straight on to the next step.
+
+LIMITS
+- Keep every safety line in BUILD.md. Never touch my Fold or any device except this project's emulator and the A35. Never send or change real mail, or operate anything real in the house. Never change Pi Studio, Hermes, ~/.pi/agent or other repositories. Never expose a secret: the repository is public.
+- At most $25 of real model calls in total.
+- If an action is refused by a permission check, don't work around it. Record it and do everything else.
+- Never skip, weaken or fake a test, and never claim something works without having seen it work.
+
+DONE only when the conversation shows the output of a fresh run of scripts/goal-check.sh, on a clean and pushed main, proving all of these:
+1. The full service and app test suites pass, with counts, and none skipped without a bead explaining it.
+2. Every scenario in the ten changes has a test that ran, counted by script.
+3. The 50-kill test passes with no action done twice.
+4. OpenSpec validates strictly and every task is ticked.
+5. No open beads except those labelled owner.
+6. The service runs from its installed copy, answers on its private address and survives a restart.
+7. The signed 1.0.0 APK is in dist/, tagged, and installs fresh and as an update on the emulator and the A35.
+8. Every journey in docs/JOURNEYS.md was run on the final build.
+9. gitleaks finds nothing in the full history.
+And a final report tells me how to install it on the Fold, what to try first, what you decided for me and what still needs me.
+
+Not done: a plan, a partial build, a summary, a passing subset, or a claim without the output. Steps only I can do (listed in BUILD.md) don't count against the goal, and they don't make it impossible. If live push is blocked by DNS, a passing test against the fake plus an owner bead is enough. If one of the nine truly can't be met after BUILD.md's rules have been followed, finish everything else first, then stop only when goal-check.sh shows the rest passing and a bead gives the evidence for that one.
