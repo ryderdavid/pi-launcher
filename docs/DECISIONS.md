@@ -66,3 +66,4 @@ One line each: what, why, how to change it.
 - **Android asks once whether Pi may show other apps' widgets.** Tick "Always allow" there and it won't ask again. No app can answer that for you.
 - **A question can be a widget.** Pi works it out again about once an hour, or once a day when it searches the web, and only if you looked at the last answer. Such a job can look, never do. It shows on every phone connected to the Mac; house and app widgets belong to one phone.
 - **When a widget's app is gone, its place stays** and offers another. If the app comes back, so does the widget.
+- **When no paid model answers, the model already loaded in LM Studio does house jobs.** Tried on 22 December: it said which lights were on, switched one on, and asked before unlocking. It takes 10 to 20 seconds. No other model is ever loaded for it.

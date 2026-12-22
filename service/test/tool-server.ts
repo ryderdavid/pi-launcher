@@ -45,11 +45,14 @@ export class ToolServer extends Http {
 export class Studio extends Http {
   models: { id: string; type: string; state: string; capabilities?: string[]; loaded_context_length?: number }[] = [];
   madeToLoad = 0;
+  /** Says yes, and then this, as LM Studio does. */
+  trouble: string | undefined;
   /** `answers` is where a loaded model's answer comes from. */
   constructor(answers: () => string) {
     super(async (path, body, say) => {
       if (path === "/api/v0/models") return say(200, { data: this.models });
       if (this.models.find((m) => m.id === body.model)?.state !== "loaded") this.madeToLoad++;
+      if (this.trouble) return this.reply!("text/event-stream", `event: error\ndata: ${JSON.stringify({ error: { message: this.trouble } })}\n\n`);
       const got = await fetch(`${answers()}/chat/completions`, { method: "POST", body: JSON.stringify(body) });
       this.reply!(got.headers.get("content-type")!, await got.text());
     });

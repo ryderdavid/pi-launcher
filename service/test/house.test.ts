@@ -78,12 +78,31 @@ describe("house", () => {
       assert.equal(house.state("light.kitchen_counter"), "on");
       assert.deepEqual([...new Set(local.asked.map((a) => a.body.model))], ["small-one"]);
       assert.equal(studio.madeToLoad, 0);
+      // Templates of local models break on a field called "items", so none is left in what was said before.
+      const said = local.asked[2]!.body.messages.flatMap((m: any) => m.tool_calls ?? []).map((c: any) => JSON.parse(c.function.arguments));
+      assert.deepEqual(said.map((args: object) => Object.keys(args).filter((k) => k.startsWith("items"))), [[], ["items_"]]);
       // Other work stays with its own models.
       assert.equal((await world.run("x", { role: "desk", work: "quick" })).status, "failed");
       assert.equal(local.asked.length, 3);
     } finally {
       await studio.stop();
       await local.stop();
+    }
+  });
+
+  test("trouble in the local model is told in plain words", async () => {
+    const studio = await new Studio(() => "").start();
+    try {
+      studio.models = [{ id: "small-one", type: "llm", state: "loaded", capabilities: ["tool_use"] }];
+      studio.trouble = "Error rendering prompt with jinja template";
+      await world.restart({ ...connected(), localModels: { url: studio.url } }, { keys });
+      world.model.always({ status: 503, error: "down" });
+      const run = await world.run("Kitchen light on", { role: "keeper" });
+      assert.equal(run.status, "failed");
+      assert.match(run.reason!, /model loaded on the Mac couldn't answer/);
+      assert.doesNotMatch(run.reason!, /jinja/);
+    } finally {
+      await studio.stop();
     }
   });
 
