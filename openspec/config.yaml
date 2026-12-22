@@ -1,7 +1,7 @@
 schema: spec-driven
 
 context: |
-  Private repository for the launcher service (Node, Mac Studio), its Pi package and an Android home
+  Public repository for the launcher service (Node, Mac Studio), its Pi package and an Android home
   app for one Galaxy Z Fold 8. Read docs/handover/README.md and docs/REVIEW.md before planning.
 
   Pi proposes and the service acts: no Pi process holds a tool with side effects or Pi's built-in

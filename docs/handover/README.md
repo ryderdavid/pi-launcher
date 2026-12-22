@@ -32,7 +32,7 @@ Fold 8 launcher  <-- Tailscale -->  launcher service (Mac Studio)
 ```
 
 - **Talk** stays open, so the bar answers without a cold start. It can load a conversation in any role; swap processes when the role changes, because tools and permissions are fixed per role.
-- **Work** processes start for one job, do it, save notes and exit. That keeps memory flat and stops one job's context leaking into another. Start with one at a time and raise it only if jobs queue.
+- **Work** processes start for one job, do it, save notes and exit. That keeps memory flat and stops one job's context leaking into another. Two at a time, one of them kept for the owner's own requests, so a long job never blocks one.
 - Approvals and jobs belong to the service, never to a Pi process. Any Pi process can die without losing a question.
 - Several screens may watch the same conversation. There is no reason to carry over the one-viewer rule.
 - Use a separate agent folder, so its skills, MCP servers and conversations stay apart from coding sessions. It starts signed out: give it its own API key, and never copy `~/.pi/agent/auth.json`.
@@ -59,7 +59,7 @@ Leave behind: `code-folder`, `project`, `handoff*`, `continue`, `rollout`, `prev
 ### Logic to write
 
 1. **Jobs.** Time or event trigger, quiet hours, tool allowlist, daily budget, notes carried between runs, one catch-up run after the Mac was asleep.
-2. **Approvals that survive.** In the old daemon a question lives in the memory of the session that asked, and with no app attached the run waits forever (the host always reports a UI and the question has no timeout). Here: save the exact arguments, end the run, show it on Now, and on approval re-check and run that action at most once. If the service dies mid-action, mark it "unknown, please check" and never retry by itself. Never replay the whole turn. Unlocking and spending also need a fingerprint on the phone.
+2. **Approvals that survive.** In the old daemon a question lives in the memory of the session that asked, and with no app attached the run waits forever (the host always reports a UI and the question has no timeout). Here: small undoable actions are done at once with undo; for the rest, save the exact arguments, end the run, show it on Now, and on approval re-check and run each action at most once. The owner can untick, edit or answer with a note, and then Pi carries on. If the service dies mid-action, mark it "unknown, please check" and never retry by itself. Never replay the whole turn. Unlocking and spending also need a fingerprint on the phone.
 3. **Feed.** Needs you, under way, done. The old "For you" feed was removed for noisy duplicates, so: one entry per subject, updated in place, and only decisions or live events reach Now.
 4. **Pool.** Queue, time limit per job, stop button, clean-up of stuck processes.
 
@@ -129,7 +129,7 @@ Font Onest. Ink `#10212e`, second text `#4a5c69`, tile `#ecefed`, line `#e3e6e4`
 
 ## Build order
 
-1. **One job, one approval.** Port the session logic into the new service. It stores a job, runs it with no phone attached, saves a question, survives a restart, acts once when approved. Test with curl. No launcher yet.
+1. **One job, one approval.** Port the session logic into the new service. It stores a job, runs it with no phone attached, saves a question, survives a restart, acts once when approved, then lets Pi carry on. Small undoable actions skip the question. Test with curl. No launcher yet.
 2. **Bare home app** on the real phone: HOME role, app list, Now fed by the service, approve from the card. Measure the screens. Test split screen and Claude widgets in a third-party home app.
 3. **Bring in the A2UI module** and the warm Talk process. Bar and chat with existing blocks. Start with the AG-UI trial below.
 4. **Open flat:** OpenNow with the drag, then OpenWhy.
@@ -173,6 +173,19 @@ Owner's decision, 22 December 2026: plan on AG-UI for the live chat between the 
 - The Kotlin client 0.5.0 against a real AG-UI 1.0 server, before the trial. The source looks compatible, but nothing was run.
 - How well all of Pi's events map to AG-UI.
 - Whether pi-app runs on Pi 1.10.0. It accepts `^1.5.0`.
+
+## Ease of use
+
+Owner's direction, 22 December 2026: ease of use is key. The test for every step: **ask only when it matters, ask once, never make the owner start again.** Step 1 covers levels with undo, several actions on one card, edits, notes, carrying on, and continuing a stopped run (see the OpenSpec change). The rest are plans for their step, not yet built or tested.
+
+- **Alerts say what they are about (step 2).** The push itself stays empty. When it arrives, the phone fetches the card over Tailscale and shows the real title. Short `ask` items can be approved or declined from the notification. Long ones, and anything needing a fingerprint, open the card. If the Mac can't be reached within a few seconds, show "Something needs you". One alert per card.
+- **"Always do this" (step 2).** A button on the card that lowers the level for that kind of action, down to its minimum. Undo and a list of everything done without asking sit on Now.
+- **Never pick a role (step 3).** The service chooses the role from the request; the owner can see it and change it. Opening apps, timers and lights don't involve Pi at all. Keep the last role warm, and start the likely next one when the bar opens. Measure the wait.
+- **Work that crosses roles (step 3).** "Read that email and add the appointment" goes from Desk to Keeper as a short written request, and stays one conversation on the phone. Desk may have read hostile mail, so whatever Keeper proposes after a handover always asks, and the card shows where it came from. That is one tap, not two.
+- **Moving a chat to Pi Studio (step 3).** Pi Studio already accepts shared text, so a "Continue in Pi Studio" button can send it a summary. The two conversation stores stay apart. Whether it lands well there is untested.
+- **New abilities without new code each time (step 6, then Grow).** One general action for Home Assistant and one for connected MCP tools, run by the service. A tool nobody has classified asks. A tool counts as `direct` only when the service knows how to undo it.
+
+Two things stay slow on purpose: a fingerprint for unlocking and spending, and "please check" when an action was cut off midway.
 
 ## Rules on the Mac
 

@@ -17,12 +17,23 @@ The service SHALL store a job's role, prompt, schedule and limits, and SHALL run
 - **WHEN** a client asks for a job to run
 - **THEN** it is queued and the answer holds the run's id
 
-### Requirement: One job at a time, one process each
-The service SHALL run at most one job at a time and SHALL start a new process and conversation for each run. The process SHALL be gone when the run ends.
+### Requirement: The owner does not wait behind scheduled jobs
+The service SHALL run at most two jobs at a time by default, and SHALL keep one place for runs the owner started and for follow-ups. A run the owner started SHALL be started at once when that place is free, not at the next clock check.
 
 #### Scenario: Two due jobs
-- **WHEN** two jobs are due together
-- **THEN** the second starts after the first run's process has exited, and sees nothing of the first conversation
+- **WHEN** two scheduled jobs are due together
+- **THEN** the second starts after the first run's process has exited
+
+#### Scenario: Owner asks during a long job
+- **WHEN** a scheduled job is running and the owner starts another
+- **THEN** the owner's run starts without waiting for the scheduled one
+
+### Requirement: One process for each run
+The service SHALL start a new process for each run, and it SHALL be gone when the run ends. A run SHALL start a new conversation, except that a follow-up or a continued run SHALL reopen the conversation it belongs to.
+
+#### Scenario: Separate conversations
+- **WHEN** two different jobs run one after the other
+- **THEN** the second sees nothing of the first conversation
 
 ### Requirement: Missed times collapse into one run
 When several times of a job passed while the service or the Mac was not running, the service SHALL run it once and then return to its schedule.
@@ -32,7 +43,7 @@ When several times of a job passed while the service or the Mac was not running,
 - **THEN** it runs once, and its next time is in the future
 
 ### Requirement: Runaways are stopped
-The service SHALL enforce a daily spending cap over all jobs, and a time limit and turn limit per run. It SHALL stop the process when a limit is reached and record which one.
+The service SHALL enforce a daily spending cap over all jobs, and a time limit and turn limit per run. Each job MAY set its own time and turn limits, up to a ceiling in config. The service SHALL stop the process when a limit is reached and record which one.
 
 #### Scenario: Cap reached
 - **WHEN** today's recorded spending has reached the cap
@@ -45,6 +56,17 @@ The service SHALL enforce a daily spending cap over all jobs, and a time limit a
 #### Scenario: Stuck run
 - **WHEN** a run passes its time limit
 - **THEN** its process is stopped, the run is marked timed out, and the next job can start
+
+#### Scenario: Long job
+- **WHEN** a job with its own 60 minute limit passes the 10 minute default
+- **THEN** it keeps running
+
+### Requirement: A stopped run can be continued
+The owner SHALL be able to continue a run that was timed out, interrupted or stopped by the cap. It SHALL carry on in the same conversation with fresh time and turn limits, and SHALL NOT pass the daily cap.
+
+#### Scenario: Continue after the time limit
+- **WHEN** the owner continues a run that was timed out
+- **THEN** a new run reopens the same conversation and carries on
 
 ### Requirement: Restarts are honest
 At start-up the service SHALL mark runs that were under way as interrupted. It SHALL run a job again by itself only when the job is marked repeatable, and at most once per interruption.
