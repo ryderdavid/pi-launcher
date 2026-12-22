@@ -29,6 +29,8 @@ export const Config = z.strictObject({
     url: z.url(), phoneUrl: z.url().optional(),
     /** Plain switches that are really lights, so Pi needn't ask. */ lights: z.array(z.string()).default([]),
     /** Heating Pi may set without asking. Otherwise a few degrees around what is set. */ heat: z.strictObject({ min: z.number(), max: z.number() }).optional(),
+    /** The floor plan: where each room is, by its id in Home Assistant, in squares of any size. Without it the rooms are drawn as a grid. */
+    plan: z.array(z.strictObject({ room: z.string(), x: z.number().min(0), y: z.number().min(0), w: z.number().positive(), h: z.number().positive() })).default([]),
   }).nullable().default(null),
   /** LM Studio on this Mac. Its loaded model answers these kinds of work when no paid one does. It is never made to load another. */
   localModels: z.strictObject({ url: z.url().default("http://127.0.0.1:1234"), work: z.array(z.enum(WORK)).default(["house"]) }).nullable().default(null),

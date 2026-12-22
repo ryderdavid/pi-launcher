@@ -129,11 +129,11 @@ export class Service {
   }
 
   /** What a phone needs to reach the house by itself, so lights and locks work with this Mac off. */
-  houseAccess(): { url: string; key: string; lookOnly: boolean; lights: string[] } {
+  houseAccess(): { url: string; key: string; lookOnly: boolean; lights: string[]; plan: object[] } {
     const { homeAssistant } = this.core.config;
     const key = this.core.keys.homeassistant_phone ?? this.core.keys.homeassistant;
     if (!homeAssistant?.phoneUrl || !key) throw new ServiceError(404, "no_house", "Home Assistant isn't connected on the Mac.");
-    return { url: homeAssistant.phoneUrl.replace(/\/$/, ""), key, lookOnly: this.handsOff(), lights: homeAssistant.lights };
+    return { url: homeAssistant.phoneUrl.replace(/\/$/, ""), key, lookOnly: this.handsOff(), lights: homeAssistant.lights, plan: homeAssistant.plan };
   }
 
   async start(): Promise<this> {

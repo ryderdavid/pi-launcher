@@ -59,6 +59,19 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.ryderdavid.pilauncher.home.HouseSide
+import com.ryderdavid.pilauncher.house.HouseActions
+import com.ryderdavid.pilauncher.house.HouseList
+import com.ryderdavid.pilauncher.house.RoomPage
+import com.ryderdavid.pilauncher.house.Tonight
+import com.ryderdavid.pilauncher.pi.Change
+import com.ryderdavid.pilauncher.pi.Evening
+import com.ryderdavid.pilauncher.pi.HouseNow
+import com.ryderdavid.pilauncher.pi.HouseRoom
+import com.ryderdavid.pilauncher.pi.Kind
+import com.ryderdavid.pilauncher.pi.Planned
+import com.ryderdavid.pilauncher.pi.Reach
+import com.ryderdavid.pilauncher.pi.Thing
 import com.ryderdavid.pilauncher.home.MainState
 import com.ryderdavid.pilauncher.now.BriefActions
 import com.ryderdavid.pilauncher.now.BriefPage
@@ -158,11 +171,11 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
             Open({ NowSide(state, act, strip = strip) { cards(true) } }, { YoursSide(state, act, plan(days, now, NOW), now, NOW, YoursActions(), zone = ZoneOffset.UTC) }, half) { CoverMain(state, act, strip = strip) { cards(false) } }
         /** Two sides when there is room, as the app frames them. [half] is as if the phone was half open. */
         @Composable
-        private fun Open(first: @Composable () -> Unit, second: @Composable () -> Unit, half: Boolean = false, small: @Composable () -> Unit) = BoxWithConstraints {
+        private fun Open(first: @Composable () -> Unit, second: @Composable () -> Unit, half: Boolean = false, moon: Boolean = true, small: @Composable () -> Unit) = BoxWithConstraints {
             val (w, h) = maxWidth to maxHeight
             val fold = if (!half) null else if (h > w) Fold(0.dp, h / 2 - 4.dp, w, h / 2 + 4.dp, false, true) else Fold(w / 2 - 4.dp, 0.dp, w / 2 + 4.dp, h, true, true)
             val posture = postureOf(w, h, fold.takeIf { w >= 600.dp })
-            Night(Modifier, posture.open) { Sides(posture, second) { if (posture.open) first() else small() } }
+            Night(Modifier, posture.open, moon = moon) { Sides(posture, second) { if (posture.open) first() else small() } }
         }
         private fun on(day: Int, from: Double, long: Double, name: String, about: String = "$name.") = event(name, day * 24 + from - 8, long, about)
         private val midnight = EIGHT - 8 * HOUR
@@ -202,7 +215,7 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
             val state = MainState("6:42", "Friday 15 January", dock, apps)
             val act = MainActions(day = {}, tab = {})
             Open({ NowSide(state, act, tab = Tab.Reading) { NowCards(now, NOW, NowActions(), true) } }, { ReadingPage(shelf, stops, three, now, NOW, ZoneOffset.UTC, ReadingActions()) }) {
-                ReadingPage(shelf, stops, three, now, NOW, ZoneOffset.UTC, ReadingActions(), head = { Tabs(Tab.Reading, {}, {}) }) { notice?.let { NoticeStrip(it, {}, Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) }; SearchBar(act, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Pi.colors.tile, Pi.colors.text, Pi.colors.soft) }
+                ReadingPage(shelf, stops, three, now, NOW, ZoneOffset.UTC, ReadingActions(), head = { Tabs(Tab.Reading, act) }) { notice?.let { NoticeStrip(it, {}, Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) }; SearchBar(act, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Pi.colors.tile, Pi.colors.text, Pi.colors.soft) }
             }
         }
         private fun book(opened: Opened = Opened.Here(article), item: Saved = saved[0], half: Boolean = false, stop: Stop? = null): @Composable () -> Unit {
@@ -213,7 +226,33 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
             }
         }
 
+        // ---- An invented house ----
+        private val rooms = listOf("Living room" to "Ground floor", "Kitchen" to "Ground floor", "Hall" to "Ground floor", "Studio" to "Upstairs", "Bedroom" to "Upstairs").map { (n, f) -> HouseRoom(n.lowercase(), n, f, if (f == "Upstairs") 1 else 0) }
+        private fun light(name: String, room: String, bright: Int?) = Thing("light.${name.lowercase()}", name, Kind.Light, room, if (bright == null) "off" else "on", bright, dims = true)
+        private val house = HouseNow(Reach.Live, NOW, rooms, listOf(
+            light("Ceiling", "living room", 40), light("Reading lamp by the window", "living room", 80), light("Counter", "kitchen", null), light("Desk", "studio", null), light("Bedside", "bedroom", null),
+            Thing("lock.front", "Front door", Kind.Lock, "hall", "locked"), Thing("cover.garage", "Garage", Kind.Door, null, "closed"), Thing("climate.a", "Heating", Kind.Heat, "living room", "heat", warm = 67.0, goal = 68.0, doing = "heating"),
+            Thing("scene.a", "Movie", Kind.Scene, state = "unknown"), Thing("scene.b", "Good night", Kind.Scene, state = "unknown"), Thing("scene.c", "All off", Kind.Scene, state = "unknown"),
+            Thing("switch.tv", "Television", Kind.Switch, "living room", "on"), Thing("fan.a", "Ceiling fan", Kind.Fan, "living room", "off"), Thing("sensor.a", "Temperature", Kind.Sensor, "living room", "66.4", sort = "temperature", unit = "°F"),
+            Thing("cover.b", "Blinds", Kind.Blind, "living room", "open", position = 80), Thing("light.gone", "Old lamp", Kind.Light, "living room", "unavailable"),
+        ).associateBy { it.id })
+        private val tonight = Evening(NOW, NOW + 12 * HOUR, listOf(Planned(NOW + 2 * HOUR, "House dark for the telescope", "pi", changes = listOf(Change("light.ceiling", "off"))), Planned(NOW + 9 * HOUR, "Kitchen warms up before you're awake", changes = listOf(Change("light.counter", "on", 60)))))
+        private val hourOf = { at: Long -> com.ryderdavid.pilauncher.ask.Clock(false, java.util.Locale.US).time(java.time.Instant.ofEpochMilli(at).atZone(ZoneOffset.UTC).toLocalDateTime()) }
+        private fun home(house: HouseNow, notice: Notice? = null, evening: Evening? = tonight): @Composable () -> Unit = {
+            val act = MainActions(day = {}, tab = {}, house = if (house.reach == Reach.None) "Widgets" else "House")
+            val side = @Composable { HouseSide(act, { m -> notice?.let { NoticeStrip(it, {}, m) } }) { HouseList(house, evening, NOW, hourOf, HouseActions(add = {}, connect = {})) } }
+            Open(side, { if (house.reach == Reach.None) NowSide(MainState("6:42", "Friday 15 January", dock, apps), act, tab = Tab.House) { NowCards(now, NOW, NowActions(), true) } else Tonight(house, evening, NOW, hourOf, HouseActions()) }, moon = false, small = side)
+        }
+
         val screens: Map<String, @Composable () -> Unit> = mapOf(
+            "house" to home(house, Notice("Television is off", "Turn on") {}),
+            "house-away" to home(house.copy(reach = Reach.Away, seen = NOW - 3 * HOUR)),
+            "house-open" to home(house.copy(things = house.things + mapOf("lock.front" to house.things.getValue("lock.front").copy(state = "unlocked"), "cover.garage" to house.things.getValue("cover.garage").copy(state = "opening")), lookOnly = true), evening = null),
+            "house-none" to home(HouseNow()),
+            "house-first" to home(HouseNow(Reach.Coming)),
+            "house-room" to { RoomPage(rooms[0], house, NOW, HouseActions(), {}) },
+            "house-room-away" to { RoomPage(rooms[0], house.copy(reach = Reach.Away, seen = NOW - 3 * HOUR), NOW, HouseActions(), {}) },
+            "tonight" to { Night(wide = true) { Tonight(house, tonight, NOW, hourOf, HouseActions(), close = {}) } },
             "main-tabs" to { Main(MainState("6:42", "Friday 15 January", dock, apps), MainActions(day = {}, tab = {}), days = three, now = offers) { NowCards(offers, NOW, NowActions(), it) } },
             "reading" to reading(shelf, notice = Notice("Read: Four flats are enough", "Undo") {}),
             "reading-away" to reading(shelf.copy(problem = "Your reading list can't be read on the Mac.", at = NOW - 3 * HOUR), emptyMap(), now.copy(contact = Contact.Away, seen = NOW - 3 * HOUR)),

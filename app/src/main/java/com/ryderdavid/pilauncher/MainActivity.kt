@@ -29,7 +29,13 @@ import com.ryderdavid.pilauncher.home.NowSide
 import com.ryderdavid.pilauncher.home.YoursActions
 import com.ryderdavid.pilauncher.home.YoursSide
 import com.ryderdavid.pilauncher.home.plan
+import com.ryderdavid.pilauncher.house.HouseActions
+import com.ryderdavid.pilauncher.house.HouseList
+import com.ryderdavid.pilauncher.home.HouseSide
+import com.ryderdavid.pilauncher.house.RoomPage
+import com.ryderdavid.pilauncher.house.Tonight
 import com.ryderdavid.pilauncher.pi.Mac
+import com.ryderdavid.pilauncher.pi.Reach
 import com.ryderdavid.pilauncher.ui.Night
 import com.ryderdavid.pilauncher.ui.Sides
 import com.ryderdavid.pilauncher.ui.rememberPosture
@@ -140,7 +146,7 @@ class MainActivity : ComponentActivity() {
     private val parts by lazy { (application as PiApp).parts }
     private var ready = false
     private val network = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) { parts.scope.launch { parts.mac.hurry(); parts.chats.hurry() } }
+        override fun onAvailable(network: Network) { parts.scope.launch { parts.mac.hurry(); parts.chats.hurry(); parts.house.hurry() } }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -170,6 +176,7 @@ class MainActivity : ComponentActivity() {
         parts.screen = this
         parts.alerts.watching = true
         parts.mac.follow()
+        parts.house.follow()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
     }
     override fun onStop() {
@@ -178,6 +185,7 @@ class MainActivity : ComponentActivity() {
         if (parts.screen === this) parts.screen = null
         parts.alerts.watching = false
         parts.mac.rest()
+        parts.house.rest()
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
     }
 
@@ -209,6 +217,11 @@ private const val READING = "reading"
 private const val READ = "read:"
 /** What was kept from it, on the closed phone. */
 private const val MARGIN = "margin:"
+private const val HOUSE = "house"
+/** The house later tonight, on the closed phone. */
+private const val TONIGHT = "tonight"
+/** Everything in one room. */
+private const val ROOM = "room:"
 private fun pagePlace(chat: String?, url: String) = "$PAGE${chat.orEmpty()}|$url"
 private fun chatOfPage(place: String) = place.removePrefix(PAGE).substringBefore('|').ifEmpty { null }
 private fun urlOfPage(place: String) = place.substringAfter('|')
@@ -289,7 +302,10 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
             allDone = { go(DONE) }, hush = { mac.notice(null) },
         )
     }
-    val night = place == MAIN || place == APPS
+    val house by parts.house.now.collectAsStateWithLifecycle()
+    val evening by parts.house.evening.collectAsStateWithLifecycle()
+    val atHouse = place == HOUSE || place == TONIGHT
+    val night = place == MAIN || place == APPS || atHouse
     BarIcons(light = night || posture.open || isSystemInDarkTheme())
     val days by mac.days.collectAsStateWithLifecycle()
     Upcoming(mac, now, posture.open && (place == MAIN || place == SEARCH), minute.time)
@@ -297,12 +313,12 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val scroll = rememberScrollState()
     LaunchedEffect(homePresses) { if (homePresses > 0) scroll.animateScrollTo(0) }
     val main = MainState(clock.first, clock.second, dock, apps)
-    val mainAct = MainActions(open, { held = it }, { go(APPS) }, { go(SEARCH) }, { go(SETTINGS) }, { go(BRIEF) }.takeIf { mac.paired != null }, { tab: Tab -> path = if (tab == Tab.Reading) listOf(MAIN, READING) else listOf(MAIN) }.takeIf { mac.paired != null })
+    val mainAct = MainActions(open, { held = it }, { go(APPS) }, { go(SEARCH) }, { go(SETTINGS) }, { go(BRIEF) }.takeIf { mac.paired != null }, { tab: Tab -> path = when (tab) { Tab.Reading -> listOf(MAIN, READING); Tab.Now -> listOf(MAIN); Tab.House -> listOf(MAIN, HOUSE) } }, if (mac.paired != null) Tab.entries else listOf(Tab.Now, Tab.House), if (house.reach == Reach.None) "Widgets" else Tab.House.title)
     val strip: @Composable (Modifier) -> Unit = { modifier -> now.notice?.let { NoticeStrip(it, act.hush, modifier) } }
     val askDesk = { words: String -> typed = ""; path = listOf(MAIN, CHAT + parts.chats.say(words, role = Role.Desk.id)) }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val nowSide: @Composable () -> Unit = { NowSide(main, mainAct, tab = if (place == READING) Tab.Reading else Tab.Now, scroll = scroll, strip = strip) { NowCards(now, minute.time, act, true) } }
+    val nowSide: @Composable () -> Unit = { NowSide(main, mainAct, tab = if (place == READING) Tab.Reading else if (atHouse) Tab.House else Tab.Now, scroll = scroll, strip = strip) { NowCards(now, minute.time, act, true) } }
     val yours: @Composable () -> Unit = { YoursSide(main, mainAct, plan, now, minute.time, YoursActions(act.open, askDesk)) }
     val chat: @Composable (String, Boolean) -> Unit = { id, beside ->
         Ask(
@@ -313,6 +329,16 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val source: @Composable (String, Boolean) -> Unit = { id, beside ->
         Evidence(parts, id, minute.time, pickedIn(picked, id), { picked = "$id/$it" }, openPage, { to -> path = listOf(MAIN, CHAT + to) }, if (beside) null else back)
     }
+
+    // ---- The house ----
+    val clockOf = com.ryderdavid.pilauncher.ask.rememberClock().let { clock -> { at: Long -> clock.time(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()) } }
+    val houseAct = remember(parts, mac.paired == null) {
+        val home = parts.house
+        HouseActions(home::flip, { home.flip(it) }, home::dim, home::run, home::heat, home::shut, { thing -> parts.scope.launch { home.open(thing) } }, home::blind, { go(ROOM + it.id) }, { go(TONIGHT) }, connect = { go(CONNECT) }.takeIf { mac.paired == null })
+    }
+    LifecycleResumeEffect(atHouse) { if (atHouse) parts.scope.launch { parts.house.lookAhead() }; onPauseOrDispose {} }
+    val homeList: @Composable () -> Unit = { HouseSide(mainAct, strip) { HouseList(house, evening, minute.time, clockOf, houseAct) } }
+    val later: @Composable (Boolean) -> Unit = { beside -> Tonight(house, evening, minute.time, clockOf, houseAct, close = if (beside) null else back) { if (!beside) strip(Modifier.padding(top = 8.dp)) } }
 
     // ---- Reading ----
     val shelf by parts.reading.shelf.collectAsStateWithLifecycle()
@@ -345,6 +371,8 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val other: (@Composable () -> Unit)? = when {
         !posture.open -> null
         place == MAIN || place == SEARCH -> yours
+        atHouse && house.reach != Reach.None -> { { later(true) } }
+        place.startsWith(ROOM) -> homeList
         place.startsWith(PAGE) && web != null -> { { chatOfPage(place).let { id -> if (id != null) chat(id, true) else PageStart(draft(PAGE), askPage) } } }
         place.startsWith(READ) -> { { margin(readAt!!, true) } }
         place.startsWith(MARGIN) -> { { reading(readAt!!) } }
@@ -358,8 +386,8 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     carry.stacked = posture.stacked
     carry.line = with(LocalDensity.current) { (posture.at + posture.crease).toPx() }
     CompositionLocalProvider(LocalCarry provides carry.takeIf { posture.open && place == MAIN }, LocalUriHandler provides remember(openPage) { object : UriHandler { override fun openUri(uri: String) = if (addressIn(uri) != null) openPage(uri) else outside(Uri.parse(uri)) } }) {
-        Night(Modifier.fillMaxSize().onGloballyPositioned { carry.frame = it }, wide = posture.open, on = posture.open || place == MAIN) {
-            Sides(posture, other, Modifier.fillMaxSize(), mainFirst = place == MAIN || place == SEARCH || place.startsWith(PAGE) || place.startsWith(READ) || place.startsWith(CHAT) && !overPage) {
+        Night(Modifier.fillMaxSize().onGloballyPositioned { carry.frame = it }, wide = posture.open, on = posture.open || place == MAIN || atHouse, moon = !atHouse) {
+            Sides(posture, other, Modifier.fillMaxSize(), mainFirst = place == MAIN || place == SEARCH || atHouse && house.reach != Reach.None || place.startsWith(PAGE) || place.startsWith(READ) || place.startsWith(CHAT) && !overPage) {
                 kept.SaveableStateProvider(place) {
                     when {
                         place == APPS -> AppsScreen(apps, open, { held = it }, { go(SEARCH) }, back, settings = { go(SETTINGS) })
@@ -367,10 +395,16 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
                         place.startsWith(CHAT) -> chat(chatAt!!, false)
                         place.startsWith(SOURCE) -> source(chatAt!!, false)
                         place.startsWith(PAGE) && web != null -> WebSide(web, back, { outside(Uri.parse(web.url)) }, ask = if (posture.open || now.contact == Contact.NotPaired || now.contact == Contact.Revoked) null else ({ PageBar(draft(PAGE), askPage, chatOfPage(place)?.let { id -> { go(CHAT + id) } }) }))
+                        place == HOUSE || place == TONIGHT && posture.open -> { BackHandler(onBack = back); homeList() }
+                        place == TONIGHT -> later(false)
+                        place.startsWith(ROOM) -> {
+                            val room = house.rooms.firstOrNull { it.id == place.removePrefix(ROOM) }
+                            if (room == null) LaunchedEffect(place) { back() } else RoomPage(room, house, minute.time, houseAct, back) { if (!posture.open) strip(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) }
+                        }
                         place == READING -> ReadingPage(
                             shelf, stops, days, now, minute.time, java.time.ZoneId.systemDefault(),
                             ReadingActions({ if (it.state == "none") openPage(it.url) else go(READ + it.id) }, parts.reading::setRead, { go(CONNECT) }, back), Modifier.sideways(after = back),
-                            head = if (posture.open) null else ({ Tabs(Tab.Reading, { if (it == Tab.Now) back() }, { go(SETTINGS) }) }),
+                            head = if (posture.open) null else ({ Tabs(Tab.Reading, mainAct) }),
                         ) {
                             strip(Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
                             if (!posture.open) SearchBar(mainAct, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp), Pi.colors.tile, Pi.colors.text, Pi.colors.soft)

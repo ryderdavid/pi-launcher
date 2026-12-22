@@ -20,9 +20,9 @@ private fun shape(path: String): Path = PathParser().parsePathString(path).toPat
 
 /** The hills and the observatory from the canvas, behind Main. Drawn once per size, then reused. */
 @Composable
-fun Night(modifier: Modifier = Modifier, wide: Boolean = false, /** Off when a page covers all of it. */ on: Boolean = true, content: @Composable BoxScope.() -> Unit) {
+fun Night(modifier: Modifier = Modifier, wide: Boolean = false, /** Off when a page covers all of it. */ on: Boolean = true, /** Off where words are in front of the sky. */ moon: Boolean = true, content: @Composable BoxScope.() -> Unit) {
     // Large text needs the room where the moon would be.
-    val moon = !wide && LocalDensity.current.fontScale < 1.4f
+    val moonUp = moon && !wide && LocalDensity.current.fontScale < 1.4f
     Box(if (!on) modifier else modifier.background(Ink.deepNight).drawWithCache {
         val k = size.width / if (wide) 756f else 392f
         val far = shape(if (wide) "M0 190C80 160 150 110 240 132s120 50 210 14s180-50 260-14s100 20 150 6v120H0z" else "M0 176C50 160 80 134 130 142s70 26 120 6s110-22 162-6v90H0z")
@@ -41,7 +41,7 @@ fun Night(modifier: Modifier = Modifier, wide: Boolean = false, /** Off when a p
             withTransform({ scale(k, k, Offset.Zero) }) {
                 drawRect(sky, size = Size(860f, 240f))
                 if (!wide) {
-                    if (moon) {
+                    if (moonUp) {
                         drawCircle(Color(0xFFF7EAD6), 19f, Offset(238f, 96f))
                         drawPath(shade, Color(0xFFE6D3B8))
                     }
@@ -50,7 +50,7 @@ fun Night(modifier: Modifier = Modifier, wide: Boolean = false, /** Off when a p
                 } else drawPath(far, Color(0xFF2F5E80))
                 drawPath(near, ground)
                 if (front != null) drawPath(front, Ink.deepNight)
-                if (!wide) translate(-22f, -164f) { house.forEach { (path, color) -> drawPath(path, color) } }
+                if (!wide && moon) translate(-22f, -164f) { house.forEach { (path, color) -> drawPath(path, color) } }
             }
         }
     }, content = content)
