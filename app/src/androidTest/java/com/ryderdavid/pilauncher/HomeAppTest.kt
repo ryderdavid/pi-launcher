@@ -41,7 +41,9 @@ class HomeAppTest {
 
     @Test fun `App installed or removed`() {
         search("zebra")
-        see(By.text("Nothing by that name"))
+        // Connected to a Mac it offers to ask Pi, and otherwise says that there is nothing by that name.
+        see(By.text("zebra"))
+        assertTrue("not there yet", device.findObject(By.text("Zebra test")) == null)
         device.executeShellCommand("pm install -r /data/local/tmp/pi-fixture.apk")
         see(By.text("Zebra test"))
         device.executeShellCommand("pm uninstall $FIXTURE")
