@@ -121,7 +121,7 @@ private fun SearchBar(act: MainActions, modifier: Modifier = Modifier) = Row(
 ) {
     IconTap(Paths.grid, "All apps", act.allApps, tint = Ink.ink)
     Text(
-        "Open anything", style = Type.input, color = Color(0xFF4A5C69),
+        "Ask or open anything", style = Type.input, color = Color(0xFF4A5C69),
         modifier = Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable(role = SemanticRole.Button, onClick = act.search).padding(horizontal = 6.dp, vertical = 13.dp),
     )
     IconTap(Paths.search, "Search", act.search, tint = Ink.ink)

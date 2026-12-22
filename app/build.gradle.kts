@@ -93,6 +93,7 @@ dependencies {
     implementation(libs.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.okhttp.sse)
+    implementation(libs.agui.core)
     implementation(libs.biometric)
     implementation(libs.window)
     implementation(platform(libs.firebase.bom))

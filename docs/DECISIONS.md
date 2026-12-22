@@ -22,3 +22,13 @@ One line each: what, why, how to change it.
 - **Settings open with a long press on the background**, as on other home screens, and from the button in Apps.
 - **A disconnected phone wipes what Pi told it.** Your apps and dock stay.
 - **Approving from a notification needs an unlocked phone.** Long cards and fingerprint cards open the app instead.
+- **Pi draws answers with our own small renderer**, not a copy of Pi Studio's. It is far less code and knows only the twelve blocks.
+- **Pi's processes hold keys in memory only.** No key is written to a Pi folder.
+- **"Keep doing it" makes a job at once, with Undo**, instead of asking you to confirm it. The job itself still asks before anything that needs a yes.
+- **Pi picks who answers from your words.** Pick Desk, Scout or Keeper in the bar to choose yourself, or tap "Ask Scout" under an answer.
+- **Words that couldn't be sent go by themselves within 30 minutes.** Later than that, you choose.
+- **Timers and alarms stay on the phone.** They work with the Mac off.
+- **Enter opens an app only on a clear match.** The yellow button always asks Pi. Shift and Enter on a real keyboard start a new line.
+- **A conversation from the last two hours is offered in the bar** as "Carry on". Anything else starts a new one.
+- **"Continue in Pi Studio" shares the conversation as plain text**, because Pi Studio stays as it is.
+- **Your question stays at the top while the answer grows below it.** Nothing jumps while you read.

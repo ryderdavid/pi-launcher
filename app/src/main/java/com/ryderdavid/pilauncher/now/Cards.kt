@@ -155,7 +155,7 @@ fun DecideCard(entry: Entry, reply: Reply?, hint: String?, count: String?, act: 
         val role = Role.of(entry.role)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             RoleMark(role, 30.dp)
-            Text("${role.title} needs you", style = Type.label, modifier = Modifier.weight(1f))
+            Text("${role.title} needs you" + (card?.askedBy?.let { ", asked by ${Role.of(it).title}" } ?: ""), style = Type.label, modifier = Modifier.weight(1f))
             if (count != null) Text(count, style = Type.note)
         }
         Text(entry.title, style = Type.heading, modifier = Modifier.padding(top = 9.dp, bottom = 3.dp).semantics { heading() })

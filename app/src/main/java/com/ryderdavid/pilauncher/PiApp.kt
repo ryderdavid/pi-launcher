@@ -10,6 +10,7 @@ import com.ryderdavid.pilauncher.alerts.Alerts
 import com.ryderdavid.pilauncher.apps.Apps
 import com.ryderdavid.pilauncher.apps.Habits
 import com.ryderdavid.pilauncher.apps.PhoneApps
+import com.ryderdavid.pilauncher.pi.Chats
 import com.ryderdavid.pilauncher.pi.Client
 import com.ryderdavid.pilauncher.pi.Fingerprint
 import com.ryderdavid.pilauncher.pi.KeystoreLinks
@@ -71,7 +72,9 @@ class Parts(context: Context, apps: Apps? = null, client: Client = Client(), lin
 
     /** The screen in front, for Android's fingerprint window. */
     var screen: Activity? = null
-    val mac = Mac(scope, Store(context), links ?: KeystoreLinks(context.getSharedPreferences("link", Context.MODE_PRIVATE)), client, fingerprint ?: PhoneFingerprint { screen }, Build.MODEL, io)
+    private val store = Store(context)
+    val mac = Mac(scope, store, links ?: KeystoreLinks(context.getSharedPreferences("link", Context.MODE_PRIVATE)), client, fingerprint ?: PhoneFingerprint { screen }, Build.MODEL, io)
+    val chats = Chats(scope, store, mac, io)
     val alerts = Alerts(context, mac).also { alerts -> mac.onChange = alerts::follow }
 
     fun healthyAfter(guard: CrashGuard) = scope.launch { delay(CrashGuard.HEALTHY); guard.healthy() }

@@ -37,6 +37,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role as SemanticRole
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -155,13 +161,20 @@ fun Heading(text: String, modifier: Modifier = Modifier) = Text(text, style = Ty
 @Composable
 fun Space(width: Dp) = Box(Modifier.width(width))
 
+/** Enter on a real keyboard does what the key on the screen's keyboard does. With Shift it starts a new line. */
+fun Modifier.onEnter(act: () -> Unit) = onPreviewKeyEvent { key ->
+    val enter = (key.key == Key.Enter || key.key == Key.NumPadEnter) && !key.isShiftPressed
+    if (enter && key.type == KeyEventType.KeyDown) act()
+    enter
+}
+
 /** A place to write, with its name above it. */
 @Composable
-fun WriteBox(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "", long: Boolean = false, named: Boolean = true, keyboard: KeyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) {
+fun WriteBox(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "", long: Boolean = false, named: Boolean = true, color: Color = Pi.colors.tile, keyboard: KeyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) {
     Column(modifier.fillMaxWidth()) {
         if (named) Text(label, style = Type.note, color = Pi.colors.soft, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
         BasicTextField(
-            value, onChange, Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Pi.colors.tile).semantics { contentDescription = label }, textStyle = Type.row.copy(color = Pi.colors.text, fontWeight = FontWeight(400), lineHeight = Type.body.lineHeight),
+            value, onChange, Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(color).semantics { contentDescription = label }, textStyle = Type.row.copy(color = Pi.colors.text, fontWeight = FontWeight(400), lineHeight = Type.body.lineHeight),
             cursorBrush = SolidColor(Pi.colors.text), singleLine = !long, keyboardOptions = keyboard,
         ) { field ->
             // All of the box can be tapped, not only the line of text in it.

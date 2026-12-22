@@ -4,11 +4,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.ryderdavid.pilauncher.FakeMac.Companion.item
 import com.ryderdavid.pilauncher.FakeMac.Companion.needs
+import com.ryderdavid.pilauncher.ask.AskActions
+import com.ryderdavid.pilauncher.ask.AskScreen
+import com.ryderdavid.pilauncher.ask.BarActions
+import com.ryderdavid.pilauncher.ask.BarScreen
+import com.ryderdavid.pilauncher.ask.BarState
+import com.ryderdavid.pilauncher.ask.Command
+import com.ryderdavid.pilauncher.ask.Likely
+import com.ryderdavid.pilauncher.ask.MoreList
 import com.ryderdavid.pilauncher.home.AppsScreen
 import com.ryderdavid.pilauncher.home.MainActions
 import com.ryderdavid.pilauncher.home.MainScreen
 import com.ryderdavid.pilauncher.home.MainState
-import com.ryderdavid.pilauncher.home.SearchScreen
 import com.ryderdavid.pilauncher.now.ConnectPage
 import com.ryderdavid.pilauncher.now.DonePage
 import com.ryderdavid.pilauncher.now.EntryPage
@@ -17,14 +24,20 @@ import com.ryderdavid.pilauncher.now.NowActions
 import com.ryderdavid.pilauncher.now.NowCards
 import com.ryderdavid.pilauncher.now.SettingsActions
 import com.ryderdavid.pilauncher.now.SettingsPage
+import com.ryderdavid.pilauncher.pi.Block
+import com.ryderdavid.pilauncher.pi.ChatLine
+import com.ryderdavid.pilauncher.pi.Check
 import com.ryderdavid.pilauncher.pi.Contact
 import com.ryderdavid.pilauncher.pi.Entry
 import com.ryderdavid.pilauncher.pi.Level
 import com.ryderdavid.pilauncher.pi.Notice
 import com.ryderdavid.pilauncher.pi.Now
+import com.ryderdavid.pilauncher.pi.Part
 import com.ryderdavid.pilauncher.pi.Reply
 import com.ryderdavid.pilauncher.pi.Run
 import com.ryderdavid.pilauncher.pi.Settings
+import com.ryderdavid.pilauncher.pi.Talk
+import com.ryderdavid.pilauncher.ui.Role
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,6 +76,11 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
             Entry("job:e", section = "done", kind = "run", role = "pi", title = "Pick tomorrow’s reading", detail = "Three short pieces, about 25 minutes in all.", at = NOW - 90_000_000, run = Run("r2", "done")),
         ).associateBy { it.subject })
 
+        private val chats = listOf(ChatLine("c2", "Compare three filter wheels", "scout", updatedAt = NOW - 4_000_000), ChatLine("c3", "Watch for my parcel", "keeper", "run", NOW - 60_000))
+        private val looked = Part.Looked("l", "", listOf(Check("1", "Weather: hourly cloud", Check.State.Done), Check("2", "Read moon.example", Check.State.Failed, "It didn't answer"), Check("3", "Your target list", Check.State.Done)), 0, 2000)
+        private val worth = Part.Words("w", "Yes. It clears at **9:40** and the Rosette Nebula stays high until about 2.\n\n- Shoot hydrogen first\n- Then [oxygen](https://sky.example/o3)", open = false)
+        private fun ask(talk: Talk, now: Now = this.now): @Composable () -> Unit = { AskScreen(talk, emptyMap(), now, chats, NOW, AskActions(), NowActions(), {}) }
+
         val screens: Map<String, @Composable () -> Unit> = mapOf(
             "main" to { MainScreen(MainState("6:42", "Tuesday 19 January", dock, apps), MainActions()) },
             "main-new" to { MainScreen(MainState("6:42", "Tuesday 19 January", dock, apps), MainActions()) { NowCards(Now(), NOW, NowActions(), it) } },
@@ -77,8 +95,20 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
             "connect-link" to { ConnectPage("mac.example.ts.net", false, null, {}, {}, {}) },
             "settings" to { SettingsPage("mac.example.ts.net", now, Settings(), listOf(Level("list.add", "Add to a list", "direct", "direct", "direct"), Level("mail.send", "Send mail")), false, false, "0.2.2", NOW, SettingsActions()) {} },
             "apps" to { AppsScreen(apps, {}, {}, {}, {}) },
-            "search" to { SearchScreen("ca", apps.filter { it.name.startsWith("Ca") }, {}, {}, {}, {}) },
-            "search-nothing" to { SearchScreen("zzz", emptyList(), {}, {}, {}, {}) },
+            "ask" to ask(Talk("c", "keeper", listOf(Part.Mine("m", "Is tonight worth setting up for?"), looked, worth, Part.Blocks("b", listOf(EXAMPLES[0], EXAMPLES[8]))))),
+            "ask-busy" to ask(Talk("c", "scout", listOf(Part.Mine("m", "Which filter wheel should I buy?"), Part.Passed("p", "desk", "scout"), looked.copy(tools = looked.tools.take(1) + Check("9", "Reading 41 owner posts"))), setOf("r"))),
+            "ask-thinking" to ask(Talk("c", "desk", listOf(Part.Mine("m", "Hello")), setOf("m"))),
+            "ask-card" to ask(Talk("c", "desk", listOf(Part.Mine("m", "Tell the group I can do Thursday"), Part.Words("w", "Here it is, ready to go.", false), Part.Entry("card:a"), Part.Entry("item:c"), Part.Entry("card:gone"))), now.copy(entries = now.entries + ("card:a" to now.entries.getValue("card:a").let { it.copy(card = it.card!!.copy(askedBy = "scout")) }))),
+            "ask-trouble" to ask(Talk("c", "desk", listOf(Part.Mine("m", "Are you there?"), Part.Stopped("s"), Part.Trouble("t", "r", "The model couldn't be reached.")))),
+            "ask-unsent" to ask(Talk("c", "desk", listOf(Part.Mine("m", "Move the dentist to Friday, and tell them I’m sorry about the short notice", "Not sent. Your Mac can't be reached.")))),
+            "ask-broken-block" to ask(Talk("c", "desk", listOf(Part.Mine("m", "And?"), Part.Blocks("b", listOf(Block("Hologram", EXAMPLES[0].props))), Part.Words("w", "That is the plan.", false)))),
+            "ask-more" to { MoreList(Talk("c", "desk", listOf(worth)), chats, NOW, AskActions()) {} },
+            "bar" to { BarScreen(BarState(last = chats[0], found = apps.take(8)), NOW, BarActions()) },
+            "bar-app" to { BarScreen(BarState("ca", apps.filter { it.name.startsWith("Ca") }, Likely.Open(apps[2])), NOW, BarActions()) },
+            "bar-ask" to { BarScreen(BarState("is tonight worth setting up for?", emptyList(), Likely.Ask, Role.Scout), NOW, BarActions()) },
+            "bar-timer" to { BarScreen(BarState("timer 10 minutes", emptyList(), Likely.Do(Command.Timer(600, null))), NOW, BarActions()) },
+            "bar-keep" to { BarScreen(BarState(keep = true, found = apps.take(3)), NOW, BarActions()) },
+            "bar-alone" to { BarScreen(BarState("ma", apps.filter { it.name.startsWith("Ma") }, Likely.Open(apps[6]), connected = false), NOW, BarActions()) },
         )
 
         @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0} {1}")

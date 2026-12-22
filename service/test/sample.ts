@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { tool } from "../src/tools/types.ts";
 import { Screen, type Seen } from "./screen.ts";
-import { outbox, propose, World } from "./world.ts";
+import { outbox, propose, until, World } from "./world.ts";
 
 export const SAMPLE = new URL("../../catalog/conversation.json", import.meta.url);
 const examples = JSON.parse(readFileSync(new URL("../../catalog/blocks.json", import.meta.url), "utf8")).examples as any[];
@@ -24,7 +24,7 @@ export async function sample(): Promise<Seen[]> {
       { text: "They know. Clear skies." },
       { tools: [{ name: "hand_over", args: { to: "scout", request: "Compare three filter wheels." } }] },
       { tools: [show("Compare")] }, "The 7 slot. You own six filters.",
-      { text: "The 5 slot is", pieces: 3, pieceMs: 400 },
+      { text: "The 5 slot is cheaper, but it leaves one of your filters in the box.", pieces: 12, pieceMs: 700 },
     );
     await screen.say("Is tonight worth setting up for?", { forwardedProps: { role: "scout" } }, "run_sample0001");
     await screen.follow();
@@ -36,7 +36,7 @@ export async function sample(): Promise<Seen[]> {
     await screen.say("Which filter wheel should I buy?", { forwardedProps: { role: "desk" } }, "run_sample0003");
     await screen.ended(5);
     await screen.say("And the cheap one?", {}, "run_sample0004");
-    await new Promise((done) => setTimeout(done, 700));
+    await until(() => screen.events.at(-1)?.type === "TEXT_MESSAGE_CONTENT", "the first words");
     await world.call("POST", `/v1/chats/${screen.chat}/stop`);
     await screen.ended(6);
     world.model.always({ status: 503, error: "down" });
