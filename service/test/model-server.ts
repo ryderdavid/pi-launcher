@@ -41,6 +41,11 @@ export class ModelServer {
   script(...replies: Script[]): void {
     this.#script.push(...replies);
   }
+  /** Forgets what is left of an earlier script. */
+  clear(): void {
+    this.#script = [];
+    this.#always = undefined;
+  }
   always(reply: Script): void {
     this.#always = reply;
   }

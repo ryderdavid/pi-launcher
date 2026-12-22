@@ -108,6 +108,7 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
             "bar-ask" to { BarScreen(BarState("is tonight worth setting up for?", emptyList(), Likely.Ask, Role.Scout), NOW, BarActions()) },
             "bar-timer" to { BarScreen(BarState("timer 10 minutes", emptyList(), Likely.Do(Command.Timer(600, null))), NOW, BarActions()) },
             "bar-keep" to { BarScreen(BarState(keep = true, found = apps.take(3)), NOW, BarActions()) },
+            "bar-nothing" to { BarScreen(BarState("zzz", emptyList(), Likely.Nothing, connected = false), NOW, BarActions()) },
             "bar-alone" to { BarScreen(BarState("ma", apps.filter { it.name.startsWith("Ma") }, Likely.Open(apps[6]), connected = false), NOW, BarActions()) },
         )
 

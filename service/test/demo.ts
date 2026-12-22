@@ -35,13 +35,13 @@ const words = (text: string, pieceMs = 60) => ({ text, pieces: Math.ceil(text.le
 const answers: Record<string, () => unknown> = {
   plan: () => world.model.script({ tools: [{ name: "now", args: {} }], delayMs: 700 }, { tools: [show("Timeline", "Switches")] }, words("Yes. It clears at **9:40** and the Rosette Nebula stays high until about 2. The moon is bright, so shoot hydrogen and oxygen.")),
   wheels: () => world.model.script({ tools: [show("Compare")] }, words("The 7 slot, by a little. Move the sliders if something else matters more.")),
-  draft: () => world.model.script({ tools: [propose([outbox("Thursday 9 pm works for me.")], { why: "You asked me to tell the group.", next: "Say that they know" })] }, words("Here it is, ready to go."), words("They know.")),
+  draft: () => world.model.script({ tools: [propose([outbox("Thursday 9 pm works for me.")], { why: "You asked me to tell the group.", next: "Say that they know" })] }, words("They know.")),
   long: () => world.model.script(words("Once upon a time there was a telescope that nobody had used for years. ".repeat(30), 120)),
   all: () => world.model.script({ tools: [show("Slots", "Pick", "Dial")] }, words("Three to try.")),
   fail: () => world.model.always({ status: 503, error: "down" }),
   fine: () => world.model.always(words("Everything is fine here.")),
 };
-for (const [name, script] of Object.entries(answers)) answers[name] = () => (script(), say("next", name));
+for (const [name, script] of Object.entries(answers)) answers[name] = () => (world.model.clear(), script(), say("next", name));
 const commands: Record<string, () => unknown> = {
   link: async () => say((await world.call("POST", "/v1/pair/code", { url: `http://127.0.0.1:${port}` })).link),
   card: () => ask(outbox("Thursday 9 pm works for the switch firmware. I’ll post the rollback plan by noon.")),

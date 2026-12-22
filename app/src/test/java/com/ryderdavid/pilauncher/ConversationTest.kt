@@ -291,6 +291,14 @@ class ConversationTest {
         see("The second one, by far.")
     }
 
+    @Test fun `the bar without a Mac`() {
+        app.makeParts = { fakeParts(it, mac, apps, links = FakeLinks(null)) }
+        Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)).setup()
+        see("Ask or open anything"); type("zzz")
+        see("Nothing by that name")
+        assertTrue(rule.onAllNodesWithContentDescription("Ask Pi").fetchSemanticsNodes().isEmpty())
+    }
+
     @Test fun `a phone that is disconnected keeps nothing of a conversation`() {
         start(); answers { "A secret." }
         ask("Tell me")

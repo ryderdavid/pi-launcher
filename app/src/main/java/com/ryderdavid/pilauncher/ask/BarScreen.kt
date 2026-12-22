@@ -91,6 +91,7 @@ fun BarScreen(state: BarState, time: Long, act: BarActions, modifier: Modifier =
             else {
                 (state.likely as? Likely.Do)?.let { item("do") { Hit(true) { TapRow(it.command.title, { act.run(it.command) }, Modifier.animateItem(), start = { Disc(if (it.command is Command.Timer) Paths.timer else Paths.clock) }, end = { Verb("Start") }) } } }
                 if (!typed && state.last != null) item("last") { Hit(false) { ChatRow(state.last, time, Modifier.animateItem(), "Carry on: ${state.last.title}", 42.dp) { act.openChat(state.last.id) } } }
+                if (typed && state.found.isEmpty() && state.likely == Likely.Nothing) item("nothing") { Text("Nothing by that name", style = Type.row, color = Pi.colors.soft, modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp)) }
                 items(state.found, key = { it.id }) { app ->
                     Hit((state.likely as? Likely.Open)?.thing?.id == app.id) { TapRow(app.name, { act.open(app) }, Modifier.animateItem(), detail = if (app.work) "Work app" else null, start = { AppIcon(app, 42.dp) }, end = { Verb("Open") }) }
                 }
