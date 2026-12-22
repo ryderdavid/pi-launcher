@@ -7,7 +7,10 @@ import type { Work } from "./models.ts";
 export type Role = {
   name: string;
   title: string;
+  /** What it is told about itself. */
   about: string;
+  /** One sentence for the owner's eyes. */
+  says?: string;
   work: Work;
   /** Read-only tools, by name. */
   tools: string[];

@@ -63,6 +63,8 @@ describe("control", () => {
     world.pass(HOUR);
     assert.equal((await world.runs()).length, 0);
     assert.equal((await world.call("GET", "/v1/roles")).find((r: any) => r.name === "scout").on, false);
+    // The owner reads one sentence, never what Pi is told.
+    for (const role of await world.call("GET", "/v1/roles")) assert.ok(role.about.length < 100 && !/\bYou\b|propose|_/.test(role.about), role.about);
     // Nobody passes it work either.
     world.model.script("Hi.");
     await world.run("hello");
@@ -291,7 +293,8 @@ describe("control", () => {
     const by = (view: any) => Object.fromEntries(view.parts.map((p: any) => [p.title, p]));
     const parts = by(trusted.result);
     assert.equal(parts["Change something in the house"].set, "yes");
-    const lock = parts["Unlock, and open doors or the garage"];
+    assert.equal((await world.call("GET", "/v1/access")).find((s: any) => s.id === "house").says, "Asks to open or unlock doors and the garage, and more");
+    const lock = parts["Open or unlock doors and the garage"];
     assert.deepEqual([lock.set, lock.can, lock.fixed, lock.fingerprint], ["ask", [], "Always your fingerprint", true]);
     // And it is so, not only shown so.
     world.model.script({ tools: [propose([{ action: "house.do", args: { thing: "lock.front_door", do: "unlock" } }])] });

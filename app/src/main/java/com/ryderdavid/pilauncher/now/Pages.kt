@@ -136,6 +136,7 @@ fun EntryPage(entry: Entry, now: Now, time: Long, act: NowActions, close: () -> 
             }
             WriteBox("A note for Pi", note, { note = it }, hint = "Such as: make it shorter next time", long = true)
         }
+        if (act.job != null && entry.kind == "run" && entry.subject.startsWith("job:")) PiButton("When, and what it may do alone", { act.job.invoke(entry.subject.removePrefix("job:")) }, look = Look.Tile)
         if (entry.section == "done") Text(ago(entry.at, time).replaceFirstChar(Char::uppercase), style = Type.note, color = Pi.colors.soft)
     }
 }

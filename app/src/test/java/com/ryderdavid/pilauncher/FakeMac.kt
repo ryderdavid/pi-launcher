@@ -174,7 +174,10 @@ class FakeMac {
             return if (body["code"]!!.jsonPrimitive.content == code) json("""{"phone":"phone-1","token":"token-1","feed":"$feed"}""").also { revoked = false } else refusal(410, "old_code", "This code was used before or is older than five minutes. Make a new one on your Mac and scan it.")
         }
         if (revoked || request.headers["Authorization"] != "Bearer token-1") return refusal(401, "unauthorized", "This phone is no longer connected. Connect it again to carry on.")
+        // The phone says this by itself. The rest is what the owner did.
+        if (path == "/v1/me/zone") return control.answer(request.method, path, body(request))!!.let { MockResponse.Builder().code(it.first).build() }
         if (request.method != "GET") asked += "${request.method} $path" to body(request)
+        control.answer(request.method, path, if (request.method == "GET") JsonObject(emptyMap()) else asked.last().second)?.let { (status, text) -> return if (text.isEmpty()) MockResponse.Builder().code(status).build() else json(text, status) }
         return when {
             path == "/v1/feed" -> {
                 val since = request.url.queryParameter("since")!!.toLong()
@@ -209,6 +212,8 @@ class FakeMac {
             else -> json("{}")
         }
     }
+    /** What Pi may do, and the rules around it. */
+    val control = FakeControl()
     private fun body(request: RecordedRequest) = (request.body?.utf8()?.ifEmpty { null }?.let { wire.parseToJsonElement(it) } as? JsonObject) ?: JsonObject(emptyMap())
 
     /** Answers kept as widgets, by the rules of the service: the same id twice is one. */

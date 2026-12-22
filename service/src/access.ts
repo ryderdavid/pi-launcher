@@ -137,7 +137,7 @@ export class Access {
     const connected = service.id.startsWith("server:") || [...service.tools, ...service.actions].some(this.#here);
     const parts = this.parts(service.id), problem = this.problem(service.id);
     const asks = parts.filter((p) => p.group !== "look" && p.set === "ask"), acts = parts.filter((p) => p.group !== "look" && p.set !== "off");
-    const says = !connected ? "Not connected on your Mac" : (problem ?? (!acts.length ? "Look only" : asks.length ? `Asks to ${asks.map((p) => (p.title[0]?.toLowerCase() ?? "") + p.title.slice(1)).slice(0, 2).join(" and ")}${asks.length > 2 ? " and more" : ""}` : "Doesn't ask"));
+    const says = !connected ? "Not connected on your Mac" : (problem ?? (!acts.length ? "Look only" : asks.length ? `Asks to ${asks[0]!.title[0]?.toLowerCase() ?? ""}${asks[0]!.title.slice(1)}${asks.length > 1 ? ", and more" : ""}` : "Doesn't ask"));
     return {
       id: service.id, title: service.title, connected, problem: connected ? problem : null, says, preset: this.#preset(parts),
       roles: this.#core.roles.all().map((role) => ({ role: role.name, title: role.title, on: connected && this.#has(role.name, service.id), locked: this.#locked(role.name, service) })),

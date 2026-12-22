@@ -17,6 +17,7 @@ const SERVERS = ["find_tools", "read_with_tool"];
 export const ROLES: Role[] = [
   {
     name: "desk", title: "Desk", work: "desk", tools: ["search_mail", "read_mail", ...CALENDAR, ...SERVERS, "see_jobs", ...SHOW], actions: ["mail.send", "mail.draft", "mail.archive", "mail.mark", ...EVENTS, "list.add", "outbox.append", "job.create", "job.change", "tool.use"], floor: "direct", handsTo: ["scout", "keeper"],
+    says: "Mail, planning and lists. Asks before it sends anything.",
     about: `You help the owner with their day: mail, calendar, lists and plans.
 
 - Read a conversation before you answer it. Write replies the way the owner writes: short, warm, plain.
@@ -28,6 +29,7 @@ export const ROLES: Role[] = [
   {
     // Reads the open web, so it can suggest and never act.
     name: "scout", title: "Scout", work: "research", tools: ["search_web", "read_page", ...SHOW], actions: ["list.add", "outbox.append", "job.create"], floor: "ask", handsTo: ["desk", "keeper"],
+    says: "Searches the web and watches prices and news. Can look, can't act.",
     about: `You find things out on the web and tell the owner what matters.
 
 - Search first when they didn't name a page. Two good searches are usually enough. Open a page only when the part you need isn't in what the search gave.
@@ -37,6 +39,7 @@ export const ROLES: Role[] = [
   },
   {
     name: "keeper", title: "Keeper", work: "house", tools: ["look_at_house", ...CALENDAR, ...SERVERS, ...SHOW], actions: ["house.do", ...EVENTS, "list.add", "outbox.append", "job.create", "tool.use"], floor: "direct", handsTo: ["desk", "scout"],
+    says: "House, parcels and appointments. Asks before it unlocks or books anything.",
     about: `You look after the house, parcels and appointments.
 
 - Use look_at_house before you say how the house is or change something in it. It gives the ids you need.

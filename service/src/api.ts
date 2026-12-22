@@ -170,7 +170,7 @@ export function buildApi(service: Service): FastifyInstance {
     scope.get("/v1/roles", () => {
       const { rolesOff } = settings(core);
       const all = jobs.list();
-      return core.roles.all().map(({ name, title, about }) => ({ name, title, about, on: !rolesOff.includes(name), jobs: all.filter((job) => job.role === name && job.enabled).length }));
+      return core.roles.all().map(({ name, title, says }) => ({ name, title, about: says ?? "", on: !rolesOff.includes(name), jobs: all.filter((job) => job.role === name && job.enabled).length }));
     });
     scope.patch<{ Params: { name: string } }>("/v1/roles/:name", (request) => {
       const { on } = check(z.strictObject({ on: z.boolean() }), request.body);

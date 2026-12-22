@@ -128,6 +128,14 @@ import com.ryderdavid.pilauncher.now.BriefPage
 import com.ryderdavid.pilauncher.now.ConnectPage
 import com.ryderdavid.pilauncher.now.DonePage
 import com.ryderdavid.pilauncher.now.EntryPage
+import com.ryderdavid.pilauncher.control.ALWAYS
+import com.ryderdavid.pilauncher.control.Controls
+import com.ryderdavid.pilauncher.control.JOB
+import com.ryderdavid.pilauncher.control.ROLES
+import com.ryderdavid.pilauncher.control.TOOL
+import com.ryderdavid.pilauncher.control.TOOLS
+import com.ryderdavid.pilauncher.control.Ways
+import com.ryderdavid.pilauncher.control.isControl
 import com.ryderdavid.pilauncher.now.NoticeStrip
 import com.ryderdavid.pilauncher.now.NowActions
 import com.ryderdavid.pilauncher.now.NowCards
@@ -341,6 +349,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val mac = parts.mac
     val act = remember(parts) {
         NowActions(
+            job = { go(JOB + it) },
             connect = { go(CONNECT) }, open = { go(if (it.brief) BRIEF else placeOf(it.subject)) },
             yes = { entry, choice -> parts.scope.launch { if (mac.approve(entry, choice) && path.last() == ENTRY + entry.subject) back() } },
             no = mac::decline, takeBack = { mac.takeBack(it.subject) }, undo = { mac.undo(it.id) }, stop = { mac.stop(it.id) },
@@ -387,14 +396,18 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val evening by parts.house.evening.collectAsStateWithLifecycle()
     val atHouse = place == HOUSE || place == TONIGHT
     val night = place == MAIN || place == APPS || atHouse
-    BarIcons(light = talking != null || night || posture.open || isSystemInDarkTheme())
+    val dark = talking != null || night || posture.open || isSystemInDarkTheme()
+    // These two have a coloured top.
+    BarIcons(light = dark, top = dark || place.startsWith(TOOL) || place.startsWith(JOB))
     val days by mac.days.collectAsStateWithLifecycle()
     Upcoming(mac, now, posture.open && (place == MAIN || place == SEARCH), minute.time)
     val plan = remember(days, now.entries, now.replies, minute.time) { plan(days, now, minute.time) }
     val scroll = rememberScrollState()
     LaunchedEffect(homePresses) { if (homePresses > 0) scroll.animateScrollTo(0) }
     val main = MainState(clock.first, clock.second, dock, apps)
-    val mainAct = MainActions(open, { held = it }, { go(APPS) }, { go(SEARCH) }, { go(SETTINGS) }, { talkNow = true; go(SEARCH) }, { go(BRIEF) }.takeIf { mac.paired != null }, { tab: Tab -> path = when (tab) { Tab.Reading -> listOf(MAIN, READING); Tab.Now -> listOf(MAIN); Tab.House -> listOf(MAIN, HOUSE) } }, if (mac.paired != null) Tab.entries else listOf(Tab.Now, Tab.House), if (house.reach == Reach.None) "Widgets" else Tab.House.title)
+    // Without a Mac there is nothing of Pi's to set, only the phone's own page.
+    val settings = { go(if (paired) ROLES else SETTINGS) }
+    val mainAct = MainActions(open, { held = it }, { go(APPS) }, { go(SEARCH) }, settings, { talkNow = true; go(SEARCH) }, { go(BRIEF) }.takeIf { mac.paired != null }, { tab: Tab -> path = when (tab) { Tab.Reading -> listOf(MAIN, READING); Tab.Now -> listOf(MAIN); Tab.House -> listOf(MAIN, HOUSE) } }, if (mac.paired != null) Tab.entries else listOf(Tab.Now, Tab.House), if (house.reach == Reach.None) "Widgets" else Tab.House.title)
     val strip: @Composable (Modifier) -> Unit = { modifier -> now.notice?.let { NoticeStrip(it, act.hush, modifier) } }
     val askDesk = { words: String -> typed = ""; path = listOf(MAIN, CHAT + parts.chats.say(words, role = Role.Desk.id)) }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
@@ -465,6 +478,14 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
         shelf?.items?.firstOrNull { it.id == id }?.let { item -> MarginPage(item, shelf?.marks?.get(id).orEmpty(), shelf?.stuck, draft(MARGIN + id), readAct!!, close = if (beside) null else back) { if (!beside) strip(Modifier) } }
     }
 
+    // ---- What Pi does and may do ----
+    LaunchedEffect(now.contact == Contact.Good, minute.time / 60_000 / 15) { if (now.contact == Contact.Good) parts.control.sayZone(java.time.ZoneId.systemDefault().id) }
+    val control: @Composable (String, Boolean) -> Unit = { at, beside ->
+        // Beside the one that is open, the list swaps it for another.
+        val swap = { to: String -> path = path.dropLast(1) + to }
+        Controls(parts, at, now, minute.time, clockOf, Ways(if (beside) swap else ({ go(it) }), swap, back, { go(SETTINGS) }, { go(ADD) }, { path = listOf(MAIN, CHAT + it) }, act.open, { outside(Uri.parse(it)) })) { modifier -> if (!posture.open) strip(modifier) }
+    }
+
     // The page the owner is on is always drawn from the same spot, so opening or folding the phone doesn't restart it.
     val chatAt = place.takeIf { it.startsWith(CHAT) || it.startsWith(SOURCE) }?.substringAfter(':')
     val overPage = pageAt != null && web != null
@@ -478,6 +499,8 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
         place.startsWith(ROOM) || place.startsWith(ADD) -> homeList
         place.startsWith(PAGE) && web != null -> { { chatOfPage(place).let { id -> if (id != null) chat(id, true) else PageStart(draft(PAGE), askPage) } } }
         place.startsWith(READ) -> { { margin(readAt!!, true) } }
+        place.startsWith(JOB) -> { { control(ALWAYS, true) } }
+        place.startsWith(TOOL) -> { { control(TOOLS, true) } }
         place.startsWith(MARGIN) -> { { reading(readAt!!) } }
         place.startsWith(CHAT) && overPage -> { { WebSide(web, { path = path.filterNot { it.startsWith(PAGE) } }, { outside(Uri.parse(web.url)) }) } }
         place.startsWith(CHAT) -> { { source(chatAt!!, true) } }
@@ -513,7 +536,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
             Sides(posture, other, Modifier.fillMaxSize(), mainFirst = place == MAIN || place == SEARCH || atHouse && house.reach != Reach.None || place.startsWith(PAGE) || place.startsWith(READ) || place.startsWith(CHAT) && !overPage) {
                 kept.SaveableStateProvider(place) {
                     when {
-                        place == APPS -> AppsScreen(apps, open, { held = it }, { go(SEARCH) }, back, settings = { go(SETTINGS) })
+                        place == APPS -> AppsScreen(apps, open, { held = it }, { go(SEARCH) }, back, settings = settings)
                         place == SEARCH -> Bar(parts, typed, apps, now, minute.time, { typed = it }, open, { held = it }, { chat -> typed = ""; path = listOf(MAIN, CHAT + chat) }, { typed = ""; path = listOf(MAIN) }, { typed = ""; path = listOf(MAIN, BRIEF) }, { url -> typed = ""; path = listOf(MAIN, pagePlace(null, url)) }, { typed = ""; back() }, talkNow, { typed = ""; path = listOf(MAIN); startTalk(About.NEEDS) }) { typed = ""; path = listOf(MAIN, SCOPE) }
                         place.startsWith(CHAT) -> chat(chatAt!!, false)
                         place.startsWith(SOURCE) -> source(chatAt!!, false)
@@ -537,6 +560,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
                         place.startsWith(MARGIN) -> margin(readAt!!, posture.open)
                         place == BRIEF -> Day(parts, now, minute.time, act, askDesk, { go(CONNECT) }, back, cleared) { startTalk(About.DAY) }
                         place == DONE -> DonePage(now, minute.time, act, back)
+                        isControl(place) -> control(place, false)
                         place == SETTINGS -> Settings(parts, now, minute.time, { go(CONNECT) }, back)
                         place.startsWith(CONNECT) -> Connect(parts, place.substringAfter("$CONNECT:", "").ifEmpty { null }, back)
                         place.startsWith(ENTRY) -> {
@@ -766,11 +790,11 @@ private class BriefTicks(private val mac: Mac, private val cleared: MutableState
 
 /** Status bar icons that can be read on what is behind them. */
 @Composable
-private fun BarIcons(light: Boolean) {
+private fun BarIcons(light: Boolean, top: Boolean) {
     val activity = LocalActivity.current ?: return
     // Android sets them back when the screen changes size, such as on unfolding.
-    LaunchedEffect(light, LocalConfiguration.current) {
-        WindowCompat.getInsetsController(activity.window, activity.window.decorView).run { isAppearanceLightStatusBars = !light; isAppearanceLightNavigationBars = !light }
+    LaunchedEffect(light, top, LocalConfiguration.current) {
+        WindowCompat.getInsetsController(activity.window, activity.window.decorView).run { isAppearanceLightStatusBars = !top; isAppearanceLightNavigationBars = !light }
     }
 }
 

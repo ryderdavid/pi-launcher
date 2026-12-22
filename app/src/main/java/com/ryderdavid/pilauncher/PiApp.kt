@@ -99,6 +99,8 @@ class Parts(context: Context, apps: Apps? = null, client: Client = Client(), lin
     val widgets = Widgets(context, scope, store, mac, { screen }, io)
     val chats = Chats(scope, store, mac, io)
     val reading = Reading(scope, store, mac, File(context.noBackupFilesDir, "reading"), io, free = { network?.isActiveNetworkMetered == false })
+    /** What Pi does and may do. */
+    val control = com.ryderdavid.pilauncher.pi.Control(scope, mac)
     private val listener = ear ?: PhoneEar(context)
     val dictation = Dictation(listener, mac::notice)
     /** The conversation without hands. */

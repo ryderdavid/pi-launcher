@@ -39,7 +39,7 @@ val EXAMPLES: List<Block> = wire.parseToJsonElement(File("../catalog/blocks.json
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w1000dp-h1000dp-240dpi")
-class BlocksTest(private val index: Int, private val name: String, private val frame: Frame) {
+class AnswerBlocksTest(private val index: Int, private val name: String, private val frame: Frame) {
     @get:Rule val rule = createComposeRule()
 
     @Test fun `Every block`() {
