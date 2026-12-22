@@ -16,3 +16,4 @@ local.properties
 .dolt/
 .beads-credential-key
 .beads/proxieddb/
+google-services.json

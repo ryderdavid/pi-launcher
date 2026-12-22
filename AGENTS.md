@@ -27,10 +27,11 @@ The launcher service, its Pi package and the Android home app. Read `docs/handov
 - Installing npm and Gradle packages inside this repository, and building the app.
 - Making a new signing key for this app, outside every repository, with its password in the Keychain.
 - Installing on this project's own emulator and on the A35 test phone, and making the launcher the A35's home app.
-- One LaunchAgent for this service, and one Tailscale Serve route on port 8460 to 127.0.0.1:4310. Check again that 8460 is free just before adding it. Never use Funnel, and never change another route.
+- One LaunchAgent for this service, and one Tailscale Serve route on port 8460 to 127.0.0.1:4310. Check again that each port is free just before using it. If 8460, 4310 or any other planned port can't be used, pick another free one, keep it in config, and record it in the docs. Never use Funnel, and never change another route.
+- Adding this app (`com.ryderdavid.pilauncher`) to the existing Hermes Firebase project, without changing its Hermes entries. Keep `google-services.json` out of git.
 - Using keys from the HomeAgentic 1Password vault. Never print, log or commit a value.
 
-Not included: installing on the Fold, changing Firebase, and anything else in the list above.
+Not included: installing on the Fold, any other Firebase change, and anything else in the list above.
 
 ### Working
 
