@@ -56,7 +56,8 @@ class FakeHouse {
         start()
     }
 
-    private fun thing(id: String, state: String, attributes: String) { things[id] = state to wire.parseToJsonElement(attributes).jsonObject }
+    /** Puts something more in the house, before anyone looks. */
+    fun thing(id: String, state: String, attributes: String) { things[id] = state to wire.parseToJsonElement(attributes).jsonObject }
     fun state(id: String) = synchronized(things) { things.getValue(id).first }
     /** Something changed in the house itself. */
     fun set(id: String, state: String, vararg more: Pair<String, JsonElement>) {

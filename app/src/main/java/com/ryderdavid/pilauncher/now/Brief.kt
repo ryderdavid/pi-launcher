@@ -1,5 +1,10 @@
 package com.ryderdavid.pilauncher.now
 
+import com.ryderdavid.pilauncher.ui.IconTap
+import com.ryderdavid.pilauncher.pi.wire
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.Serializable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -75,16 +80,16 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 
 @Immutable
-class BriefActions(/** Desk looks through the mail now. */ val look: () -> Unit = {}, /** Says something to Desk. */ val ask: (String) -> Unit = {}, val connect: () -> Unit = {})
+class BriefActions(/** Desk looks through the mail now. */ val look: () -> Unit = {}, /** Says something to Desk. */ val ask: (String) -> Unit = {}, val connect: () -> Unit = {}, /** Goes through it aloud. */ val talk: (() -> Unit)? = null)
 
 /** The day at a glance, and small things to clear from it with one decision. */
 @Composable
-fun BriefPage(brief: Brief?, now: Now, time: Long, zone: ZoneId, act: NowActions, more: BriefActions, close: () -> Unit) {
+fun BriefPage(brief: Brief?, now: Now, time: Long, zone: ZoneId, act: NowActions, more: BriefActions, cleared: MutableState<Cleared?> = rememberSaveable(stateSaver = saveCleared) { mutableStateOf(null) }, close: () -> Unit) {
     val clock = rememberClock()
     // Now knows more than the brief once something was decided.
     val entry = brief?.card?.let { card -> now.entries["card:${card.id}"] ?: Entry("card:${card.id}", section = if (card.status == "pending") "needs" else "done", kind = "card", role = card.role, card = card, brief = true) }
-    val clearing = entry?.let { rememberClearing(it) }
-    Page(Role.Desk.title, close, bottom = if (entry == null || clearing == null || now.contact == Contact.NotPaired || now.contact == Contact.Revoked) null else decideBar(entry, clearing, now, act)) {
+    val clearing = remember(entry?.card, cleared) { entry?.card?.let { Clearing(it, cleared) } }
+    Page(Role.Desk.title, close, head = { more.talk?.let { IconTap(Paths.mic, "Talk it through", it) } }, bottom = if (entry == null || clearing == null || now.contact == Contact.NotPaired || now.contact == Contact.Revoked) null else decideBar(entry, clearing, now, act)) {
         val today = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
         val old = brief != null && brief.day != today.toString()
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -170,18 +175,20 @@ private fun DayStrip(brief: Brief, time: Long, zone: ZoneId, clock: Clock, more:
 
 // ---- What can be cleared ----
 
-private class Clearing(on: MutableState<List<String>>, open: MutableState<String?>, always: MutableState<List<String>>, typed: MutableState<Map<String, String>>) {
-    var on by on; var open by open; var always by always; var typed by typed
-}
-@Composable
-private fun rememberClearing(entry: Entry): Clearing {
-    val card = entry.card!!
-    // Anything with a warning waits for the owner's own tick.
-    val on = rememberSaveable(card.id) { mutableStateOf(card.items.filter { it.warn.isEmpty() }.map { it.id }) }
-    val open = rememberSaveable(card.id) { mutableStateOf<String?>(null) }
-    val always = rememberSaveable(card.id) { mutableStateOf(listOf<String>()) }
-    val typed = rememberSaveable(card.id, card.digest, stateSaver = saveMap) { mutableStateOf(emptyMap()) }
-    return Clearing(on, open, always, typed)
+/** What is ticked and open in the brief. Kept outside the page, so talking it through goes on from the same place. */
+@Immutable @Serializable
+data class Cleared(val card: String, val digest: String, val on: List<String>, val open: String? = null, val always: List<String> = emptyList(), val typed: Map<String, String> = emptyMap())
+/** Anything with a warning waits for the owner's own tick. */
+fun clearedOf(card: com.ryderdavid.pilauncher.pi.Card) = Cleared(card.id, card.digest, card.items.filter { it.warn.isEmpty() }.map { it.id })
+val saveCleared = Saver<Cleared?, String>({ it?.let { c -> wire.encodeToString(c) } ?: "" }, { if (it.isEmpty()) null else wire.decodeFromString<Cleared>(it) })
+
+private class Clearing(private val card: com.ryderdavid.pilauncher.pi.Card, private val kept: MutableState<Cleared?>) {
+    private val now get() = kept.value?.takeIf { it.card == card.id } ?: clearedOf(card)
+    var on get() = now.on; set(value) { kept.value = now.copy(on = value) }
+    var open get() = now.open; set(value) { kept.value = now.copy(open = value) }
+    var always get() = now.always; set(value) { kept.value = now.copy(always = value) }
+    // What was typed belonged to the words that were there.
+    var typed get() = if (now.digest == card.digest) now.typed else emptyMap(); set(value) { kept.value = now.copy(typed = value, digest = card.digest) }
 }
 
 /** The one decision, always in reach. */

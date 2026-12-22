@@ -1,5 +1,14 @@
 package com.ryderdavid.pilauncher
 
+import com.ryderdavid.pilauncher.stand.Telescope
+import com.ryderdavid.pilauncher.stand.NoTelescope
+import com.ryderdavid.pilauncher.voice.mayListen
+import com.ryderdavid.pilauncher.voice.Talking
+import com.ryderdavid.pilauncher.voice.PhoneMouth
+import com.ryderdavid.pilauncher.voice.PhoneEar
+import com.ryderdavid.pilauncher.voice.Mouth
+import com.ryderdavid.pilauncher.voice.Ear
+import com.ryderdavid.pilauncher.voice.Dictation
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -73,7 +82,7 @@ class PiApp : Application() {
     }
 }
 
-class Parts(context: Context, apps: Apps? = null, client: Client = Client(), links: Links? = null, fingerprint: Fingerprint? = null, io: CoroutineDispatcher = Dispatchers.IO, houseKey: Secret? = null) {
+class Parts(context: Context, apps: Apps? = null, client: Client = Client(), links: Links? = null, fingerprint: Fingerprint? = null, io: CoroutineDispatcher = Dispatchers.IO, houseKey: Secret? = null, ear: Ear? = null, mouth: Mouth? = null, val telescope: Telescope = NoTelescope) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val apps: Apps = apps ?: PhoneApps(context, scope).also { it.start() }
     val habits = Habits(context.getSharedPreferences("habits", Context.MODE_PRIVATE))
@@ -90,6 +99,10 @@ class Parts(context: Context, apps: Apps? = null, client: Client = Client(), lin
     val widgets = Widgets(context, scope, store, mac, { screen }, io)
     val chats = Chats(scope, store, mac, io)
     val reading = Reading(scope, store, mac, File(context.noBackupFilesDir, "reading"), io, free = { network?.isActiveNetworkMetered == false })
+    private val listener = ear ?: PhoneEar(context)
+    val dictation = Dictation(listener, mac::notice)
+    /** The conversation without hands. */
+    val talking = Talking(scope, mac, chats, listener, mouth ?: PhoneMouth(context)) { mayListen(context) }
     val alerts = Alerts(context, mac).also { alerts -> mac.onChange = alerts::follow }
 
     fun healthyAfter(guard: CrashGuard) = scope.launch { delay(CrashGuard.HEALTHY); guard.healthy() }

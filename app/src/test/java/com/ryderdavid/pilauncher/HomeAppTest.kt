@@ -71,12 +71,12 @@ class HomeAppTest {
 
     @Test fun `Press Home`() {
         val home = start()
-        rule.onNodeWithContentDescription("Search").performClick()
+        rule.onNodeWithText("Ask or open anything").performClick()
         rule.onNode(hasSetTextAction()).performTextInput("cal")
         home.newIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
         rule.waitForIdle()
         rule.onNodeWithContentDescription("All apps").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Search").performClick()
+        rule.onNodeWithText("Ask or open anything").performClick()
         rule.onNodeWithText("Usually now").assertIsDisplayed()
     }
 
@@ -89,7 +89,7 @@ class HomeAppTest {
         assertEquals("Everything that starts with it is there", setOf("Camera", "Calendar", "Clock"), found.take(3).map { it.name }.toSet())
 
         start()
-        rule.onNodeWithContentDescription("Search").performClick()
+        rule.onNodeWithText("Ask or open anything").performClick()
         rule.onNode(hasSetTextAction()).performTextInput("w")
         rule.onNode(hasSetTextAction()).performImeAction()
         assertEquals(listOf("Weather"), apps.opened)
@@ -198,7 +198,7 @@ class HomeAppTest {
 
     @Test fun `Resized while in use`() {
         val home = start()
-        rule.onNodeWithContentDescription("Search").performClick()
+        rule.onNodeWithText("Ask or open anything").performClick()
         rule.onNode(hasSetTextAction()).performTextInput("mu")
         RuntimeEnvironment.setQualifiers("w870dp-h657dp")
         home.configurationChange()

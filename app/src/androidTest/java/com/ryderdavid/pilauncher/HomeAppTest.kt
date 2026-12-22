@@ -54,7 +54,7 @@ class HomeAppTest {
     }
 
     private fun search(typed: String) {
-        device.findObject(By.desc("Search")).click()
+        device.findObject(By.text("Ask or open anything")).click()
         see(By.focused(true))
         device.findObject(By.focused(true)).text = typed
     }

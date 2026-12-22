@@ -67,3 +67,13 @@ One line each: what, why, how to change it.
 - **A question can be a widget.** Pi works it out again about once an hour, or once a day when it searches the web, and only if you looked at the last answer. Such a job can look, never do. It shows on every phone connected to the Mac; house and app widgets belong to one phone.
 - **When a widget's app is gone, its place stays** and offers another. If the app comes back, so does the widget.
 - **When no paid model answers, the model already loaded in LM Studio does house jobs.** Tried on 22 December: it said which lights were on, switched one on, and asked before unlocking. It takes 10 to 20 seconds. No other model is ever loaded for it.
+- **Speech stays on the phone** whenever the phone can do it by itself. Pi's side gets the words, never the sound. What was said lands in the field first, so you can correct it before it is sent.
+- **"Okay", "maybe" and "I guess" are not a yes.** Neither is a yes before Pi has read the whole action aloud, nor one while the sound is off. After a second unclear answer Pi leaves the card where it was.
+- **A fingerprint stays a fingerprint.** You can say yes to it, and then Android asks for the finger.
+- **Standing the phone up starts the talking only on your day, on a conversation or on a card**, and never while you are writing. Everywhere else a Talk button offers it. "Talk when it stands" in Settings turns that off.
+- **Pi listens for a minute, then stops**, and says so on the screen. It never listens in the background.
+- **Say "telescope", or type it, for the red screen.** Without a telescope it still shows the time, the weather and the dew point, and has the dew heater, "House dark" and a red reading light. The lights that "House dark" turned off come back when you leave.
+- **Which software runs your telescope isn't known yet**, so the app has a small, tested place for it (`Telescope.kt`) with nothing connected. It could pause and change filters, and never move the mount.
+- **A card for a finger waits on the red screen**, because Android's fingerprint window is white.
+- **What Pi's own loudspeaker says never counts as your answer.** A yes that began while Pi was still sounding is asked for once more. On a real phone, "by noon" had come back through the microphone as "no".
+- **Two light things on the red screen belong to Android, not to Pi.** The first time ever, Android shows a white note about full screen, so open the red screen once in daylight. Samsung Wallet's strip at the bottom goes away in Wallet's settings, under Quick access.

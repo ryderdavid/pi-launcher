@@ -195,6 +195,9 @@ class OpenScreensTest {
 
         size("w657dp-h826dp-port-450dpi")
         hinge(half = true, upright = false)
+        // It goes on by voice. Without that, the conversation has a side on each half.
+        see("Say again"); clear(upright = false, "talking on a standing phone")
+        rule.onNodeWithContentDescription("Stop talking").performClick()
         see("What Pi reads"); until("one side above the other") { left("What Pi reads") < 200 }
         see("a long answer"); clear(upright = false, "a conversation on a standing phone")
         rule.onNodeWithContentDescription("Back").performClick(); see("Yours")

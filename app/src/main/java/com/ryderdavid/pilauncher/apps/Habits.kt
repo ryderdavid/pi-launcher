@@ -24,6 +24,11 @@ class Habits(private val saved: SharedPreferences, private val now: () -> Long =
         }
     }
 
+    private val stands = MutableStateFlow(saved.getBoolean("talk-when-standing", true))
+    /** Pi carries on aloud when the phone is stood on a table. */
+    val talksStanding: StateFlow<Boolean> = stands
+    fun talkStanding(on: Boolean) { stands.value = on; saved.edit { putBoolean("talk-when-standing", on) } }
+
     fun opened(id: String) {
         val use = Use(current(id) + 1, now())
         uses[id] = use

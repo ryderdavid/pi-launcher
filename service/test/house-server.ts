@@ -24,6 +24,7 @@ export class HouseServer {
     "light.bedroom": { state: "off", attributes: { friendly_name: "Bedroom", supported_color_modes: ["onoff"] }, area: "bedroom" },
     "light.router_led": { ...bulb("Router LED", true), area: "studio", category: "config" },
     "light.old_bulb": { state: "unavailable", attributes: { friendly_name: "Old bulb", supported_color_modes: ["onoff"] }, area: "attic" },
+    "weather.home": { state: "clear-night", attributes: { friendly_name: "Home", temperature: 41, dew_point: 33, humidity: 72, cloud_coverage: 4, wind_speed: 3, wind_speed_unit: "mph" } },
     "switch.dew_heater": { state: "off", attributes: { friendly_name: "Dew heater" }, area: "observatory" },
     "switch.freezer": { state: "on", attributes: { friendly_name: "Freezer", device_class: "outlet" }, area: "kitchen" },
     "fan.studio": { state: "off", attributes: { friendly_name: "Studio fan" }, area: "studio" },

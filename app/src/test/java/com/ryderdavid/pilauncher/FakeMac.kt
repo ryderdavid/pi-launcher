@@ -301,8 +301,8 @@ class FakeFingerprint(var answer: String? = "signed", var hasKey: Boolean = true
 }
 
 /** Parts for a phone that is connected to [mac], unless [links] says otherwise. */
-fun fakeParts(context: Context, mac: FakeMac, apps: FakeApps = FakeApps(), links: FakeLinks = FakeLinks(Link(mac.url, "token-1", "phone-1", "proof-1")), fingerprint: FakeFingerprint = FakeFingerprint(), houseKey: FakeSecret = FakeSecret()) =
-    Parts(context, apps, mac.client, links, fingerprint, houseKey = houseKey)
+fun fakeParts(context: Context, mac: FakeMac, apps: FakeApps = FakeApps(), links: FakeLinks = FakeLinks(Link(mac.url, "token-1", "phone-1", "proof-1")), fingerprint: FakeFingerprint = FakeFingerprint(), houseKey: FakeSecret = FakeSecret(), ear: FakeEar = FakeEar(), mouth: FakeMouth = FakeMouth(), telescope: com.ryderdavid.pilauncher.stand.Telescope = com.ryderdavid.pilauncher.stand.NoTelescope) =
+    Parts(context, apps, mac.client, links, fingerprint, houseKey = houseKey, ear = ear, mouth = mouth, telescope = telescope)
 
 /** Lets the main thread and the network do their work until something is true. */
 fun until(what: String, ms: Long = 10_000, check: () -> Boolean) {
@@ -314,3 +314,28 @@ fun until(what: String, ms: Long = 10_000, check: () -> Boolean) {
     }
 }
 fun passTime(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+/** Ears that hear what the test says. */
+class FakeEar(override var way: com.ryderdavid.pilauncher.voice.Ear.Way = com.ryderdavid.pilauncher.voice.Ear.Way.OnPhone) : com.ryderdavid.pilauncher.voice.Ear {
+    private var hear: ((com.ryderdavid.pilauncher.voice.Heard) -> Unit)? = null
+    var stays = false
+    var starts = 0
+    val on get() = hear != null
+    override fun start(stay: Boolean, hear: (com.ryderdavid.pilauncher.voice.Heard) -> Unit) { starts++; stays = stay; this.hear = hear }
+    override fun stop() { hear = null }
+    /** Part of a sentence. */
+    fun sofar(text: String) { hear?.invoke(com.ryderdavid.pilauncher.voice.Heard.Sofar(text)) }
+    fun say(text: String) { val to = hear ?: error("nobody listens"); to(com.ryderdavid.pilauncher.voice.Heard.Sofar(text)); hear?.invoke(com.ryderdavid.pilauncher.voice.Heard.Said(text)); if (!stays) over() }
+    fun over(why: String? = null) { hear.also { hear = null }?.invoke(com.ryderdavid.pilauncher.voice.Heard.Over(why)) }
+}
+/** Says things in no time, unless [slow]. Then the test decides when a sentence ends. */
+class FakeMouth(var slow: Boolean = false, var works: Boolean = true) : com.ryderdavid.pilauncher.voice.Mouth {
+    /** What was said to the end, and what was begun. */
+    val said = mutableListOf<String>()
+    val begun = mutableListOf<String>()
+    private var now: Pair<String, (Boolean) -> Unit>? = null
+    val speaking get() = now?.first
+    override fun say(text: String, done: (Boolean) -> Unit) { hush(); begun += text; if (!works) return done(false); now = text to done; if (!slow) finish() }
+    fun finish() { val (text, done) = now ?: return; now = null; said += text; done(true) }
+    override fun hush() { val was = now ?: return; now = null; was.second(false) }
+}
