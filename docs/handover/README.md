@@ -129,6 +129,8 @@ Font Onest. Ink `#10212e`, second text `#4a5c69`, tile `#ecefed`, line `#e3e6e4`
 
 ## Build order
 
+Each step now has its own OpenSpec change; the root `README.md` maps them. Two were added on 22 December: mail and calendar (3b), which this order never placed, and finishing and release (9). Where a change and this file differ, the change wins.
+
 1. **One job, one approval.** Port the session logic into the new service. It stores a job, runs it with no phone attached, saves a question, survives a restart, acts once when approved, then lets Pi carry on. Small undoable actions skip the question. Test with curl. No launcher yet.
 2. **Bare home app** on the real phone: HOME role, app list, Now fed by the service, approve from the card. Measure the screens. Test split screen and Claude widgets in a third-party home app.
 3. **Bring in the A2UI module** and the warm Talk process. Bar and chat with existing blocks. Start with the AG-UI trial below.

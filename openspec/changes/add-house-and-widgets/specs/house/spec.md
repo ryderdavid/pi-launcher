@@ -1,0 +1,55 @@
+# Spec Delta
+
+## Purpose
+
+Defines control of the house from the phone and by Pi.
+
+## ADDED Requirements
+
+### Requirement: The house works without the Mac
+The phone SHALL control Home Assistant directly and follow its state live.
+
+#### Scenario: Mac off
+- **WHEN** the service can't be reached
+- **THEN** lights and locks still work
+
+#### Scenario: Light tapped
+- **WHEN** the owner taps a light
+- **THEN** it changes on screen at once and matches the real state within three seconds
+
+#### Scenario: Device does not answer
+- **WHEN** a device doesn't follow
+- **THEN** the switch returns and says so
+
+#### Scenario: Away from home
+- **WHEN** the phone is away and Home Assistant can't be reached
+- **THEN** the last state is shown with its age and switches are not offered as live
+
+### Requirement: Opening needs a fingerprint
+Unlocking a lock or opening a door or garage SHALL need a fingerprint, whoever asks. Locking SHALL NOT.
+
+#### Scenario: Unlock
+- **WHEN** the owner taps a locked door
+- **THEN** it opens only after a fingerprint
+
+#### Scenario: Pi proposes to unlock
+- **WHEN** Keeper proposes it
+- **THEN** the card needs a fingerprint and the level can't be lowered
+
+#### Scenario: Lock
+- **WHEN** the owner or Keeper locks a door
+- **THEN** it locks without a question
+
+### Requirement: The evening can be previewed
+OpenHouse SHALL show the rooms, and SHALL preview planned changes without making them.
+
+#### Scenario: Slide through the night
+- **WHEN** the owner moves the time slider
+- **THEN** rooms show what is planned and nothing real changes
+
+### Requirement: House questions stay home
+Questions and jobs about the house SHALL use the local model unless the owner allows a paid one.
+
+#### Scenario: No local model
+- **WHEN** none is loaded
+- **THEN** Keeper says so and nothing is sent to a paid model
