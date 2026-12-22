@@ -13,5 +13,5 @@ Order between groups is on the Beads board.
 
 ## 3. Brief and Slots
 
-- [ ] 3.1 Slots, drafts and prefilled texts. Test: Pick a time.
-- [ ] 3.2 Brief. Tests: Clear several, Quiet day, Source missing.
+- [x] 3.1 Slots, drafts and prefilled texts. Test: Pick a time.
+- [x] 3.2 Brief. Tests: Clear several, Quiet day, Source missing.

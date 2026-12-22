@@ -160,7 +160,7 @@ fun DecideCard(entry: Entry, reply: Reply?, hint: String?, count: String?, act: 
         }
         Text(entry.title, style = Type.heading, modifier = Modifier.padding(top = 9.dp, bottom = 3.dp).semantics { heading() })
         if (hint != null) Text(hint, style = Type.label, modifier = Modifier.padding(bottom = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
-        val text = if (items.size == 1) items[0].lines.joinToString("\n") else items.take(3).joinToString("\n") { "• ${it.title}" + (it.lines.firstOrNull()?.let { l -> (if (it.title.last().isLetterOrDigit()) ": " else " ") + l } ?: "") } + if (items.size > 3) "\nand ${items.size - 3} more" else ""
+        val text = if (items.size == 1) items[0].lines.joinToString("\n") else items.take(3).joinToString("\n") { "• ${it.title}" + ((if (entry.brief) it.lines.lastOrNull() else it.lines.firstOrNull())?.let { l -> (if (it.title.last().isLetterOrDigit()) ": " else " ") + l } ?: "") } + if (items.size > 3) "\nand ${items.size - 3} more" else ""
         if (text.isNotEmpty()) Text(text, style = Type.body, maxLines = 4, overflow = TextOverflow.Ellipsis)
         items.filter { it.status == "pending" }.flatMap { it.warn }.distinct().forEach { Warning(it) }
         if (entry.detail != null) Text(entry.detail, style = Type.note, maxLines = if (items.any { it.status == "unknown" }) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))

@@ -40,3 +40,7 @@ One line each: what, why, how to change it.
 - **A stopped message is kept in your drafts.**
 - **After Pi has read your mail or calendar, it can only open web addresses that were in them or that you gave.** This stops a hostile mail from having your words sent out inside an address. In a new conversation it can look anything up again.
 - **The morning brief is made at seven, every day**, by Desk. Remove it or change it like any other job.
+- **"Look only" is on while this is being built.** The installed service reads your mail and calendar but refuses to change them, even after a yes. `pi-launcher hands-off off` on the Mac lifts it.
+- **A card on Main with more than three things opens in full** instead of offering "Do all", so you never approve something you couldn't see.
+- **In the brief, anything with a warning starts unticked.**
+- **A text message opens in your phone's own messages, filled in.** You press send there.

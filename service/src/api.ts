@@ -149,7 +149,7 @@ export function buildApi(service: Service): FastifyInstance {
     scope.patch("/v1/settings", (request) => changeSettings(core, check(Settings.partial(), request.body)));
 
     scope.get("/v1/status", () => ({
-      ok: true, version: VERSION, spentToday: runs.spentToday(), dailyCap: core.config.dailyCapUsd, models: core.models.describe(),
+      ok: true, version: VERSION, handsOff: service.handsOff(), spentToday: runs.spentToday(), dailyCap: core.config.dailyCapUsd, models: core.models.describe(),
       waiting: approvals.list("pending").length, unknown: approvals.list("unknown").length,
     }));
 

@@ -103,6 +103,23 @@ describe("mail-and-calendar", () => {
     assert.equal(world.post.sent.length, 1);
   });
 
+  test("hands off: it reads, and nothing real is changed even after a yes", async () => {
+    let off = true;
+    await world.restart(undefined, { keys: { openrouter: "k1", anthropic: "k2", fastmail: "mail-key" }, handsOff: () => off });
+    const mail = world.post.mail(PRIYA, "Switch firmware", "Thursday?");
+    const card = await world.ask({ tools: [reply(mail, "Yes.")] });
+    const sent = await wait((await world.approve(card)).body.items[0].id);
+    assert.deepEqual([sent.status, /set to look only/.test(sent.reason)], ["failed", true]);
+    await until(async () => (await world.runs()).some((r) => r.kind === "followup" && r.status === "done"), "Pi to hear of it");
+    world.model.script({ tools: [propose([{ action: "event.add", args: { title: "Vet", start: `${ahead(1)}T09:00` } }])] }, "It couldn't.");
+    assert.equal((await world.run("Add the vet")).items[0]!.status, "failed");
+    assert.deepEqual(world.post.changes, []);
+    off = false; // It counts from this moment, without a restart.
+    world.model.script({ tools: [propose([{ action: "event.add", args: { title: "Vet", start: `${ahead(1)}T09:00` } }])] }, "Added.");
+    assert.equal((await world.run("Add the vet")).items[0]!.status, "done");
+    assert.equal(world.post.changes.length, 1);
+  });
+
   test("New recipient", async () => {
     const mail = world.post.mail(PRIYA, "Switch firmware", "Can you do Thursday?");
     const lee = { name: "Lee", email: "lee@other.test" };

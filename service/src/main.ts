@@ -4,9 +4,11 @@
 //   main.ts phones     which phones are paired
 //   main.ts revoke ID  disconnect a phone
 //   main.ts status     is it running, and what is waiting
+//   main.ts hands-off [on|off]   look only: nothing real is sent or changed
 //   main.ts version    which version is running
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import qrcode from "qrcode-generator";
-import { type Config, defaultConfigFile, loadConfig, loadKeys } from "./config.ts";
+import { type Config, defaultConfigFile, handsOffFile, loadConfig, loadKeys } from "./config.ts";
 import { Service } from "./service.ts";
 import { message } from "./util.ts";
 
@@ -43,7 +45,7 @@ async function main([command, ...rest]: string[]): Promise<void> {
   switch (command) {
     case undefined:
     case "serve": {
-      const service = await new Service({ config, keys: loadKeys(config.keysFile) }).start();
+      const service = await new Service({ config, keys: loadKeys(config.keysFile), handsOff: () => existsSync(handsOffFile()) }).start();
       for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => void service.stop().then(() => process.exit(0)));
       return;
     }
@@ -66,10 +68,16 @@ async function main([command, ...rest]: string[]): Promise<void> {
       const status = await ask(config, "GET", "/v1/status");
       return console.log(`Running. ${status.waiting} waiting for you, ${status.unknown} to check. Spent today: $${status.spentToday.toFixed(2)} of $${status.dailyCap}.`);
     }
+    case "hands-off": {
+      const file = handsOffFile();
+      if (rest[0] === "off") rmSync(file, { force: true });
+      else if (rest[0] === "on") writeFileSync(file, "", { mode: 0o600 });
+      return console.log(existsSync(file) ? "Look only. Nothing outside this Mac is changed." : "Ready. Pi can change things, by the rules you set.");
+    }
     case "version":
       return console.log((await ask(config, "GET", "/v1/status")).version);
     default:
-      throw new Error(`I don't know "${command}". Try: pair, phones, revoke, status, version.`);
+      throw new Error(`I don't know "${command}". Try: pair, phones, revoke, status, hands-off, version.`);
   }
 }
 

@@ -230,7 +230,8 @@ private fun ThingRow(item: Item, asking: Boolean, on: Boolean, tick: (Boolean) -
         val done = item.status == "done"
         Box(Modifier.size(48.dp).then(if (asking) Modifier.toggleable(on, role = SemanticRole.Checkbox, onValueChange = tick).semantics { contentDescription = item.title } else Modifier), Alignment.Center) {
             val full = if (asking) on else done
-            TickMark(full, blue, if (Pi.colors.dark) Ink.ink else Color.White)
+            // Once it is decided there is nothing left to tick.
+            if (asking || done) TickMark(full, blue, if (Pi.colors.dark) Ink.ink else Color.White)
         }
         Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(role = SemanticRole.Button, onClick = peek).semantics { stateDescription = if (open) "Open" else "Closed" }.heightIn(min = 56.dp).padding(start = 6.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

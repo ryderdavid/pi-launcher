@@ -1,6 +1,13 @@
 // A small client for one MCP server over HTTP. It knows the difference between "didn't happen" and "can't tell".
 import { UnknownOutcome } from "../actions/types.ts";
 
+/** The service may look but not touch, while it is being set up. */
+export class HandsOff extends Error {
+  constructor() {
+    super("Nothing was changed. This Mac is set to look only. Run \"pi-launcher hands-off off\" on it when you are ready.");
+  }
+}
+
 /** The other side couldn't be asked at all. */
 export class Unreachable extends Error {}
 
@@ -12,20 +19,23 @@ export class Mcp {
   readonly #key: string;
   readonly #name: string;
   readonly #timeoutMs: number;
+  readonly #handsOff: () => boolean;
   #session: Promise<string | null> | undefined;
   #id = 0;
-  constructor(name: string, url: string, key: string, timeoutMs = 25_000) {
+  constructor(name: string, url: string, key: string, handsOff: () => boolean = () => false, timeoutMs = 25_000) {
     this.#name = name;
     this.#url = url;
     this.#key = key;
     this.#timeoutMs = timeoutMs;
+    this.#handsOff = handsOff;
   }
 
   read(tool: string, args: object, signal?: AbortSignal): Promise<any> {
     return this.#call(tool, args, false, signal);
   }
   /** When the line drops after this was sent, nobody knows whether it happened, and it says so. */
-  write(tool: string, args: object): Promise<any> {
+  async write(tool: string, args: object): Promise<any> {
+    if (this.#handsOff()) throw new HandsOff();
     return this.#call(tool, args, true);
   }
 

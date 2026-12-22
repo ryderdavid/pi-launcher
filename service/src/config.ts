@@ -93,4 +93,6 @@ export function loadKeys(file: string | undefined): Keys {
   return z.record(z.string(), z.string()).parse(JSON.parse(readFileSync(file, "utf8")));
 }
 
+/** While this file is there, nothing outside this Mac is changed. A file of its own, so every version can read the config. */
+export const handsOffFile = (): string => join(dirname(defaultConfigFile()), "hands-off");
 export const defaultConfigFile = (): string => process.env.PI_LAUNCHER_CONFIG ?? join(homedir(), ".config", "pi-launcher", "config.json");

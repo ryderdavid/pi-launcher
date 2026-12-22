@@ -2,6 +2,7 @@
 # Installs the service on this Mac from a committed version, never from the working tree.
 #   scripts/install-service.sh          install what is committed now, and restart the service
 #   scripts/install-service.sh back     go back to the version before
+#   (~/.local/bin/pi-launcher hands-off on|off: look only, so nothing real is sent or changed)
 #   scripts/install-service.sh remove   stop it and take it off this Mac. Your data stays.
 # If the new version doesn't answer within 30 seconds, it goes back by itself.
 set -euo pipefail

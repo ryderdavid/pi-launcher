@@ -24,17 +24,18 @@ const world = await MailWorld.open({ port, timeZone: Intl.DateTimeFormat().resol
 await world.call("PATCH", "/v1/settings", { quiet: { on: false, from: "22:30", to: "07:00" } });
 const say = (...words: unknown[]) => console.log(...words);
 let last = "";
-// An invented day.
+// An invented day, on this Mac's own clock.
+const here = { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };
 const dayFrom = (days: number) => new Date(Date.now() + days * 86_400_000).toLocaleDateString("sv-SE");
 const vendor = { name: "Orbit Supplies", email: "sales@orbit.test" };
 const firmware = world.post.mail(PRIYA, "Switch firmware", "Which evening suits you for the switch firmware? Thursday at 9?");
 const quote = world.post.mail(vendor, "Your quote", "You will have the quote by Monday.");
 const news = [1, 2, 3].map((n) => world.post.mail({ name: "Deals", email: `deals${n}@shop.test` }, `Winter sale, part ${n}`, "Buy more."));
-world.post.event("Change review", `${dayFrom(0)}T09:00`, "PT1H30M");
-world.post.event("Lunch with Sam", `${dayFrom(0)}T12:00`, "PT1H", { locations: ["Corner Café"], participants: [PRIYA] });
-world.post.event("Vendor call", `${dayFrom(0)}T13:00`, "PT1H");
-world.post.event("Planning", `${dayFrom(1)}T13:00`, "PT2H");
-world.post.event("Demo", `${dayFrom(2)}T14:00`);
+world.post.event("Change review", `${dayFrom(0)}T09:00`, "PT1H30M", here);
+world.post.event("Lunch with Sam", `${dayFrom(0)}T12:00`, "PT1H", { ...here, locations: ["Corner Café"], participants: [PRIYA] });
+world.post.event("Vendor call", `${dayFrom(0)}T13:00`, "PT1H", here);
+world.post.event("Planning", `${dayFrom(1)}T13:00`, "PT2H", here);
+world.post.event("Demo", `${dayFrom(2)}T14:00`, "PT1H", here);
 const ask = async (...items: { action: string; args: unknown }[]) => {
   const card = await world.ask({ tools: [propose(items, { why: "You asked for this a moment ago." })] }, "demo");
   last = card.id;

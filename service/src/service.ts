@@ -45,6 +45,8 @@ export type Options = {
   /** Sends pushes. Tests use a fake; without one, Firebase is used when config names its file. */
   push?: Sender;
   pushWaits?: number[];
+  /** True while nothing outside this Mac may be changed. */
+  handsOff?: () => boolean;
 };
 
 export class Service {
@@ -56,6 +58,7 @@ export class Service {
   readonly feed: Feed;
   readonly chats: Chats;
   readonly brief: Brief;
+  readonly handsOff: () => boolean;
   readonly api: FastifyInstance;
   readonly #tickMs: number;
   #timer: NodeJS.Timeout | undefined;
@@ -66,8 +69,9 @@ export class Service {
     const { config } = options;
     for (const dir of [config.dataDir, config.agentDir, join(config.dataDir, "sessions")]) mkdirSync(dir, { recursive: true, mode: 0o700 });
     const now = options.now ?? Date.now;
+    this.handsOff = options.handsOff ?? (() => false);
     const { fastmail: mailKey } = options.keys ?? {};
-    const fastmail = new Fastmail(mailKey ? new Mcp("Fastmail", config.fastmailUrl, mailKey) : undefined, config.timeZone);
+    const fastmail = new Fastmail(mailKey ? new Mcp("Fastmail", config.fastmailUrl, mailKey, this.handsOff) : undefined, config.timeZone);
     const here = (name: string) => fastmail.connected || !NEED_FASTMAIL.includes(name);
     const roles = (options.roles ?? ROLES).map((role) => ({ ...role, tools: role.tools.filter(here), actions: role.actions.filter(here) }));
     this.core = {
