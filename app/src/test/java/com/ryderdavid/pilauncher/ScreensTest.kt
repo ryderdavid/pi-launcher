@@ -1,5 +1,7 @@
 package com.ryderdavid.pilauncher
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import com.ryderdavid.pilauncher.ui.Posture
 import com.ryderdavid.pilauncher.pi.Sky
 import com.ryderdavid.pilauncher.stand.TalkScreen
@@ -389,6 +391,7 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
             "bar" to { BarScreen(BarState(last = chats[0], found = apps.take(8)), NOW, BarActions()) },
             "bar-app" to { BarScreen(BarState("ca", apps.filter { it.name.startsWith("Ca") }, Likely.Open(apps[2])), NOW, BarActions()) },
             "bar-ask" to { BarScreen(BarState("is tonight worth setting up for?", emptyList(), Likely.Ask, Role.Scout), NOW, BarActions()) },
+            "bar-short" to { Box(Modifier.height(300.dp)) { BarScreen(BarState("ca", apps.filter { it.name.startsWith("Ca") }, Likely.Open(apps[2])), NOW, BarActions()) } },
             "bar-timer" to { BarScreen(BarState("timer 10 minutes", emptyList(), Likely.Do(Command.Timer(600, null))), NOW, BarActions()) },
             "bar-keep" to { BarScreen(BarState(keep = true, found = apps.take(3)), NOW, BarActions()) },
             "bar-nothing" to { BarScreen(BarState("zzz", emptyList(), Likely.Nothing, connected = false), NOW, BarActions()) },

@@ -1,5 +1,8 @@
 package com.ryderdavid.pilauncher.ask
 
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.BoxWithConstraints
 import com.ryderdavid.pilauncher.voice.rememberTalked
 import com.ryderdavid.pilauncher.voice.TalkAtOnce
 import com.ryderdavid.pilauncher.voice.MicTap
@@ -89,8 +92,13 @@ fun BarScreen(state: BarState, time: Long, act: BarActions, modifier: Modifier =
     val talked = rememberTalked(field)
     if (state.talk) TalkAtOnce(field, state.typed, act.type)
     val enter = { when (val next = state.likely) { Likely.Nothing -> Unit; Likely.Ask -> act.ask(); is Likely.Do -> act.run(next.command); is Likely.Open -> act.open(next.thing) } }
-    Column(modifier.fillMaxSize().background(Pi.colors.page).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-        PageHead(if (state.keep) "Keep doing it" else if (!typed) "Usually now" else if (state.likely is Likely.Ask) "Ask Pi" else "Found", act.close, close = true)
+    BoxWithConstraints(modifier.fillMaxSize().background(Pi.colors.page)) {
+    // Open and with the keyboard up there is little room left, and what was found comes first.
+    val tight = maxHeight - WindowInsets.ime.asPaddingValues().calculateBottomPadding() < 400.dp
+    val hits = state.found.isNotEmpty() || state.likely is Likely.Do
+    val how = state.connected && (!tight || state.keep || typed && !hits)
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+        if (!tight) PageHead(if (state.keep) "Keep doing it" else if (!typed) "Usually now" else if (state.likely is Likely.Ask) "Ask Pi" else "Found", act.close, close = true)
         LazyColumn(Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth().align(Alignment.CenterHorizontally), reverseLayout = true, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
             // With "Keep doing it" the words are always for Pi.
             if (state.keep) { if (!typed) item("how") { Text("Say what, and when if it matters. For example: every weekday morning, tell me if my train is late.", style = Type.body, color = Pi.colors.soft, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) } }
@@ -105,7 +113,7 @@ fun BarScreen(state: BarState, time: Long, act: BarActions, modifier: Modifier =
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(if (Pi.colors.dark) Pi.colors.card else Ink.ink).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 640.dp).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
-                if (state.connected) {
+                if (how) {
                     FlowRow(Modifier.fillMaxWidth().selectableGroup(), Arrangement.SpaceBetween) {
                         Role.entries.forEach { role ->
                             val on = role == state.role
@@ -137,6 +145,7 @@ fun BarScreen(state: BarState, time: Long, act: BarActions, modifier: Modifier =
                         )
                     }
                     if (!typed || talked.on) MicTap(field, state.typed, act.type, Ink.ink)
+                    if (tight && !typed) IconTap(Paths.close, "Close", act.close, tint = Ink.ink)
                     if (typed) {
                         if (!state.connected || state.likely is Likely.Open) IconTap(Paths.close, "Clear", { act.type("") }, tint = Ink.ink)
                         // Always asks, so a question that looks like an app's name can still be asked.
@@ -145,6 +154,7 @@ fun BarScreen(state: BarState, time: Long, act: BarActions, modifier: Modifier =
                 }
             }
         }
+    }
     }
 }
 
