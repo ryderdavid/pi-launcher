@@ -17,16 +17,22 @@ import com.ryderdavid.pilauncher.pi.Settings
 import com.ryderdavid.pilauncher.pi.wire
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
+import mockwebserver3.MockResponseBody
 import mockwebserver3.MockWebServer
+import mockwebserver3.SocketEffect
 import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
+import okio.BufferedSink
 import org.robolectric.Shadows.shadowOf
 import java.io.IOException
 import java.time.Duration
@@ -41,7 +47,9 @@ class FakeMac {
     private var version = 0L
     private val entries = LinkedHashMap<String, Entry>()
     /** Every request that changed something, as "METHOD path body". */
-    val asked: MutableList<Pair<String, JsonObject>> = Collections.synchronizedList(mutableListOf())
+    // A new list for each request, so a test can read one while the next comes in.
+    private val heard = java.util.concurrent.CopyOnWriteArrayList<Pair<String, JsonObject>>()
+    val asked: MutableList<Pair<String, JsonObject>> get() = heard
     /** Runs in place of the usual answer to a decision. */
     @Volatile var onDecide: ((JsonObject) -> MockResponse?)? = null
     @Volatile var code = "a-good-code-that-is-long"
@@ -57,7 +65,9 @@ class FakeMac {
         }
         server.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
     }
-    fun close() = server.close()
+    @Volatile var chatList = "[]"
+    @Volatile private var closed = false
+    fun close() { closed = true; drop(); server.close() }
 
     @Synchronized fun put(entry: Entry) { entries[entry.subject] = entry.copy(version = ++version); (this as Object).notifyAll() }
     @Synchronized fun remove(subject: String) = put(Entry(subject, gone = true))
@@ -67,7 +77,71 @@ class FakeMac {
     private fun json(value: String, status: Int = 200) = MockResponse.Builder().code(status).addHeader("content-type", "application/json").body(value).build()
     fun refusal(status: Int, code: String, message: String, card: Card? = null) = json("""{"code":"$code","message":"$message"${if (card == null) "" else ""","card":${wire.encodeToString(card)}"""}}""", status)
 
-    @Synchronized private fun answer(request: RecordedRequest): MockResponse {
+    // ---- Conversations ----
+
+    /** The events of each conversation, as the service would number them. */
+    private val chats = HashMap<String, MutableList<String>>()
+    @Volatile private var cut = 0
+    /** How many times a conversation's line was opened, and from which number. */
+    val joined: MutableList<Long> = Collections.synchronizedList(mutableListOf())
+    /** What happens when the owner says something: conversation, run, words, and the whole request. */
+    @Volatile var onSay: (String, String, String, JsonObject) -> MockResponse? = { _, _, _, _ -> null }
+
+    private val posts = HashMap<String, (String) -> Unit>()
+    /** Does something when a post to a path that ends like this comes in. It is given the id in the path. */
+    fun onPost(end: String, then: (String) -> Unit) { posts[end] = then }
+    /** Adds one event to a conversation, in AG-UI's own shape. */
+    fun event(chat: String, body: String) = synchronized(chats) { chats.getOrPut(chat) { mutableListOf() }.add(body); (chats as Object).notifyAll() }
+    fun event(chat: String, type: String, vararg fields: Pair<String, Any>) = event(chat, buildJsonObject {
+        put("type", type); put("timestamp", System.currentTimeMillis())
+        fields.forEach { (k, v) -> when (v) { is JsonElement -> put(k, v); is Boolean -> put(k, v); else -> put(k, v.toString()) } }
+    }.toString())
+    fun started(chat: String, run: String, role: String = "desk", said: String? = null, kind: String = "owner") = event(chat, "RUN_STARTED", "threadId" to chat, "runId" to run, "metadata" to wire.parseToJsonElement("""{"role":"$role","work":"quick","kind":"$kind"}"""),
+        *(if (said == null) emptyArray() else arrayOf("input" to buildJsonObject { put("threadId", chat); put("runId", run); put("messages", wire.parseToJsonElement("""[{"id":"m","role":"user","content":${JsonPrimitive(said)}}]""")); put("tools", JsonArray(emptyList())); put("context", JsonArray(emptyList())) })))
+    fun words(chat: String, id: String, text: String, end: Boolean = true) {
+        event(chat, "TEXT_MESSAGE_START", "messageId" to id, "role" to "assistant")
+        event(chat, "TEXT_MESSAGE_CONTENT", "messageId" to id, "delta" to text)
+        if (end) event(chat, "TEXT_MESSAGE_END", "messageId" to id)
+    }
+    fun blocks(chat: String, id: String, vararg blocks: String) = event(chat, "ACTIVITY_SNAPSHOT", "messageId" to id, "activityType" to "a2ui-surface", "replace" to true, "content" to wire.parseToJsonElement(
+        """{"a2ui_operations":[{"version":"1.0","createSurface":{"surfaceId":"$id","catalogId":"pi.launcher/v1"}},{"version":"1.0","updateComponents":{"surfaceId":"$id","components":[{"id":"root","component":"Column","children":[${blocks.indices.joinToString { "\"b$it\"" }}]},${blocks.mapIndexed { i, b -> """{"id":"b$i",${b.trim().drop(1)}""" }.joinToString()}]}}]}""",
+    ))
+    fun card(chat: String, id: String) = event(chat, "ACTIVITY_SNAPSHOT", "messageId" to id, "activityType" to "pi.card", "replace" to true, "content" to buildJsonObject { put("card", id) })
+    fun finished(chat: String, run: String, outcome: String = "success") = event(chat, "RUN_FINISHED", "threadId" to chat, "runId" to run, "outcome" to buildJsonObject { put("type", outcome) })
+    /** Cuts every open line, as a lost network does. */
+    fun drop() = synchronized(chats) { cut++; (chats as Object).notifyAll() }
+
+    private fun line(chat: String, after: Long): MockResponse {
+        joined += after
+        val mine = cut
+        return MockResponse.Builder().addHeader("content-type", "text/event-stream").onResponseEnd(SocketEffect.ShutdownConnection).body(object : MockResponseBody {
+            override val contentLength = -1L
+            override fun writeTo(sink: BufferedSink) {
+                var at = after.toInt()
+                sink.writeUtf8(": hello\n\n").flush()
+                while (true) {
+                    val news = synchronized(chats) {
+                        while (cut == mine && !closed && chats[chat]!!.size <= at) (chats as Object).wait(200)
+                        if (cut != mine || closed) return
+                        chats[chat]!!.drop(at)
+                    }
+                    news.forEach { sink.writeUtf8("id: ${++at}\ndata: $it\n\n") }
+                    sink.flush()
+                }
+            }
+        }).build()
+    }
+
+    private fun answer(request: RecordedRequest): MockResponse {
+        val path = request.url.encodedPath
+        if (path.startsWith("/v1/chats/") && path.endsWith("/events") && !revoked) {
+            val chat = path.split("/")[3]
+            if (synchronized(chats) { chat !in chats }) return refusal(404, "no_chat", "There is no such conversation.")
+            return line(chat, request.url.queryParameter("after")!!.toLong())
+        }
+        return plain(request)
+    }
+    @Synchronized private fun plain(request: RecordedRequest): MockResponse {
         val path = request.url.encodedPath
         if (path == "/pair") {
             val body = body(request)
@@ -84,10 +158,18 @@ class FakeMac {
                 val news = entries.values.filter { it.version > (if (reset) 0 else since) }
                 json("""{"feed":"$feed","version":$version,"reset":$reset,"entries":${wire.encodeToString(news)}}""")
             }
+            path == "/v1/chats/run" -> {
+                val body = asked.last().second
+                val (chat, run) = body["threadId"]!!.jsonPrimitive.content to body["runId"]!!.jsonPrimitive.content
+                val said = body["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content
+                onSay(chat, run, said, body) ?: json("""{"chat":"$chat","run":"$run","role":"desk"}""", 202)
+            }
+            path == "/v1/chats" -> json(chatList)
             path == "/v1/settings" -> { if (request.method == "PATCH") settings = wire.decodeFromString(asked.last().second.toString()); json(wire.encodeToString(settings)) }
             path == "/v1/levels" -> json("""[{"action":"list.add","label":"Add to a list","level":"direct","usual":"direct","min":"direct"},{"action":"mail.send","label":"Send mail","level":"ask","usual":"ask","min":"ask"}]""")
             path.endsWith("/decide") -> decide(entries.values.first { it.card?.id == path.split("/")[3] })
             path.endsWith("/edit") -> edit(entries.values.first { it.card?.id == path.split("/")[3] })
+            posts.keys.any { path.endsWith(it) } -> { posts.entries.first { path.endsWith(it.key) }.value(path.split("/")[3]); json("{}", 202) }
             path.startsWith("/v1/levels/") -> json("{}")
             else -> json("{}")
         }
@@ -119,9 +201,9 @@ class FakeMac {
     companion object {
         fun item(id: String, text: String, action: String = "mail.send", title: String = "Send this reply to Priya?", verb: String = "Send", level: String = "ask") =
             Item(id, action, JsonObject(mapOf("text" to JsonPrimitive(text))), level, title = title, lines = listOf(text), verb = verb, fields = listOf(Field("text", "Text", true, text)), canAlways = action == "list.add")
-        fun needs(name: String, vararg items: Item, why: String? = null, alert: String = "sent", at: Long = System.currentTimeMillis()) = Entry(
-            "card:$name", section = "needs", kind = "card", role = "desk", title = items.singleOrNull()?.title ?: "${items.size} things to check", detail = why, at = at, alert = alert,
-            card = Card(name, "desk", "pending", "digest-$name", items.toList(), items.any { it.level == "fingerprint" }, FromPi(why)),
+        fun needs(name: String, vararg items: Item, why: String? = null, alert: String = "sent", at: Long = System.currentTimeMillis(), role: String = "desk") = Entry(
+            "card:$name", section = "needs", kind = "card", role = role, title = items.singleOrNull()?.title ?: "${items.size} things to check", detail = why, at = at, alert = alert,
+            card = Card(name, role, status = "pending", digest = "digest-$name", items = items.toList(), needsFingerprint = items.any { it.level == "fingerprint" }, fromPi = FromPi(why)),
         )
     }
 }

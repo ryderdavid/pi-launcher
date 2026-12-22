@@ -72,4 +72,21 @@ CREATE TABLE feed (
 ) STRICT;
 CREATE INDEX feed_version ON feed(version);
 `,
+  `
+-- What the owner sees as one conversation. It can hold several of Pi's own, one for each role that took part.
+CREATE TABLE chats (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, role TEXT NOT NULL, spoken INTEGER NOT NULL DEFAULT 0, last_seq INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX chats_recent ON chats(spoken, updated_at);
+ALTER TABLE conversations ADD COLUMN chat_id TEXT REFERENCES chats(id);
+CREATE INDEX conversations_chat ON conversations(chat_id);
+ALTER TABLE runs ADD COLUMN said TEXT;
+ALTER TABLE runs ADD COLUMN from_run TEXT;
+CREATE TABLE events (
+  chat_id TEXT NOT NULL REFERENCES chats(id), seq INTEGER NOT NULL, run_id TEXT NOT NULL, type TEXT NOT NULL, key TEXT, body TEXT NOT NULL,
+  PRIMARY KEY (chat_id, seq)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX events_run ON events(run_id, type);
+`,
 ];

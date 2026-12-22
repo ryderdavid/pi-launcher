@@ -53,19 +53,21 @@ fun isCut(text: TextLayoutResult): Boolean {
 /** Fails when text is cut off, or something that can be tapped is too small. */
 fun ComposeContentTestRule.checkReadable(screen: String, frame: Frame, mayShorten: (String) -> Boolean = { false }) {
     val problems = mutableListOf<String>()
-    fun look(node: SemanticsNode) {
+    fun look(node: SemanticsNode, inText: Boolean) {
         val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString() ?: ""
         val laidOut = mutableListOf<TextLayoutResult>()
         node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(laidOut)
         if (laidOut.any(::isCut) && !mayShorten(text)) problems += "cut off: \"$text\""
-        if (node.config.getOrNull(SemanticsActions.OnClick) != null) {
+        // A link inside a sentence is as tall as its line. Everything else must be easy to hit.
+        if (!inText && node.config.getOrNull(SemanticsActions.OnClick) != null) {
             val size = node.touchBoundsInRoot.size / 1.5f
             // What is scrolled partly out of view is measured by its own size.
             val own = androidx.compose.ui.geometry.Size(node.size.width / 1.5f, node.size.height / 1.5f)
             if (maxOf(size.width, own.width) < 43.5f || maxOf(size.height, own.height) < 43.5f) problems += "small target ${own.width.toInt()}x${own.height.toInt()}: \"$text${node.config.getOrNull(SemanticsProperties.ContentDescription) ?: ""}\""
         }
-        node.children.forEach(::look)
+        val links = node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.hasLinkAnnotations(0, it.length) }
+        node.children.forEach { look(it, links) }
     }
-    look(onRoot(useUnmergedTree = true).fetchSemanticsNode())
+    look(onRoot(useUnmergedTree = true).fetchSemanticsNode(), false)
     check(problems.isEmpty()) { "$screen in $frame: ${problems.joinToString("; ")}" }
 }

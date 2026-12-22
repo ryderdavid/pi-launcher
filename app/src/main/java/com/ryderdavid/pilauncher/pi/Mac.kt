@@ -7,8 +7,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -55,7 +57,7 @@ class Mac(
     private val scope: CoroutineScope, private val store: Store, private val links: Links, private val client: Client, private val fingerprint: Fingerprint,
     private val phoneName: String, private val io: CoroutineDispatcher = Dispatchers.IO, private val time: () -> Long = System::currentTimeMillis,
 ) {
-    private var link: Link? = links.load()
+    private var link: Link? = links.load().also { if (it == null) store["revoked"].let { was -> store.clear(); if (was != null) store["revoked"] = was } }
     private val state = MutableStateFlow(
         Now(if (link != null) Contact.Good else if (store["revoked"] != null) Contact.Revoked else Contact.NotPaired, store["seen"]?.toLongOrNull(), store.entries().associateBy { it.subject }, store.replies().associateBy { it.subject }),
     )
@@ -66,6 +68,8 @@ class Mac(
         set(value) { field = value; if (value != null) scope.launch { sendPushAddress() } }
     /** Told after every change, so notifications can follow. */
     var onChange: (Now) -> Unit = {}
+    /** Told when everything the Mac said has to go. */
+    var onForget: () -> Unit = {}
 
     private fun change(how: (Now) -> Now) { state.update(how); onChange(state.value) }
 
@@ -84,7 +88,7 @@ class Mac(
             is Answer.Ok -> {
                 val got = answer.read<Paired>()
                 val next = Link(url, got.token, got.phone, key?.name)
-                withContext(io) { links.save(next); fingerprint.forgetAllBut(key?.name); if (store["feed"] != got.feed) store.clear() }
+                withContext(io) { links.save(next); fingerprint.forgetAllBut(key?.name); if (store["feed"] != got.feed) { store.clear(); true } else false }.let { if (it) onForget() }
                 link = next
                 change { Now(Contact.Good, time(), store.entries().associateBy { it.subject }) }
                 look()
@@ -102,7 +106,7 @@ class Mac(
         val old = link
         link = null
         sending.values.forEach { it.cancel() }; sending.clear()
-        links.forget(); store.clear()
+        links.forget(); store.clear(); onForget()
         change { Now() }
         if (old != null) scope.launch { client.call(old, "DELETE", "/v1/phones/${old.phone}") }
     }
@@ -140,6 +144,7 @@ class Mac(
     /** Asks for what is new, holding the line for up to [hold] seconds. False when the Mac couldn't be asked. */
     suspend fun look(hold: Int = 0): Boolean {
         val to = link ?: return false
+        val age = store.age
         val since = store["version"]?.toLongOrNull() ?: 0
         val path = "/v1/feed?since=$since&feed=${Uri.encode(store["feed"] ?: "")}&wait=$hold"
         when (val answer = client.call(to, "GET", path)) {
@@ -149,7 +154,8 @@ class Mac(
                     val page = withContext(io) { answer.read<FeedPage>() }
                     // Two requests can cross. A page that ends before what is already here holds nothing new.
                     if (!page.reset && page.version < (store["version"]?.toLongOrNull() ?: 0)) return true
-                    withContext(io) { store.apply(page, time()) }
+                    withContext(io) { store.apply(page, time(), age) }
+                    if (to !== link) return false
                     change { was ->
                         val entries = if (page.reset) LinkedHashMap() else LinkedHashMap(was.entries)
                         for (entry in page.entries) if (entry.gone) entries.remove(entry.subject) else entries[entry.subject] = entry
@@ -170,7 +176,7 @@ class Mac(
         links.forget()
         // A phone the Mac no longer trusts keeps nothing it was told.
         sending.values.forEach { it.cancel() }; sending.clear()
-        store.clear()
+        store.clear(); onForget()
         store["revoked"] = "yes"
         change { Now(Contact.Revoked) }
     }
@@ -358,6 +364,16 @@ class Mac(
             Answer.Unreachable -> { away(); notice(Notice("Your Mac can't be reached, so nothing changed. Try again in a moment.")) }
         }
     }
+
+    /** One request for the rest of the app. Null when no Mac is connected. */
+    suspend fun reach(method: String, path: String, body: JsonObject? = null, key: String? = null): Answer? {
+        val to = link ?: return null
+        val answer = client.call(to, method, path, body, key)
+        if (answer is Answer.Refused && answer.status == 401) revoked(to) else if (answer is Answer.Unreachable) away()
+        return answer
+    }
+    /** A line that stays open. */
+    fun line(path: String): Flow<Line>? = link?.let { to -> client.events(to, path).onEach { if (it is Line.Ended && it.status == 401) revoked(to) } }
 
     suspend fun settings(): Settings? = ask("GET", "/v1/settings")
     suspend fun change(settings: Settings): Settings? = ask("PATCH", "/v1/settings", wire.encodeToJsonElement(settings) as JsonObject)

@@ -123,3 +123,9 @@ None in this change. The service is started by hand in a terminal. A LaunchAgent
 ## Open Questions
 
 None. Models were decided on 22 December 2026 (D14).
+
+## The long real run, 22 December 2026
+
+One job read 20 public pages for 73.9 minutes with nobody connected, on Haiku 5.5. The service was restarted after 25 minutes; the run showed as interrupted, was continued, and finished in 26 turns for $0.07. Its card was approved over the API against a harmless outbox, and the follow-up carried on and answered. With a second job, $0.15 in all. An earlier try of 57.7 minutes also passed.
+
+Memory: with two workers the service used 146 MB and the Pi processes 162 and 166 MB. With one, 91 and 98 MB.

@@ -20,6 +20,13 @@ data class Reply(
     val from: Long = 0, /** It could not be delivered yet. */ val late: Boolean = false,
 )
 
+/** Something the owner said, kept until the Mac has it. */
+@Serializable
+data class Outgoing(
+    val run: String, val chat: String, val text: String, val role: String? = null, val keep: Boolean = false, /** What they had set in blocks: name and value. */ val set: List<Pair<String, String>> = emptyList(),
+    val at: Long = 0, /** Why it didn't arrive. Null while it is on its way. */ val problem: String? = null,
+)
+
 /**
  * What the phone last knew. Everything in it can be fetched again, so a damaged file is put aside
  * and a new one started. It must never keep the home screen from opening.
@@ -27,13 +34,19 @@ data class Reply(
 class Store(private val context: Context, private val name: String = "now.db") {
     private var db: SQLiteDatabase = open()
 
-    private inner class Helper : SQLiteOpenHelper(context, name, null, 1, DatabaseErrorHandler { throw SQLiteException("damaged") }) {
+    private inner class Helper : SQLiteOpenHelper(context, name, null, 2, DatabaseErrorHandler { throw SQLiteException("damaged") }) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE entries (subject TEXT PRIMARY KEY, body TEXT NOT NULL)")
             db.execSQL("CREATE TABLE replies (subject TEXT PRIMARY KEY, body TEXT NOT NULL)")
             db.execSQL("CREATE TABLE saved (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            onUpgrade(db, 1, 2)
         }
-        override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
+            if (from < 2) {
+                db.execSQL("CREATE TABLE events (chat TEXT NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (chat, seq)) WITHOUT ROWID")
+                db.execSQL("CREATE TABLE outgoing (run TEXT PRIMARY KEY, body TEXT NOT NULL)")
+            }
+        }
     }
 
     private fun open(): SQLiteDatabase = try {
@@ -58,7 +71,8 @@ class Store(private val context: Context, private val name: String = "now.db") {
     private fun rows(db: SQLiteDatabase, table: String): List<String> = db.rawQuery("SELECT body FROM $table", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
 
     /** The entries and the number they lead up to are saved together, or not at all. */
-    @Synchronized fun apply(page: FeedPage, at: Long) = safely(Unit) { db ->
+    @Synchronized fun apply(page: FeedPage, at: Long, asked: Int = age) = safely(Unit) { db ->
+        if (asked != age) return@safely
         db.beginTransaction()
         try {
             if (page.reset) db.delete("entries", null, null)
@@ -76,9 +90,31 @@ class Store(private val context: Context, private val name: String = "now.db") {
     @Synchronized fun save(reply: Reply) = safely(Unit) { put(it, "replies", "subject" to reply.subject, "body" to wire.encodeToString(reply)) }
     @Synchronized fun drop(subject: String) = safely(Unit) { it.delete("replies", "subject=?", arrayOf(subject)); Unit }
 
+    // ---- Conversations ----
+
+    @Synchronized fun events(chat: String): List<Line.Event> = safely(emptyList()) { db ->
+        db.rawQuery("SELECT seq, body FROM events WHERE chat=? ORDER BY seq", arrayOf(chat)).use { c -> buildList { while (c.moveToNext()) add(Line.Event(c.getLong(0), c.getString(1))) } }
+    }
+    @Synchronized fun save(chat: String, events: List<Line.Event>, asked: Int = age) = safely(Unit) { db ->
+        if (asked != age) return@safely
+        db.beginTransaction()
+        try {
+            for (event in events) db.insertWithOnConflict("events", null, ContentValues().apply { put("chat", chat); put("seq", event.seq); put("body", event.body) }, SQLiteDatabase.CONFLICT_IGNORE)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+    /** The Mac keeps every conversation. The phone keeps the ones in [chats]. */
+    @Synchronized fun keepOnly(chats: Collection<String>) = safely(Unit) { db -> db.delete("events", "chat NOT IN (${chats.joinToString(",") { "?" }})", chats.toTypedArray()); Unit }
+    @Synchronized fun outgoing(): List<Outgoing> = safely(emptyList()) { db -> rows(db, "outgoing").mapNotNull { runCatching { wire.decodeFromString<Outgoing>(it) }.getOrNull() }.sortedBy { it.at } }
+    @Synchronized fun save(out: Outgoing) = safely(Unit) { put(it, "outgoing", "run" to out.run, "body" to wire.encodeToString(out)) }
+    @Synchronized fun arrived(run: String) = safely(Unit) { it.delete("outgoing", "run=?", arrayOf(run)); Unit }
+
     @Synchronized operator fun get(key: String): String? = safely(null) { it.rawQuery("SELECT value FROM saved WHERE key=?", arrayOf(key)).use { c -> if (c.moveToFirst()) c.getString(0) else null } }
     @Synchronized operator fun set(key: String, value: String) = safely(Unit) { put(it, "saved", "key" to key, "value" to value) }
-    @Synchronized fun clear() = safely(Unit) { db -> listOf("entries", "replies", "saved").forEach { db.delete(it, null, null) } }
+    /** Goes up with every wipe. What was asked for before one must not be written after it. */
+    @Volatile var age = 0
+        private set
+    @Synchronized fun clear() = safely(Unit) { db -> age++; listOf("entries", "replies", "saved", "events", "outgoing").forEach { db.delete(it, null, null) } }
     @Synchronized fun close() = db.close()
 
     private fun put(db: SQLiteDatabase, table: String, vararg values: Pair<String, String>) {

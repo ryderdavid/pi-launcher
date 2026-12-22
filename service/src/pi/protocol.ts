@@ -15,11 +15,12 @@ export type Open = {
   models: ModelDefinition[];
   keys: Record<string, string>;
   thinking: string;
-  /** Where tools are carried out, and the key that belongs to this run. */
+  /** Where tools are carried out. */
   service: string;
-  runKey: string;
 };
-export type ToPi = Open | { t: "go"; prompt: string } | { t: "steer"; text: string } | { t: "abort" };
+/** Starts a run with its own key. `stay` keeps the process for the next one. */
+export type Go = { t: "go"; prompt: string; runKey: string; stay: boolean };
+export type ToPi = Open | Go | { t: "steer"; text: string } | { t: "abort" };
 
 export type FromPi =
   | { t: "opened"; active: string[]; callable: string[]; sessionFile: string | null }
@@ -35,3 +36,5 @@ export type FromPi =
 /** What a tool call to the service returns. */
 export type ToolAnswer = { text: string; failed?: boolean; asked?: boolean };
 export const PROPOSE = "propose_action";
+export const HAND_OVER = "hand_over";
+export const SHOW_BLOCKS = "show_blocks";

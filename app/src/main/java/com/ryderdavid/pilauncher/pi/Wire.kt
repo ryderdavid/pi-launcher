@@ -17,7 +17,7 @@ data class Entry(
 
 @Immutable @Serializable
 data class Card(
-    val id: String, val role: String = "pi", val status: String = "pending", val digest: String = "", val items: List<Item> = emptyList(),
+    val id: String, val role: String = "pi", val chat: String = "", /** The role that passed this on. */ val askedBy: String? = null, val status: String = "pending", val digest: String = "", val items: List<Item> = emptyList(),
     val needsFingerprint: Boolean = false, val fromPi: FromPi = FromPi(), val note: String? = null, val createdAt: Long = 0, val expiresAt: Long = 0,
 )
 
@@ -36,7 +36,7 @@ data class Item(
 data class Field(val key: String, val label: String, val long: Boolean = false, val value: String = "")
 
 @Immutable @Serializable
-data class Run(val id: String, val status: String = "", val canContinue: Boolean = false, val startedAt: Long? = null, val conversation: String = "")
+data class Run(val id: String, val status: String = "", val canContinue: Boolean = false, val startedAt: Long? = null, /** The conversation it belongs to. */ val chat: String = "")
 
 @Serializable
 data class FeedPage(val feed: String, val version: Long, val reset: Boolean = false, val entries: List<Entry> = emptyList())
@@ -55,6 +55,10 @@ data class Settings(val quiet: Quiet = Quiet(), val urgent: List<String> = empty
 
 @Immutable @Serializable
 data class Quiet(val on: Boolean = true, val from: String = "22:30", val to: String = "07:00")
+
+/** One conversation, as the list of earlier ones shows it. */
+@Immutable @Serializable
+data class ChatLine(val id: String, val title: String = "", val role: String = "pi", val running: String? = null, val updatedAt: Long = 0, val last: String? = null)
 
 /** One kind of thing Pi can propose, and whether it asks first. */
 @Immutable @Serializable

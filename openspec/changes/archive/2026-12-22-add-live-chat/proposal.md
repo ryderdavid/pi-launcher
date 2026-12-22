@@ -10,7 +10,7 @@ Asking Pi has to feel as quick as opening an app, and answers should be things t
 
 - Trial AG-UI for live chat, reconnecting first, as the owner decided. Fall back to our own small format if it fails.
 - Keep a warm Talk process, and let several screens follow one conversation.
-- Bring in the A2UI renderer and the canvas's twelve blocks. Build Dial and Receipt, which don't exist yet.
+- Draw the canvas's twelve blocks from A2UI 1.0 with our own small renderer.
 - Add the bar: one place for apps, the house and Pi, with "Just once" or "Keep doing it".
 - Choose the role for the owner, and hand work between roles as one conversation.
 - Add "Continue in Pi Studio", which shares a summary.
@@ -30,6 +30,6 @@ None.
 
 ## Impact
 
-**Code:** `service/` gains Talk, the chat stream and routing. `app/` gains chat, blocks and the bar. **Copied:** the A2UI renderer and catalog from `pi-android`, with their notices. **Dependencies:** `@ag-ui/core`, the AG-UI Kotlin client, `a2ui-compose`, all pinned.
+**Code:** `service/` gains Talk, the chat stream and routing. `app/` gains chat, blocks and the bar. **Copied:** nothing. **Dependencies:** `@ag-ui/core` and AG-UI's `kotlin-core`, both pinned.
 
 **Out of scope:** Real mail and calendar actions (next change), voice (step 7), changes to Pi Studio.

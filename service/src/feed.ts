@@ -5,8 +5,8 @@ import type { Changed, Core } from "./core.ts";
 import type { RunView } from "./runs.ts";
 import type { Runs } from "./runs.ts";
 import { isQuiet, settings } from "./settings.ts";
-import type { CardRow, ItemRow, JobRow, RunRow } from "./store.ts";
-import { newId } from "./util.ts";
+import type { CardRow, ConversationRow, ItemRow, JobRow, RunRow } from "./store.ts";
+import { newId, short } from "./util.ts";
 
 const KEEP_DONE = 7 * 86_400_000;
 const KEEP_GONE = 30 * 86_400_000;
@@ -14,31 +14,29 @@ const KEEP_GONE = 30 * 86_400_000;
 export type Section = "needs" | "underway" | "done";
 export type Body = {
   section: Section; kind: "card" | "item" | "run" | "news"; role: string; title: string; detail: string | null;
-  card?: CardView; item?: ItemView; run?: Pick<RunView, "id" | "status" | "canContinue" | "startedAt" | "conversation">; progress?: number | null;
+  card?: CardView; item?: ItemView; run?: Pick<RunView, "id" | "status" | "canContinue" | "startedAt"> & { chat: string }; progress?: number | null;
 };
 export type Entry = Body & { subject: string; version: number; at: number; /** "held" waits for the end of quiet hours. */ alert: Alert };
 type Alert = "none" | "held" | "sent";
 type FeedRow = { subject: string; version: number; section: Section; body: string; alert: Alert; at: number; gone: number };
 export type News = { subject: string; title: string; detail?: string | undefined; state: "live" | "done"; progress?: number | undefined };
 
-const short = (text: string, most: number): string => {
-  const line = text.replace(/\s+/g, " ").trim();
-  return line.length <= most ? line : `${line.slice(0, most - 1).trimEnd()}…`;
-};
 
 export class Feed {
   readonly #core: Core;
   readonly #approvals: Approvals;
   readonly #runs: Runs;
+  readonly #watched: (chatId: string) => boolean;
   readonly #waiting = new Set<() => void>();
   /** Called when a phone should look: there is something new to answer, or something was answered. */
   wake: (subject: string, loud: boolean) => void = () => {};
   readonly id: string;
 
-  constructor(core: Core, approvals: Approvals, runs: Runs) {
+  constructor(core: Core, approvals: Approvals, runs: Runs, watched: (chatId: string) => boolean = () => false) {
     this.#core = core;
     this.#approvals = approvals;
     this.#runs = runs;
+    this.#watched = watched;
     // A phone that knew another database starts again from nothing.
     core.db.run("INSERT OR IGNORE INTO meta(key,value) VALUES('feed_id',?)", newId("feed"));
     this.id = this.#meta("feed_id")!;
@@ -71,7 +69,16 @@ export class Feed {
     const run = db.get<RunRow>("SELECT * FROM runs WHERE id=?", id);
     if (!run) return;
     if (run.kind === "followup" && run.card_id) this.#card(run.card_id);
-    else this.#run(run.job_id ? `job:${run.job_id}` : `talk:${run.conversation_id}`);
+    else this.#run(run.job_id ? `job:${run.job_id}` : `talk:${this.#chatOf(run)}`);
+  }
+  #chatOf(run: { conversation_id: string }): string {
+    return this.#core.db.get<ConversationRow>("SELECT * FROM conversations WHERE id=?", run.conversation_id)!.chat_id!;
+  }
+  /** What the owner is looking at doesn't need a line on Now as well. Once seen, it is gone for good. */
+  watchedChanged(chatId: string): void {
+    const subject = `talk:${chatId}`;
+    if (this.#watched(chatId)) this.#remove(subject);
+    else if (this.#core.db.get("SELECT 1 FROM runs r JOIN conversations c ON c.id=r.conversation_id WHERE c.chat_id=? AND r.status IN ('queued','running')", chatId)) this.#run(subject);
   }
 
   /** After a restart: anything that changed while nobody was listening. */
@@ -123,14 +130,16 @@ export class Feed {
   #run(subject: string): void {
     const { db } = this.#core;
     const id = subject.slice(subject.indexOf(":") + 1);
-    const latest = db.get<{ id: string }>(`SELECT id FROM runs WHERE ${subject.startsWith("job:") ? "job_id" : "conversation_id"}=? AND kind!='followup' ORDER BY queued_at DESC, rowid DESC`, id);
+    const latest = db.get<{ id: string }>(`SELECT r.id FROM runs r JOIN conversations c ON c.id=r.conversation_id WHERE ${subject.startsWith("job:") ? "r.job_id" : "c.chat_id"}=? AND r.kind!='followup' ORDER BY r.queued_at DESC, r.rowid DESC`, id);
     if (!latest) return;
+    if (subject.startsWith("talk:") && this.#watched(id)) return this.#remove(subject);
     const run = this.#runs.view(latest.id);
     const job = run.job ? db.get<JobRow>("SELECT * FROM jobs WHERE id=?", run.job) : undefined;
     const row = db.get<RunRow>("SELECT * FROM runs WHERE id=?", run.id)!;
-    const first = db.get<RunRow>("SELECT * FROM runs WHERE conversation_id=? ORDER BY queued_at, rowid", run.conversation)!;
-    const { status, canContinue, startedAt, conversation } = run;
-    const base = { kind: "run" as const, role: run.role, title: job?.title ?? short(first.prompt, 80), run: { id: run.id, status, canContinue, startedAt, conversation } };
+    const chat = this.#chatOf(row);
+    const { title } = db.get<{ title: string }>("SELECT title FROM chats WHERE id=?", chat)!;
+    const { status, canContinue, startedAt } = run;
+    const base = { kind: "run" as const, role: run.role, title: job?.title ?? title, run: { id: run.id, status, canContinue, startedAt, chat } };
     if (status === "waiting") return this.#remove(subject); // Its card says it all.
     if (status === "queued") return this.#put(subject, { ...base, section: "underway", detail: row.reason ?? "Waiting for its turn" });
     if (status === "running") return this.#put(subject, { ...base, section: "underway", detail: "Working on it" });

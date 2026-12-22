@@ -44,6 +44,6 @@ No task here installs a LaunchAgent, opens a Tailscale route, or touches Pi Stud
 - [x] 6.1 Run the whole path 50 times, killing the service with SIGKILL at a random moment each time. The path is a direct action, a card with three items, one of them edited, a follow-up and an undo. Pass: no lost card, no action done twice, no follow-up lost or repeated, every cut-off action reported as unknown.
 - [x] 6.2 Check logs for private text. Test: Job with a private prompt.
 - [x] 6.3 Write `service/README.md` with a curl walkthrough, and run it by hand with the scripted model.
-- [ ] 6.4 Run one harmless real job for at least an hour with the real model and no client attached, such as summarising a public page. Restart the service partway. Then approve its card with curl, against a fake target, and check that it carries on. Record cost, and memory with one and two workers.
+- [x] 6.4 Run one harmless real job for at least an hour with the real model and no client attached, such as summarising a public page. Restart the service partway. Then approve its card with curl, against a fake target, and check that it carries on. Record cost, and memory with one and two workers.
 - [x] 6.5 Count the owner's steps for three everyday cases: add to a list (0 taps), approve one message (1 tap), approve four of five replies and correct one. Report any step that is not needed.
-- [ ] 6.6 Write in `docs/STATUS.md` whether step 1 is reliable enough to build on. Fix it first if it isn't, then go on.
+- [x] 6.6 Write in `docs/STATUS.md` whether step 1 is reliable enough to build on. Fix it first if it isn't, then go on.

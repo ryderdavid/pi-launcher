@@ -1,10 +1,14 @@
 // Read-only tools. A tool that changes anything is an action instead, and goes through propose_action.
 // The one exception is show_on_now, which only writes a line on the owner's own screen.
 import { z } from "zod";
+import { short } from "../util.ts";
 
 export type ToolContext = { runId: string; role: string; signal: AbortSignal };
-export type Tool = { name: string; description: string; schema: z.ZodType; run: (args: any, context: ToolContext) => Promise<string> };
-export const tool = <S extends z.ZodType>(definition: { name: string; description: string; schema: S; run: (args: z.infer<S>, context: ToolContext) => Promise<string> }): Tool =>
+export type Tool = { name: string; description: string; schema: z.ZodType; run: (args: any, context: ToolContext) => Promise<string>;
+  /** What the owner sees it doing: "Read example.com". Empty when the result shows for itself. */
+  label?: (args: any) => string;
+};
+export const tool = <S extends z.ZodType>(definition: { name: string; description: string; schema: S; run: (args: z.infer<S>, context: ToolContext) => Promise<string>; label?: (args: z.infer<S>) => string }): Tool =>
   definition as unknown as Tool;
 
 export class Tools {
@@ -14,6 +18,14 @@ export class Tools {
   }
   get(name: string): Tool | undefined {
     return this.#all.get(name);
+  }
+  /** Arguments come from a model and may not fit, so a label never fails. */
+  label(name: string, args: unknown): string {
+    const found = this.#all.get(name);
+    try {
+      if (found?.label) return short(found.label(args), 100);
+    } catch {}
+    return name.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
   }
 }
 

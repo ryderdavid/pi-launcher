@@ -38,7 +38,10 @@ export type ItemView = {
 };
 const againDigest = (item: ItemRow): string => sha256(`${item.id}:again:${item.updated_at}`);
 export type CardView = {
-  id: string; run: string; role: string; status: string; digest: string; items: ItemView[]; needsFingerprint: boolean;
+  id: string; run: string; role: string; chat: string; status: string; digest: string;
+  /** The role that passed this on, whose reading may have led to it. */
+  askedBy: string | null;
+  items: ItemView[]; needsFingerprint: boolean;
   /** Pi's words, not checked by the service. */
   fromPi: { why: string | null; next: string | null };
   note: string | null; createdAt: number; expiresAt: number; decidedAt: number | null; followUp: string | null;
@@ -63,8 +66,8 @@ export class Approvals {
 
   // ---- What Pi is offered ----
 
-  toolFor(role: Role): ToolSpec {
-    const actions = role.actions.map((name) => this.#action(name));
+  toolFor(names: string[]): ToolSpec {
+    const actions = names.map((name) => this.#action(name));
     return {
       name: PROPOSE,
       description: `Ask the service to do one or more things. This is the only way to do anything. The actions you can propose:\n${actions.map((a) => `- ${a.name}: ${a.description}`).join("\n")}`,
@@ -106,10 +109,11 @@ export class Approvals {
     const misfit = (why: string) => ({ text: `Nothing was done. ${why} Correct it and call ${PROPOSE} once more.`, failed: true, misfit: true });
     const parsed = Proposal.safeParse(input);
     if (!parsed.success) return misfit(`The call doesn't fit: ${firstIssue(parsed.error)}.`);
+    const may = run.kind === "keep" ? ["job.create"] : role.actions;
     const checked: { action: Action; args: unknown }[] = [];
     for (const [i, item] of parsed.data.items.entries()) {
-      const action = role.actions.includes(item.action) ? this.#core.actions.get(item.action) : undefined;
-      if (!action) return misfit(`Item ${i + 1}: "${item.action.slice(0, 60)}" is not an action you can propose. You can propose: ${role.actions.join(", ") || "none"}.`);
+      const action = may.includes(item.action) ? this.#core.actions.get(item.action) : undefined;
+      if (!action) return misfit(`Item ${i + 1}: "${item.action.slice(0, 60)}" is not an action you can propose. You can propose: ${may.join(", ") || "none"}.`);
       const args = action.schema.safeParse(item.args);
       if (!args.success) return misfit(`Item ${i + 1} (${action.name}): ${firstIssue(args.error)}.`);
       checked.push({ action, args: args.data });
@@ -119,7 +123,8 @@ export class Approvals {
       let direct = db.get<{ n: number }>("SELECT count(*) n FROM items WHERE run_id=? AND card_id IS NULL", run.id)!.n;
       let position = db.get<{ n: number }>("SELECT count(*) n FROM items WHERE run_id=?", run.id)!.n;
       const items = checked.map(({ action, args }) => {
-        let level = this.levelOf(action, args, run.floor);
+        // The owner's tap on "Keep doing it" was the yes for one job, made from their words alone.
+        let level = run.kind === "keep" && position === 0 ? "direct" : this.levelOf(action, args, run.floor);
         if (level === "direct" && ++direct > config.limits.directPerRun) level = "ask";
         const id = newId("it");
         const cardId = level === "direct" ? null : this.#collect(run, parsed.data.why, parsed.data.next ?? undefined, action);
@@ -446,7 +451,8 @@ export class Approvals {
     const run = this.#core.db.get<RunRow>("SELECT * FROM runs WHERE id=?", card.run_id)!;
     const items = this.#items(cardId);
     return {
-      id: card.id, run: card.run_id, role: run.role, status: card.status, digest: card.digest, items: items.map((item) => this.itemView(item)),
+      id: card.id, run: card.run_id, role: run.role, chat: this.#core.db.get<{ chat_id: string }>("SELECT chat_id FROM conversations WHERE id=?", run.conversation_id)!.chat_id,
+      askedBy: run.from_run ? this.#core.db.get<RunRow>("SELECT * FROM runs WHERE id=?", run.from_run)!.role : null, status: card.status, digest: card.digest, items: items.map((item) => this.itemView(item)),
       needsFingerprint: items.some((item) => item.level === "fingerprint"), fromPi: { why: card.why, next: card.next }, note: card.note,
       createdAt: card.created_at, expiresAt: card.expires_at, decidedAt: card.decided_at,
       followUp: this.#core.db.get<{ id: string }>("SELECT id FROM runs WHERE card_id=? AND kind='followup'", cardId)?.id ?? null,
