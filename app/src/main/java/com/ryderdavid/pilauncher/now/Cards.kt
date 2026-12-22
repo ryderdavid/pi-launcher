@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -42,6 +43,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ryderdavid.pilauncher.home.canCarry
+import com.ryderdavid.pilauncher.home.carried
 import com.ryderdavid.pilauncher.pi.Choice
 import com.ryderdavid.pilauncher.pi.Contact
 import com.ryderdavid.pilauncher.pi.Entry
@@ -87,7 +90,9 @@ fun ColumnScope.NowCards(now: Now, time: Long, act: NowActions, roomy: Boolean =
     }
     val needs = now.needs
     needs.forEachIndexed { i, entry ->
-        if (i == 0 || roomy || more) key(entry.subject) { DecideCard(entry, now.replies[entry.subject], now.hints[entry.subject], if (needs.size > 1) "${i + 1} of ${needs.size}" else null, act) }
+        if (i == 0 || roomy || more) key(entry.subject) {
+            Box(Modifier.carried(entry, canCarry(entry, now)) { act.yes(entry, Choice(entry.card!!.items.map { it.id })) }) { DecideCard(entry, now.replies[entry.subject], now.hints[entry.subject], if (needs.size > 1) "${i + 1} of ${needs.size}" else null, act) }
+        }
     }
     if (needs.size > 1 && !roomy) Strip(if (more) "That's all of them" else if (needs.size == 2) "One more needs you" else "${needs.size - 1} more need you", null, tap = { more = !more }) {
         Text(if (more) "Show one" else "Show", style = Type.label, color = Color.White, modifier = Modifier.padding(end = 12.dp))

@@ -8,6 +8,8 @@ sealed interface Command {
     data class Timer(val seconds: Int, val about: String?) : Command { override val title get() = "Start a timer for ${length(seconds)}" }
     data class Alarm(val hour: Int, val minute: Int) : Command { override val title get() = "Set an alarm" }
 
+    /** A web page, shown here with room to ask about it. */
+    data class Page(val url: String) : Command { override val title get() = "Open ${url.removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/').let { if (it.length > 40) it.take(39) + "…" else it }}" }
     data object Day : Command { override val title get() = "Open your day" }
 
     companion object {
@@ -20,6 +22,7 @@ sealed interface Command {
 
         /** Only what is certainly meant this way. Anything unclear is Pi's to work out. */
         fun of(typed: String): Command? {
+            addressIn(typed)?.let { return Page(it) }
             val said = Search.plain(typed).trimEnd('.', '!').replace(Regex("\\s+"), " ")
             if (DAY.matches(said)) return Day
             TIMER.matchEntire(said)?.let { found -> return timer((found.groupValues[1] + found.groupValues[2]).trim()) }

@@ -204,7 +204,9 @@ class HomeAppTest {
         home.configurationChange()
         rule.waitForIdle()
         rule.onNode(hasSetTextAction() and hasText("mu")).assertIsDisplayed()
-        rule.onNodeWithText("YouTube Music").assertIsDisplayed()
+        // Found by the bar on its side. The apps on the other side hold it as well.
+        val found = rule.onAllNodesWithText("YouTube Music").fetchSemanticsNodes()
+        assertTrue(found.any { it.boundsInRoot.left < app.resources.displayMetrics.widthPixels / 2 })
         // Even when Android throws the screen away and builds it again.
         home.recreate()
         rule.waitForIdle()

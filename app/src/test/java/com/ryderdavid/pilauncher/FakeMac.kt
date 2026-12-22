@@ -70,6 +70,9 @@ class FakeMac {
     /** What the brief says, as the service would write it. */
     @Volatile var brief: com.ryderdavid.pilauncher.pi.Brief? = null
     @Volatile var chatList = "[]"
+    @Volatile var days = com.ryderdavid.pilauncher.pi.Days()
+    /** The texts of sources by number. One that isn't here is gone. */
+    val sources = java.util.concurrent.ConcurrentHashMap<Int, String>()
     @Volatile private var closed = false
     fun close() { closed = true; drop(); synchronized(this) { hold = 1; (this as Object).notifyAll() }; server.close() }
 
@@ -115,6 +118,10 @@ class FakeMac {
         """{"a2ui_operations":[{"version":"1.0","createSurface":{"surfaceId":"$id","catalogId":"pi.launcher/v1"}},{"version":"1.0","updateComponents":{"surfaceId":"$id","components":[{"id":"root","component":"Column","children":[${blocks.indices.joinToString { "\"b$it\"" }}]},${blocks.mapIndexed { i, b -> """{"id":"b$i",${b.trim().drop(1)}""" }.joinToString()}]}}]}""",
     ))
     fun card(chat: String, id: String) = event(chat, "ACTIVITY_SNAPSHOT", "messageId" to id, "activityType" to "pi.card", "replace" to true, "content" to buildJsonObject { put("card", id) })
+    fun source(chat: String, n: Int, title: String, url: String? = null) = event(chat, "ACTIVITY_SNAPSHOT", "messageId" to "src_$n", "activityType" to "pi.source", "replace" to true, "content" to buildJsonObject { put("n", n); put("title", title); put("detail", "sky.example"); url?.let { put("url", it) }; put("at", System.currentTimeMillis()) })
+    /** Reasons, each as claim, source, quote and whether it was found. */
+    fun why(chat: String, id: String, sure: String, vararg claims: com.ryderdavid.pilauncher.pi.Claim) = event(chat, "ACTIVITY_SNAPSHOT", "messageId" to id, "activityType" to "pi.why", "replace" to true, "content" to wire.parseToJsonElement(wire.encodeToString(com.ryderdavid.pilauncher.pi.Reasons(sure, claims.toList()))))
+    fun without(chat: String, id: String, vararg sources: Pair<Int, String>) = event(chat, "ACTIVITY_SNAPSHOT", "messageId" to id, "activityType" to "pi.without", "replace" to true, "content" to buildJsonObject { put("sources", JsonArray(sources.map { (n, t) -> buildJsonObject { put("n", n); put("title", t) } })) })
     fun finished(chat: String, run: String, outcome: String = "success") = event(chat, "RUN_FINISHED", "threadId" to chat, "runId" to run, "outcome" to buildJsonObject { put("type", outcome) })
     /** Cuts every open line, as a lost network does. */
     fun drop() = synchronized(chats) { cut++; (chats as Object).notifyAll() }
@@ -175,6 +182,8 @@ class FakeMac {
             path == "/v1/brief" -> brief?.let { json(wire.encodeToString(it)) } ?: refusal(500, "broken", "Not now.")
             path == "/v1/brief/look" -> json("""{"run":"r1"}""", 202)
             path == "/v1/chats" -> json(chatList)
+            path == "/v1/days" -> json(wire.encodeToString(days))
+            "/sources/" in path -> path.substringAfterLast('/').toInt().let { n -> sources[n]?.let { json(wire.encodeToString(com.ryderdavid.pilauncher.pi.Source(n, "", text = it))) } ?: refusal(410, "source_gone", "This is no longer kept on your Mac, so it can't be checked.") }
             path == "/v1/settings" -> { if (request.method == "PATCH") settings = wire.decodeFromString(asked.last().second.toString()); json(wire.encodeToString(settings)) }
             path == "/v1/levels" -> json("""[{"action":"list.add","label":"Add to a list","level":"direct","usual":"direct","min":"direct"},{"action":"mail.send","label":"Send mail","level":"ask","usual":"ask","min":"ask"}]""")
             path.endsWith("/decide") -> decide(entries.values.first { it.card?.id == path.split("/")[3] })

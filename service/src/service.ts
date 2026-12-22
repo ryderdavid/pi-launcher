@@ -15,11 +15,12 @@ import { Db } from "./db.ts";
 import { Jobs } from "./jobs.ts";
 import { createLog, type Log } from "./log.ts";
 import { Models } from "./models.ts";
+import { showWhy } from "./evidence.ts";
 import { Feed } from "./feed.ts";
 import { Phones } from "./phones.ts";
 import { firebaseSender, Push, type Sender } from "./push.ts";
 import { type Role, Roles } from "./roles.ts";
-import { NEED_FASTMAIL, ROLES } from "./roster.ts";
+import { NEED_FASTMAIL, NEED_SEARCH, ROLES } from "./roster.ts";
 import { Brief } from "./brief.ts";
 import { calendarActions } from "./actions/calendar.ts";
 import { mailActions } from "./actions/mail.ts";
@@ -29,7 +30,7 @@ import { mailTools } from "./tools/mail.ts";
 import { Runs } from "./runs.ts";
 import { type Tool, Tools } from "./tools/types.ts";
 import { showOnNow } from "./tools/now.ts";
-import { readPage } from "./tools/web.ts";
+import { readPage, searchWeb } from "./tools/web.ts";
 
 export type Options = {
   config: Config;
@@ -61,6 +62,7 @@ export class Service {
   readonly handsOff: () => boolean;
   readonly api: FastifyInstance;
   readonly #tickMs: number;
+  #tidied = 0;
   #timer: NodeJS.Timeout | undefined;
   #stopped: Promise<void> | undefined;
   url = "";
@@ -72,10 +74,12 @@ export class Service {
     this.handsOff = options.handsOff ?? (() => false);
     const { fastmail: mailKey } = options.keys ?? {};
     const fastmail = new Fastmail(mailKey ? new Mcp("Fastmail", config.fastmailUrl, mailKey, this.handsOff) : undefined, config.timeZone);
-    const here = (name: string) => fastmail.connected || !NEED_FASTMAIL.includes(name);
+    const searchKey = options.keys?.openrouter;
+    const search = config.search && searchKey ? [searchWeb(config.search.url, searchKey, config.search.model)] : [];
+    const here = (name: string) => (fastmail.connected || !NEED_FASTMAIL.includes(name)) && (search.length > 0 || !NEED_SEARCH.includes(name));
     const roles = (options.roles ?? ROLES).map((role) => ({ ...role, tools: role.tools.filter(here), actions: role.actions.filter(here) }));
     this.core = {
-      config, keys: options.keys ?? {}, models: new Models(config.models), actions: new Actions([...(options.actions ?? [outboxAppend, listAdd]), ...mailActions(fastmail), ...calendarActions(fastmail, config.timeZone), jobCreate(() => this.jobs, config.timeZone, roles.map((role) => role.name))]), tools: new Tools([...(options.tools ?? [readPage]), ...mailTools(fastmail, now, config.timeZone), showOnNow((role, news) => this.feed.tell(role, news)), showBlocks((run, blocks) => this.chats.show(run, blocks), (block) => this.brief.fill(block))]),
+      config, keys: options.keys ?? {}, models: new Models(config.models), actions: new Actions([...(options.actions ?? [outboxAppend, listAdd]), ...mailActions(fastmail), ...calendarActions(fastmail, config.timeZone), jobCreate(() => this.jobs, config.timeZone, roles.map((role) => role.name))]), tools: new Tools([...(options.tools ?? [readPage]), ...search, ...mailTools(fastmail, now, config.timeZone), showOnNow((role, news) => this.feed.tell(role, news)), showBlocks((run, blocks) => this.chats.show(run, blocks), (block) => this.brief.fill(block)), showWhy(() => this.runs.evidence, () => this.core, (run, why) => this.chats.why(run, why))]),
       roles: new Roles(roles), log: options.log ?? createLog(), bus: newBus(), now, checkProof: options.checkProof ?? ((proof, about) => this.phones.checkProof(proof, about)),
       db: new Db(join(config.dataDir, "launcher.db")),
     };
@@ -91,6 +95,7 @@ export class Service {
     this.jobs = new Jobs(this.core, this.runs);
     this.phones = new Phones(this.core);
     this.chats = new Chats(this.core, this.runs);
+    this.runs.found = (run, source) => this.chats.found(run, source.n);
     this.feed = new Feed(this.core, this.approvals, this.runs, (chat) => this.chats.watched(chat));
     this.brief = new Brief(this.core, this.jobs, this.runs, this.approvals, fastmail);
     this.chats.watchedChanged = (chat) => this.feed.watchedChanged(chat);
@@ -121,6 +126,10 @@ export class Service {
     this.jobs.tick();
     this.runs.pump();
     this.feed.tick();
+    if (this.core.now() - this.#tidied > 3_600_000) {
+      this.#tidied = this.core.now();
+      this.runs.tidy();
+    }
   }
 
   /** Safe to call twice. */

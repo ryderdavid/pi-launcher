@@ -24,6 +24,7 @@ const REQUEST = `Prepare the owner's morning brief: find small things in their m
 Don't describe the calendar: the owner sees it above this. Don't use show_blocks or show_on_now.`;
 
 export type DayEvent = { id: string; title: string; start: number; end: number; allDay: boolean; where: string | null; about: string };
+export type DaysView = { at: number; connected: boolean; /** Empty when they couldn't be read, with the reason in `problem`. */ days: { day: string; start: number; end: number; events: DayEvent[] }[]; problem: string | null };
 export type BriefView = {
   day: string; at: number;
   /** One line about the shape of the day. */
@@ -72,6 +73,22 @@ export class Brief {
     return this.job ? this.#jobs.list().find((job) => job.id === this.job) : undefined;
   }
 
+  /** Today and the two days after it, for the owner's side of the open screen. */
+  async days(): Promise<DaysView> {
+    const { now, config } = this.#core;
+    const { timeZone } = config;
+    if (!this.#source.connected) return { at: now(), connected: false, days: [], problem: null };
+    const today = toLocal(now(), timeZone).slice(0, 10);
+    const names = [0, 1, 2].map((n) => dayAfter(today, n));
+    const starts = [...names, dayAfter(today, 3)].map((day) => fromLocal(`${day}T00:00`, timeZone));
+    try {
+      const events = await this.#source.events(starts[0]!, starts[3]!);
+      return { at: now(), connected: true, problem: null, days: names.map((day, i) => ({ day, start: starts[i]!, end: starts[i + 1]!, events: events.filter((e) => e.start < starts[i + 1]! && (e.end > starts[i]! || e.start >= starts[i]!)).map((e) => dayEvent(e, timeZone)) })) };
+    } catch (error) {
+      return { at: now(), connected: true, days: [], problem: message(error) };
+    }
+  }
+
   async view(): Promise<BriefView> {
     const { db, now, config } = this.#core;
     const { timeZone } = config;
@@ -91,7 +108,7 @@ export class Brief {
     const to = Math.max(fromLocal(`${day}T18:00`, timeZone), ...timed.map((e) => Math.min(e.end, end)));
     const free = events ? gaps(from, to, events, 60 * MINUTE) : [];
     return {
-      day, at: now(), line: events ? shape(events, free, to, now(), timeZone) : "Your calendar couldn't be read.", from, to, events: (events ?? []).map((e) => ({ id: e.id, title: e.title, start: e.start, end: e.end, allDay: e.allDay, where: e.where, about: about(e, timeZone) })), free, unread, missing,
+      day, at: now(), line: events ? shape(events, free, to, now(), timeZone) : "Your calendar couldn't be read.", from, to, events: (events ?? []).map((e) => dayEvent(e, timeZone)), free, unread, missing,
       looked: last ? { run: last.id, status: last.status, at: last.ended_at ?? last.started_at ?? last.queued_at, said: last.status === "done" ? last.result : last.reason } : null,
       card: card ? this.#approvals.view(card.id) : null, every: job ? { id: job.id, on: job.enabled, when: job.when } : null,
     };
@@ -133,6 +150,8 @@ function shape(events: Event[], free: { start: number; end: number }[], to: numb
   const open = free.find((g) => g.start >= last.end && g.end >= to);
   return `${next}. ${open ? `Free after ${time(open.start)}.` : `The last ends at ${time(last.end)}.`}`;
 }
+
+const dayEvent = (e: Event, timeZone: string): DayEvent => ({ id: e.id, title: e.title, start: e.start, end: e.end, allDay: e.allDay, where: e.where, about: about(e, timeZone) });
 
 function about(e: Event, timeZone: string): string {
   const guests = e.guests.map((g) => g.name ?? g.email);

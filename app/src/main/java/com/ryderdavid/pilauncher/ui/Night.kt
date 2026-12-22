@@ -20,10 +20,10 @@ private fun shape(path: String): Path = PathParser().parsePathString(path).toPat
 
 /** The hills and the observatory from the canvas, behind Main. Drawn once per size, then reused. */
 @Composable
-fun Night(modifier: Modifier = Modifier, wide: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+fun Night(modifier: Modifier = Modifier, wide: Boolean = false, /** Off when a page covers all of it. */ on: Boolean = true, content: @Composable BoxScope.() -> Unit) {
     // Large text needs the room where the moon would be.
     val moon = !wide && LocalDensity.current.fontScale < 1.4f
-    Box(modifier.background(Ink.deepNight).drawWithCache {
+    Box(if (!on) modifier else modifier.background(Ink.deepNight).drawWithCache {
         val k = size.width / if (wide) 756f else 392f
         val far = shape(if (wide) "M0 190C80 160 150 110 240 132s120 50 210 14s180-50 260-14s100 20 150 6v120H0z" else "M0 176C50 160 80 134 130 142s70 26 120 6s110-22 162-6v90H0z")
         val middle = if (wide) null else shape("M0 196c60-24 110 0 170-12s120-34 242-20v70H0z")

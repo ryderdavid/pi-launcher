@@ -12,13 +12,14 @@ const examples = JSON.parse(readFileSync(new URL("../../catalog/blocks.json", im
 const show = (name: string) => ({ name: "show_blocks", args: { blocks: [examples.find((e) => e.component === name)] } });
 
 export async function sample(): Promise<Seen[]> {
-  const page = tool({ name: "read_page", description: "Read", schema: z.strictObject({ url: z.string() }), label: ({ url }) => `Read ${new URL(url).hostname}`, run: async () => "It clears at 9:40." });
+  const page = tool({ name: "read_page", description: "Read", schema: z.strictObject({ url: z.string() }), label: ({ url }) => `Read ${new URL(url).hostname}`, run: async ({ url }) => ({ found: [url.includes("moon") ? { title: "Moon tonight", detail: "moon.example", url, text: "The moon is 78 percent lit and sets at 2:10." } : { title: "Sky tonight", detail: "sky.example", url, text: "Clouds until 9:30. It clears at 9:40, and stays clear until morning." }] }) });
   const world = await World.create({}, { tools: [page] });
   try {
     const screen = new Screen(world, "chat_sample0001");
     const looks = [{ name: "read_page", args: { url: "https://sky.example/tonight" } }, { name: "read_page", args: { url: "https://moon.example/" } }];
     world.model.script(
-      { tools: looks }, { tools: [show("Timeline")] },
+      { tools: looks },
+      { tools: [{ name: "show_why", args: { sure: "fairly", claims: [{ claim: "The clouds are gone by 9:40", source: 1, quote: "It clears at 9:40" }, { claim: "The moon sets around 2", source: 2, quote: "sets at 2 am" }] } }, show("Timeline")] },
       { text: "Yes. It clears at **9:40** and the Rosette Nebula stays high until about 2. The moon is bright, so shoot hydrogen and oxygen.", pieces: 24, pieceMs: 25 },
       { text: "I can tell the group.", tools: [propose([outbox("Observing from 9:40 tonight.")], { why: "You wanted them to know.", next: "Say that they know" })] },
       { text: "They know. Clear skies." },
@@ -39,9 +40,12 @@ export async function sample(): Promise<Seen[]> {
     await until(() => screen.events.at(-1)?.type === "TEXT_MESSAGE_CONTENT", "the first words");
     await world.call("POST", `/v1/chats/${screen.chat}/stop`);
     await screen.ended(6);
+    world.model.script({ tools: [{ name: "show_why", args: { sure: "guess", claims: [{ claim: "The clouds are gone by 9:40", source: 1, quote: "It clears at 9:40" }] } }] }, "It clears, but I'm guessing about the moon.");
+    await world.call("POST", `/v1/chats/${screen.chat}/without`, { sources: [2] });
+    await screen.ended(7);
     world.model.always({ status: 503, error: "down" });
     await screen.say("Are you there?", {}, "run_sample0005");
-    await screen.ended(7);
+    await screen.ended(8);
     return screen.events;
   } finally {
     await world.close();

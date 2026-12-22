@@ -1,6 +1,37 @@
 package com.ryderdavid.pilauncher
 
 import android.Manifest
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import com.ryderdavid.pilauncher.ask.PageBar
+import com.ryderdavid.pilauncher.ask.PageStart
+import com.ryderdavid.pilauncher.ask.SourcePage
+import com.ryderdavid.pilauncher.ask.WebPage
+import com.ryderdavid.pilauncher.ask.WebSide
+import com.ryderdavid.pilauncher.ask.WhyActions
+import com.ryderdavid.pilauncher.ask.addressIn
+import com.ryderdavid.pilauncher.ask.openOutside
+import com.ryderdavid.pilauncher.home.Carried
+import com.ryderdavid.pilauncher.home.Carry
+import com.ryderdavid.pilauncher.home.CoverMain
+import com.ryderdavid.pilauncher.home.LocalCarry
+import com.ryderdavid.pilauncher.home.NowSide
+import com.ryderdavid.pilauncher.home.YoursActions
+import com.ryderdavid.pilauncher.home.YoursSide
+import com.ryderdavid.pilauncher.home.plan
+import com.ryderdavid.pilauncher.pi.Mac
+import com.ryderdavid.pilauncher.ui.Night
+import com.ryderdavid.pilauncher.ui.Sides
+import com.ryderdavid.pilauncher.ui.rememberPosture
 import android.app.NotificationManager
 import android.app.TimePickerDialog
 import android.app.role.RoleManager
@@ -28,6 +59,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
@@ -57,7 +89,6 @@ import com.ryderdavid.pilauncher.ask.wanted
 import com.ryderdavid.pilauncher.home.AppSheet
 import com.ryderdavid.pilauncher.home.AppsScreen
 import com.ryderdavid.pilauncher.home.MainActions
-import com.ryderdavid.pilauncher.home.MainScreen
 import com.ryderdavid.pilauncher.home.MainState
 import com.ryderdavid.pilauncher.now.BriefActions
 import com.ryderdavid.pilauncher.now.BriefPage
@@ -69,6 +100,7 @@ import com.ryderdavid.pilauncher.now.NowActions
 import com.ryderdavid.pilauncher.now.NowCards
 import com.ryderdavid.pilauncher.now.SettingsActions
 import com.ryderdavid.pilauncher.now.SettingsPage
+import com.ryderdavid.pilauncher.now.saveMap
 import com.ryderdavid.pilauncher.pi.Contact
 import com.ryderdavid.pilauncher.pi.Level
 import com.ryderdavid.pilauncher.pi.Notice
@@ -151,6 +183,13 @@ private const val CONNECT = "connect"
 private const val BRIEF = "brief"
 private const val ENTRY = "entry:"
 private const val CHAT = "chat:"
+/** Where an answer comes from, over its conversation. */
+private const val SOURCE = "source:"
+/** A web page, with the conversation about it: "page:<chat>|<address>". */
+private const val PAGE = "page:"
+private fun pagePlace(chat: String?, url: String) = "$PAGE${chat.orEmpty()}|$url"
+private fun chatOfPage(place: String) = place.removePrefix(PAGE).substringBefore('|').ifEmpty { null }
+private fun urlOfPage(place: String) = place.substringAfter('|')
 
 /** Where something on Now opens: an answer opens its conversation. */
 private fun placeOf(subject: String) = if (subject.startsWith("talk:")) CHAT + subject.removePrefix("talk:") else ENTRY + subject
@@ -171,6 +210,43 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val now by parts.mac.now.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val dock = remember(apps, dockIds) { dockIds?.mapNotNull { id -> apps.firstOrNull { it.id == id } } ?: firstDock(context.packageManager, apps) }
+    val posture = rememberPosture()
+    val kept = rememberSaveableStateHolder()
+    // What was typed belongs to its conversation, wherever that is drawn.
+    var drafts by rememberSaveable(stateSaver = saveMap) { mutableStateOf(emptyMap<String, String>()) }
+    val draft = { key: String -> object : MutableState<String> {
+        override var value: String get() = drafts[key].orEmpty(); set(words) { drafts = if (words.isEmpty()) drafts - key else drafts + (key to words) }
+        override fun component1() = value
+        override fun component2(): (String) -> Unit = { value = it }
+    } }
+    // Places that were left start fresh the next time.
+    val been = remember { mutableSetOf<String>() }
+    LaunchedEffect(path) { (been - path.toSet()).forEach { kept.removeState(it); been -= it }; been += path }
+
+    // ---- The web page, for as long as it is somewhere on the way back ----
+    val pageAt = path.lastOrNull { it.startsWith(PAGE) }
+    var address by rememberSaveable { mutableStateOf<String?>(null) }
+    val outside = { to: Uri -> if (!context.openOutside(to)) parts.mac.notice(Notice("This phone has no app for that.")) }
+    val web = remember(pageAt != null) { if (pageAt == null) null else WebPage(context, address ?: urlOfPage(pageAt), outside) { address = it } }
+    DisposableEffect(web) { onDispose { web?.close() } }
+    LaunchedEffect(pageAt == null) { if (pageAt == null) address = null }
+    val openPage = { url: String ->
+        val chat = place.takeIf { it.startsWith(CHAT) || it.startsWith(SOURCE) }?.substringAfter(':') ?: pageAt?.let(::chatOfPage)
+        if (web != null) web.go(url)
+        path = path.filterNot { it.startsWith(PAGE) || it.startsWith(SOURCE) } + pagePlace(chat, url)
+    }
+    /** Asks about the page as it is shown at this moment. */
+    val askPage = { words: String ->
+        val at = path.last { it.startsWith(PAGE) }
+        parts.scope.launch {
+            val page = web?.read()
+            val chat = parts.chats.say(words, chatOfPage(at), page = page)
+            // The owner may have gone on while the page was read.
+            if (at in path) { path = path.map { if (it == at) pagePlace(chat, urlOfPage(at)) else it }; if (!posture.open && path.last().startsWith(PAGE)) path = path + (CHAT + chat) }
+        }
+        Unit
+    }
+
     val open = { app: AppEntry ->
         if (parts.apps.open(app)) parts.habits.opened(app.id)
         held = null; typed = ""; path = listOf(MAIN)
@@ -191,23 +267,76 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
             allDone = { go(DONE) }, hush = { mac.notice(null) },
         )
     }
-    BarIcons(light = place == MAIN || place == APPS || isSystemInDarkTheme())
-    when {
-        place == APPS -> AppsScreen(apps, open, { held = it }, { go(SEARCH) }, back, settings = { go(SETTINGS) })
-        place == SEARCH -> Bar(parts, typed, apps, now, minute.time, { typed = it }, open, { held = it }, { chat -> typed = ""; path = listOf(MAIN, CHAT + chat) }, { typed = ""; path = listOf(MAIN) }, { typed = ""; path = listOf(MAIN, BRIEF) }, { typed = ""; back() })
-        place.startsWith(CHAT) -> Ask(parts, place.removePrefix(CHAT), now, minute.time, act, { chat -> path = path.dropLast(1) + (CHAT + chat) }, { path = listOf(MAIN, SEARCH) }, back)
-        place == BRIEF -> Day(parts, now, minute.time, act, { words -> path = listOf(MAIN, CHAT + parts.chats.say(words, role = Role.Desk.id)) }, { go(CONNECT) }, back)
-        place == DONE -> DonePage(now, minute.time, act, back)
-        place == SETTINGS -> Settings(parts, now, minute.time, { go(CONNECT) }, back)
-        place.startsWith(CONNECT) -> Connect(parts, place.substringAfter("$CONNECT:", "").ifEmpty { null }, back)
-        place.startsWith(ENTRY) -> {
-            val entry = now.entries[place.removePrefix(ENTRY)]
-            if (entry == null) LaunchedEffect(place) { back() } else if (entry.brief) LaunchedEffect(place) { path = path.dropLast(1) + BRIEF } else EntryPage(entry, now, minute.time, act, back)
+    val night = place == MAIN || place == APPS
+    BarIcons(light = night || posture.open || isSystemInDarkTheme())
+    val days by mac.days.collectAsStateWithLifecycle()
+    Upcoming(mac, now, posture.open && (place == MAIN || place == SEARCH), minute.time)
+    val plan = remember(days, now.entries, now.replies, minute.time) { plan(days, now, minute.time) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(homePresses) { if (homePresses > 0) scroll.animateScrollTo(0) }
+    val main = MainState(clock.first, clock.second, dock, apps)
+    val mainAct = MainActions(open, { held = it }, { go(APPS) }, { go(SEARCH) }, { go(SETTINGS) }, { go(BRIEF) }.takeIf { mac.paired != null })
+    val strip: @Composable (Modifier) -> Unit = { modifier -> now.notice?.let { NoticeStrip(it, act.hush, modifier) } }
+    val askDesk = { words: String -> typed = ""; path = listOf(MAIN, CHAT + parts.chats.say(words, role = Role.Desk.id)) }
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val nowSide: @Composable () -> Unit = { NowSide(main, mainAct, scroll = scroll, strip = strip) { NowCards(now, minute.time, act, true) } }
+    val yours: @Composable () -> Unit = { YoursSide(main, mainAct, plan, now, minute.time, YoursActions(act.open, askDesk)) }
+    val chat: @Composable (String, Boolean) -> Unit = { id, beside ->
+        Ask(
+            parts, id, now, minute.time, act, { to -> path = path.takeWhile { it != place } + (CHAT + to) }, if (beside) ({ path = path.map { if (it == pageAt) pagePlace(null, urlOfPage(it)) else it } }) else ({ path = listOf(MAIN, SEARCH) }),
+            if (beside) null else back, draft(CHAT + id), pickedIn(picked, id), if (posture.open && pageAt != null) askPage else null,
+        ) { n -> picked = "$id/$n"; if (!posture.open || pageAt != null) go(SOURCE + id) }
+    }
+    val source: @Composable (String, Boolean) -> Unit = { id, beside ->
+        Evidence(parts, id, minute.time, pickedIn(picked, id), { picked = "$id/$it" }, openPage, { to -> path = listOf(MAIN, CHAT + to) }, if (beside) null else back)
+    }
+
+    // The page the owner is on is always drawn from the same spot, so opening or folding the phone doesn't restart it.
+    val chatAt = place.takeIf { it.startsWith(CHAT) || it.startsWith(SOURCE) }?.substringAfter(':')
+    val overPage = pageAt != null && web != null
+    // One conversation is followed at a time, whichever sides show it.
+    val followed = chatAt ?: place.takeIf { it.startsWith(PAGE) && posture.open }?.let(::chatOfPage)
+    LifecycleStartEffect(followed) { if (followed != null) { parts.chats.show(followed); parts.chats.follow() }; onStopOrDispose { if (followed != null) parts.chats.rest() } }
+    val other: (@Composable () -> Unit)? = when {
+        !posture.open -> null
+        place == MAIN || place == SEARCH -> yours
+        place.startsWith(PAGE) && web != null -> { { chatOfPage(place).let { id -> if (id != null) chat(id, true) else PageStart(draft(PAGE), askPage) } } }
+        place.startsWith(CHAT) && overPage -> { { WebSide(web, { path = path.filterNot { it.startsWith(PAGE) } }, { outside(Uri.parse(web.url)) }) } }
+        place.startsWith(CHAT) -> { { source(chatAt!!, true) } }
+        place.startsWith(SOURCE) -> { { chat(chatAt!!, false) } }
+        else -> nowSide
+    }
+    val moving = rememberCoroutineScope()
+    val carry = remember { Carry(moving) }
+    carry.stacked = posture.stacked
+    carry.line = with(LocalDensity.current) { (posture.at + posture.crease).toPx() }
+    CompositionLocalProvider(LocalCarry provides carry.takeIf { posture.open && place == MAIN }, LocalUriHandler provides remember(openPage) { object : UriHandler { override fun openUri(uri: String) = if (addressIn(uri) != null) openPage(uri) else outside(Uri.parse(uri)) } }) {
+        Night(Modifier.fillMaxSize().onGloballyPositioned { carry.frame = it }, wide = posture.open, on = posture.open || place == MAIN) {
+            Sides(posture, other, Modifier.fillMaxSize(), mainFirst = place == MAIN || place == SEARCH || place.startsWith(PAGE) || place.startsWith(CHAT) && !overPage) {
+                kept.SaveableStateProvider(place) {
+                    when {
+                        place == APPS -> AppsScreen(apps, open, { held = it }, { go(SEARCH) }, back, settings = { go(SETTINGS) })
+                        place == SEARCH -> Bar(parts, typed, apps, now, minute.time, { typed = it }, open, { held = it }, { chat -> typed = ""; path = listOf(MAIN, CHAT + chat) }, { typed = ""; path = listOf(MAIN) }, { typed = ""; path = listOf(MAIN, BRIEF) }, { url -> typed = ""; path = listOf(MAIN, pagePlace(null, url)) }, { typed = ""; back() })
+                        place.startsWith(CHAT) -> chat(chatAt!!, false)
+                        place.startsWith(SOURCE) -> source(chatAt!!, false)
+                        place.startsWith(PAGE) && web != null -> WebSide(web, back, { outside(Uri.parse(web.url)) }, ask = if (posture.open || now.contact == Contact.NotPaired || now.contact == Contact.Revoked) null else ({ PageBar(draft(PAGE), askPage, chatOfPage(place)?.let { id -> { go(CHAT + id) } }) }))
+                        place == BRIEF -> Day(parts, now, minute.time, act, askDesk, { go(CONNECT) }, back)
+                        place == DONE -> DonePage(now, minute.time, act, back)
+                        place == SETTINGS -> Settings(parts, now, minute.time, { go(CONNECT) }, back)
+                        place.startsWith(CONNECT) -> Connect(parts, place.substringAfter("$CONNECT:", "").ifEmpty { null }, back)
+                        place.startsWith(ENTRY) -> {
+                            val entry = now.entries[place.removePrefix(ENTRY)]
+                            if (entry == null) LaunchedEffect(place) { back() } else if (entry.brief) LaunchedEffect(place) { path = path.dropLast(1) + BRIEF } else EntryPage(entry, now, minute.time, act, back)
+                        }
+                        posture.open -> { BackHandler {}; nowSide() }
+                        // Home is where back ends. Without this, Android would close the home screen and start it again.
+                        else -> { BackHandler {}; CoverMain(main, mainAct, scroll = scroll, strip = strip) { NowCards(now, minute.time, act) } }
+                    }
+                }
+            }
+            Carried(carry)
         }
-        else -> MainScreen(
-            MainState(clock.first, clock.second, dock, apps, homePresses), MainActions(open, { held = it }, { go(APPS) }, { go(SEARCH) }, { go(SETTINGS) }, { go(BRIEF) }.takeIf { mac.paired != null }),
-            strip = { modifier -> now.notice?.let { NoticeStrip(it, act.hush, modifier) } },
-        ) { roomy -> NowCards(now, minute.time, act, roomy) }
     }
     held?.let { app ->
         val inDock = dock.any { it.id == app.id }
@@ -219,8 +348,19 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     }
 }
 
+private fun pickedIn(picked: String?, chat: String) = picked?.takeIf { it.substringBeforeLast('/') == chat }?.substringAfterLast('/')?.toIntOrNull()
+
+/** Reads the days when they come into view, now and then after that, and when something was put into them. */
 @Composable
-private fun Bar(parts: Parts, typed: String, apps: List<AppEntry>, now: Now, time: Long, type: (String) -> Unit, open: (AppEntry) -> Unit, hold: (AppEntry) -> Unit, openChat: (String) -> Unit, done: () -> Unit, day: () -> Unit, close: () -> Unit) {
+private fun Upcoming(mac: Mac, now: Now, shown: Boolean, time: Long) {
+    var looks by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { looks++; onPauseOrDispose {} }
+    val changed = now.entries.values.sumOf { e -> (e.card?.items ?: listOfNotNull(e.item)).count { it.place != null && it.status in setOf("done", "undone") } }
+    LaunchedEffect(shown, looks, changed, now.contact == Contact.Good, time / (5 * 60_000)) { if (shown) mac.lookAtDays() }
+}
+
+@Composable
+private fun Bar(parts: Parts, typed: String, apps: List<AppEntry>, now: Now, time: Long, type: (String) -> Unit, open: (AppEntry) -> Unit, hold: (AppEntry) -> Unit, openChat: (String) -> Unit, done: () -> Unit, day: () -> Unit, page: (String) -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     val connected = now.contact == Contact.Good || now.contact == Contact.Away
     var role by rememberSaveable { mutableStateOf(Role.Pi) }
@@ -235,7 +375,7 @@ private fun Bar(parts: Parts, typed: String, apps: List<AppEntry>, now: Now, tim
     }
     BarScreen(
         BarState(typed, found, next, role, keep, earlier.firstOrNull()?.takeIf { time - it.updatedAt < 2 * 3_600_000 }, connected), time,
-        BarActions(type, open, hold, { if (it == Command.Day) day() else if (context.run(it)) done() else parts.mac.notice(Notice("This phone has no clock app that can do that.")) }, { openChat(parts.chats.say(typed, role = role.id.takeIf { role != Role.Pi }, keep = keep)) }, { role = it }, { keep = it }, openChat, {}, close),
+        BarActions(type, open, hold, { if (it == Command.Day) day() else if (it is Command.Page) page(it.url) else if (context.run(it)) done() else parts.mac.notice(Notice("This phone has no clock app that can do that.")) }, { openChat(parts.chats.say(typed, role = role.id.takeIf { role != Role.Pi }, keep = keep)) }, { role = it }, { keep = it }, openChat, {}, close),
     )
 }
 
@@ -244,29 +384,41 @@ private fun android.content.Context.run(command: Command): Boolean = runCatching
     startActivity(when (command) {
         is Command.Timer -> Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, command.seconds).putExtra(AlarmClock.EXTRA_SKIP_UI, true).apply { command.about?.let { putExtra(AlarmClock.EXTRA_MESSAGE, it) } }
         // The clock shows the alarm, because "at 7" may mean the morning or the evening.
-        Command.Day -> return false
+        Command.Day, is Command.Page -> return false
         is Command.Alarm -> Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, command.hour).putExtra(AlarmClock.EXTRA_MINUTES, command.minute)
     }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }.isSuccess
 
 @Composable
-private fun Ask(parts: Parts, id: String, now: Now, time: Long, cards: NowActions, openChat: (String) -> Unit, fresh: () -> Unit, close: () -> Unit) {
+private fun Ask(parts: Parts, id: String, now: Now, time: Long, cards: NowActions, openChat: (String) -> Unit, fresh: () -> Unit, close: (() -> Unit)?, draft: MutableState<String>, picked: Int?, /** Says it together with the page that is shown. */ askPage: ((String) -> Unit)?, source: (Int) -> Unit) {
     val chats = parts.chats
     val context = LocalContext.current
-    LifecycleStartEffect(id) { chats.show(id); chats.follow(); onStopOrDispose { chats.rest() } }
     val talk by chats.open.collectAsStateWithLifecycle()
     val blocks by chats.blocks.collectAsStateWithLifecycle()
     val earlier by chats.earlier.collectAsStateWithLifecycle()
     // Disconnected while it was open: there is nothing left to show.
-    if (now.contact == Contact.Revoked || now.contact == Contact.NotPaired) { LaunchedEffect(Unit) { close() }; return }
+    if (now.contact == Contact.Revoked || now.contact == Contact.NotPaired) { LaunchedEffect(Unit) { if (close != null) close() else fresh() }; return }
     val shown = talk?.takeIf { it.id == id } ?: return
-    val act = remember(id) {
+    val texts by chats.texts.collectAsStateWithLifecycle()
+    val act = remember(id, askPage, source) {
         AskActions(
-            say = { chats.say(it, id) }, stop = chats::stop, giveTo = { chats.giveTo(it.id) }, again = chats::again, takeBack = chats::takeBack, carryOn = chats::carryOn, set = chats::put, fresh = fresh, openChat = openChat,
+            say = { askPage?.invoke(it) ?: chats.say(it, id) }, source = source, stop = chats::stop, giveTo = { chats.giveTo(it.id) }, again = chats::again, takeBack = chats::takeBack, carryOn = chats::carryOn, set = chats::put, fresh = fresh, openChat = openChat,
             studio = { chats.open.value?.let { context.shareWithStudio(summary(it)) } }, lookEarlier = chats::refresh, look = { parts.mac.look() }, text = { phone, words -> if (!context.text(phone, words)) parts.mac.notice(Notice("This phone has no app for text messages.")) },
         )
     }
-    AskScreen(shown, blocks, now, earlier, time, act, cards, close, strip = { modifier -> now.notice?.let { NoticeStrip(it, cards.hush, modifier) } })
+    AskScreen(shown, blocks, now, earlier, time, act, cards, close, draft = draft, picked = picked, texts = remember(texts, id) { texts.filterKeys { it.first == id }.mapKeys { it.key.second } }, strip = { modifier -> now.notice?.let { NoticeStrip(it, cards.hush, modifier) } })
+}
+
+/** What the answer of this conversation rests on. */
+@Composable
+private fun Evidence(parts: Parts, id: String, time: Long, picked: Int?, pick: (Int) -> Unit, page: (String) -> Unit, openChat: (String) -> Unit, close: (() -> Unit)?) {
+    val chats = parts.chats
+    LaunchedEffect(id) { chats.refresh() }
+    val talk by chats.open.collectAsStateWithLifecycle()
+    val texts by chats.texts.collectAsStateWithLifecycle()
+    val earlier by chats.earlier.collectAsStateWithLifecycle()
+    val shown = talk?.takeIf { it.id == id } ?: return
+    SourcePage(shown, picked, remember(texts, id) { texts.filterKeys { it.first == id }.mapKeys { it.key.second } }, time, WhyActions({ pick(it); chats.open(id, it) }, { chats.leaveOut(it); close?.invoke() }, page, openChat), earlier = earlier, close = close)
 }
 
 private const val STUDIO = "pi.mac"

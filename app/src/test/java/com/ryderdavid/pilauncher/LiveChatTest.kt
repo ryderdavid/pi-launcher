@@ -54,12 +54,16 @@ class LiveChatTest {
     @Test fun `the whole sample becomes parts`() {
         val talk = SAMPLE.foldIndexed(Talk("chat_sample0001")) { i, t, e -> t.with(i + 1L, readEvent(e.toString())) }
         assertEquals(
-            listOf("Mine", "Looked", "Blocks", "Words", "Mine", "Words", "Entry", "Words", "Mine", "Passed", "Blocks", "Words", "Mine", "Words", "Stopped", "Mine", "Trouble"),
+            listOf("Mine", "Looked", "Why", "Blocks", "Words", "Mine", "Words", "Entry", "Words", "Mine", "Passed", "Blocks", "Words", "Mine", "Words", "Stopped", "Without", "Why", "Words", "Mine", "Trouble"),
             talk.parts.map { it::class.simpleName },
         )
         assertEquals(listOf("Read sky.example", "Read moon.example"), (talk.parts[1] as Part.Looked).tools.map { it.label })
         assertTrue((talk.parts[1] as Part.Looked).tools.all { it.state == Check.State.Done })
-        assertEquals("Timeline", (talk.parts[2] as Part.Blocks).blocks.single().name)
+        val why = (talk.parts[2] as Part.Why).why
+        assertEquals("fairly", why.sure); assertEquals(listOf(true, false), why.claims.map { it.checked })
+        assertEquals(listOf(1 to "Sky tonight", 2 to "Moon tonight"), talk.sources.map { it.n to it.title })
+        assertEquals("the second one was left out later", listOf(2), talk.without)
+        assertEquals("Timeline", (talk.parts[3] as Part.Blocks).blocks.single().name)
         assertEquals(false, talk.busy)
         assertEquals("scout", talk.role)
     }

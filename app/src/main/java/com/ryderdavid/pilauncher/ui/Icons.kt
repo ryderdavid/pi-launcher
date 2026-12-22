@@ -37,6 +37,13 @@ enum class Role(val id: String, val title: String, val color: Color, val path: S
     Scout("scout", "Scout", Ink.scout, Paths.roleScout),
     Keeper("keeper", "Keeper", Ink.keeper, Paths.roleKeeper);
 
+    /** The page behind something of this role's. */
+    val tint: Color @Composable get() = if (com.ryderdavid.pilauncher.ui.Pi.colors.dark) when (this) { Pi -> Color(0xFF162937); Desk -> Color(0xFF1B2C4A); Scout -> Color(0xFF123A3A); Keeper -> Color(0xFF43231F) }
+        else when (this) { Pi -> Color(0xFFECEFED); Desk -> Color(0xFFE4ECFB); Scout -> Color(0xFFD9ECEB); Keeper -> Color(0xFFF8E6E3) }
+    /** Behind the words that count. */
+    val mark: Color @Composable get() = if (com.ryderdavid.pilauncher.ui.Pi.colors.dark) when (this) { Pi -> Color(0xFF35566B); Desk -> Color(0xFF2F4F8F); Scout -> Color(0xFF1D6460); Keeper -> Color(0xFF7A3932) }
+        else when (this) { Pi -> Color(0xFFCBD9E2); Desk -> Color(0xFFBCD2FB); Scout -> Color(0xFFA9DBD6); Keeper -> Color(0xFFF3C6BF) }
+
     companion object {
         fun of(id: String?) = entries.firstOrNull { it.id == id } ?: Pi
     }

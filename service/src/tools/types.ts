@@ -3,16 +3,22 @@
 import { z } from "zod";
 import { short } from "../util.ts";
 
-export type ToolContext = { runId: string; role: string; signal: AbortSignal };
-export type Tool = { name: string; description: string; schema: z.ZodType; run: (args: any, context: ToolContext) => Promise<string>;
+export type ToolContext = { runId: string; role: string; signal: AbortSignal; /** For a tool that costs something. */ spend: (route: string, cost: number) => void };
+/** Something read, kept so the owner can look at it beside the answer. `more` adds to what was read before. */
+export type Found = { title: string; detail?: string | undefined; url?: string | undefined; text: string; more?: boolean };
+/** Plain words, or what was found with an optional note above it. */
+export type Read = string | { note?: string; found: Found[] };
+export type Tool = { name: string; description: string; schema: z.ZodType; run: (args: any, context: ToolContext) => Promise<Read>;
   /** What the owner sees it doing: "Read example.com". Empty when the result shows for itself. */
   label?: (args: any) => string;
   /** Reads something of the owner's own. From then on the conversation can't open addresses that Pi made up. */
   private?: boolean;
+  /** What it reads, by a name that stays the same, so the owner can leave it out. */
+  subject?: (args: any) => string;
   /** The web address it would open, which could carry text out. */
   opens?: (args: any) => string;
 };
-export const tool = <S extends z.ZodType>(definition: { name: string; description: string; schema: S; run: (args: z.infer<S>, context: ToolContext) => Promise<string>; label?: (args: z.infer<S>) => string; private?: boolean; opens?: (args: z.infer<S>) => string }): Tool =>
+export const tool = <S extends z.ZodType>(definition: { name: string; description: string; schema: S; run: (args: z.infer<S>, context: ToolContext) => Promise<Read>; subject?: (args: z.infer<S>) => string; label?: (args: z.infer<S>) => string; private?: boolean; opens?: (args: z.infer<S>) => string }): Tool =>
   definition as unknown as Tool;
 
 export class Tools {

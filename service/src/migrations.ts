@@ -96,4 +96,16 @@ ALTER TABLE items ADD COLUMN facts TEXT;
 ALTER TABLE chats ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE links (chat_id TEXT NOT NULL REFERENCES chats(id), url TEXT NOT NULL, PRIMARY KEY (chat_id, url)) STRICT, WITHOUT ROWID;
 `,
+  `
+-- What was read for an answer, by number within its conversation, and what the owner doesn't count.
+CREATE TABLE sources (
+  chat_id TEXT NOT NULL REFERENCES chats(id), n INTEGER NOT NULL, run_id TEXT NOT NULL, tool TEXT NOT NULL, what TEXT NOT NULL,
+  title TEXT NOT NULL, detail TEXT, url TEXT, text TEXT, at INTEGER NOT NULL, PRIMARY KEY (chat_id, n)
+) STRICT;
+ALTER TABLE conversations ADD COLUMN without TEXT;
+-- Once a page was open beside a conversation, everything proposed in it asks.
+ALTER TABLE chats ADD COLUMN floor TEXT;
+-- The pages whose text a Pi conversation already has.
+CREATE TABLE heard (conversation_id TEXT NOT NULL REFERENCES conversations(id), n INTEGER NOT NULL, PRIMARY KEY (conversation_id, n)) STRICT, WITHOUT ROWID;
+`,
 ];

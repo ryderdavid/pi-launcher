@@ -20,6 +20,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
 
 // This file is the only one that knows AG-UI. The rest of the app sees a conversation made of parts.
 
@@ -42,13 +43,19 @@ sealed interface Part {
     data class Passed(override val key: String, val from: String, val to: String) : Part
     data class Trouble(override val key: String, val run: String, val text: String) : Part
     data class Stopped(override val key: String) : Part
+    /** What the answer rests on, and how sure it is. */
+    data class Why(override val key: String, val why: Reasons) : Part
+    /** From here on it is worked out without these. */
+    data class Without(override val key: String, val titles: List<String>) : Part
 }
 @Immutable data class Check(val id: String, val label: String, val state: State = State.Busy, val why: String? = null) { enum class State { Busy, Done, Failed } }
 /** One block, with whatever Pi filled in. */
 @Immutable data class Block(val name: String, val props: JsonObject)
 
 @Immutable
-data class Talk(val id: String, val role: String = "desk", val parts: List<Part> = emptyList(), val running: Set<String> = emptySet(), /** The last number this holds. */ val last: Long = 0) {
+data class Talk(val id: String, val role: String = "desk", val parts: List<Part> = emptyList(), val running: Set<String> = emptySet(), /** The last number this holds. */ val last: Long = 0,
+    /** What Pi read, by number. */ val sources: List<Source> = emptyList(), /** The numbers the owner doesn't count. */ val without: List<Int> = emptyList(),
+) {
     val busy get() = running.isNotEmpty()
     val title get() = parts.firstNotNullOfOrNull { (it as? Part.Mine)?.text }.orEmpty()
 
@@ -81,6 +88,9 @@ data class Talk(val id: String, val role: String = "desk", val parts: List<Part>
             "pi.card" -> put(Part.Entry("card:${event.messageId}"))
             "pi.item" -> put(Part.Entry("item:${event.messageId}"))
             "pi.handover" -> put(Part.Passed(event.messageId, event.content.text("from") ?: "", event.content.text("to") ?: ""))
+            "pi.source" -> event.content.read<Source>()?.let { new -> copy(sources = sources.filterNot { it.n == new.n } + new) } ?: this
+            "pi.why" -> event.content.read<Reasons>()?.takeIf { it.claims.isNotEmpty() }?.let { put(Part.Why(event.messageId, it)) } ?: this
+            "pi.without" -> event.content.read<LeftOut>()?.let { out -> copy(without = out.sources.map { it.n }).put(Part.Without(event.messageId, out.sources.map { it.title })) } ?: this
             else -> this
         }
         is RunFinishedEvent -> copy(running = running - event.runId).let { if (event.outcome is RunFinishedCancelledOutcome) it.put(Part.Stopped("stop_${event.runId}")) else it }
@@ -95,6 +105,7 @@ data class Talk(val id: String, val role: String = "desk", val parts: List<Part>
     private fun put(part: Part) = copy(parts = if (parts.any { it.key == part.key }) parts.map { if (it.key == part.key) part else it } else parts + part)
 }
 
+private inline fun <reified T> JsonObject.read(): T? = runCatching { wire.decodeFromJsonElement<T>(this) }.getOrNull()
 private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.contentOrNull
 private fun JsonObject?.flag(key: String): Boolean = (this?.get(key) as? JsonPrimitive)?.booleanOrNull == true
 

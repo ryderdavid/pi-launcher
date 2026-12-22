@@ -137,6 +137,15 @@ export function buildApi(service: Service): FastifyInstance {
       chats.stop(request.params.id);
       return chats.view(request.params.id);
     });
+    scope.get<Id>("/v1/chats/:id/sources", (request) => {
+      chats.view(request.params.id);
+      return runs.evidence.of(request.params.id).map((row) => runs.evidence.view(request.params.id, row.n));
+    });
+    scope.get<{ Params: { id: string; n: string } }>("/v1/chats/:id/sources/:n", (request) => runs.evidence.read(request.params.id, check(z.coerce.number().int().min(1), request.params.n)));
+    scope.post<Id>("/v1/chats/:id/without", (request, reply) => {
+      const { sources } = check(z.strictObject({ sources: z.array(z.number().int().min(1)).max(100) }), request.body);
+      return reply.code(202).send(once(service, request, () => chats.leaveOut(request.params.id, sources)));
+    });
     // Sent when the bar opens, so the answer doesn't wait for a process to start.
     scope.post("/v1/talk/warm", (request, reply) => {
       const { chat } = check(z.strictObject({ chat: z.string().optional() }), request.body);
@@ -153,6 +162,7 @@ export function buildApi(service: Service): FastifyInstance {
       waiting: approvals.list("pending").length, unknown: approvals.list("unknown").length,
     }));
 
+    scope.get("/v1/days", () => service.brief.days());
     scope.get("/v1/brief", () => service.brief.view());
     scope.post("/v1/brief/look", (_request, reply) => reply.code(202).send({ run: service.brief.look() }));
 
