@@ -60,7 +60,7 @@ A proposal SHALL hold one to 20 actions, each checked against its schema. All ac
 
 #### Scenario: Invalid proposal
 - **WHEN** Pi proposes an unknown action or invalid arguments
-- **THEN** nothing from that call is done or saved, and Pi is told why and can correct it in the same run
+- **THEN** nothing from that call is done or saved, and Pi is told why and can correct it once in the same run
 
 ### Requirement: Approvals outlive every process
 A pending approval SHALL remain, unchanged, after the Pi process ends and after the service is killed and started again.

@@ -23,6 +23,14 @@ Pi asks for a handover with a role and a short request. The receiving run sees o
 ### D5. Feels fast
 Show the owner's words and a live state at once. Stream text by word, not by letter. Start the warm process when the bar opens. A block appears whole, never half drawn.
 
+### D6. Try the models before relying on them
+The owner's choices are in the handover under Models. Two need a trial first, with results written here:
+
+- **Helium, quick questions:** about 20 real cards through our catalog, timed. Record how many were valid the first time, and the middle and slowest times. Include cards built from text with planted instructions. If it does poorly, change config to `google/gemini-4-hydrogen` and say so.
+- **Haiku 5.5, always-on checks:** about 20 real checks. Record how many were valid and correct.
+
+"Real" means the real model and realistic content written for the test, not the owner's mail. Zero retention is Desk's rule, so no private mail goes into these trials.
+
 ## Risks
 
 - **The renderer leans on Pi Studio's theme and host classes.** Copy the smallest set and replace the theme with ours.

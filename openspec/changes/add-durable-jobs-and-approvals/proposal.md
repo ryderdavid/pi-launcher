@@ -29,6 +29,7 @@ There are two actions in this change, both harmless and limited to files in the 
 - `jobs`: Stored jobs, when they run, limits, and recovery.
 - `approvals`: Proposed actions, their levels, undo, the owner's decision, carrying out an action at most once, and carrying on afterwards.
 - `role-isolation`: What a Pi process may reach.
+- `models`: Which model does which work, and the rules every call keeps.
 
 ### Modified Capabilities
 

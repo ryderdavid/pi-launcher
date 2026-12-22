@@ -22,6 +22,9 @@ The app opens the phone's messaging app with the text filled in. The owner press
 ### D4. Private text
 Mail content is kept only while a job needs it, and never in logs.
 
+### D5. Desk's model
+`anthropic/claude-sonnet-5.6`, only on hosts with zero data retention. If there is none, Desk says so and stops; it never uses a host that keeps data. On 22 December one host, Google Vertex, offered both zero retention and structured output for this model. Amazon Bedrock offered zero retention without listing structured output. So Desk may be unavailable at times, and Brief must still show everything that needs no model.
+
 ## Risks
 
 - **Tests use a fake mail server.** The first real message goes to the owner's own address, with the owner present.

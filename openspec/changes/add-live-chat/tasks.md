@@ -17,6 +17,8 @@ Order between groups is on the Beads board.
 - [ ] 3.1 Talk process and the event store. Tests: App closed mid-reply, Two screens, Tools sent by a client.
 - [ ] 3.2 Ask screen. Tests: Stop, Model unavailable, Button that acts.
 
+- [ ] 3.3 Run the model trials in D6 and record the results. Evidence: the tables in `design.md`.
+
 ## 4. The bar
 
 - [ ] 4.1 Combined search and ask. Tests: Open an app, Ask Pi, Keep doing it.

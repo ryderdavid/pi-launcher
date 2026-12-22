@@ -73,6 +73,16 @@ A follow-up can only come from the owner's decision, so it cannot loop by itself
 ### D13. How a proposal reaches the service
 The extension calls the service on loopback with a key made for that run. The key can only propose, only for its own run, and stops working when the run ends. The tool call's id is saved, so a repeated call returns the first answer and does nothing twice.
 
+### D14. Models
+The owner's choices are in the handover under Models. They live in the service's config and in a `models.json` in its own agent folder, never in code.
+
+Observed in Pi 1.10.0:
+
+- `openRouterRouting` (`require_parameters`, `zdr`) is sent only by the `openai-completions` format (`pi-ai/dist/api/openai-completions.js`). The `anthropic-messages` format ignores it without a warning, and Pi's own list uses that format for Haiku 5.5. So every model here is defined as `openai-completions`, and the service checks this at start.
+- `google/gemini-helium` and `anthropic/claude-sonnet-5.6` are not in Pi's list and need a full definition, with prices, or their cost would be unknown.
+
+A direct call to each model with these rules and a small schema worked on 22 December. That did not go through Pi: task 3.5 does. A proposal is a tool call, not `response_format`, so the check on it is the action's own schema.
+
 ## Risks / Trade-offs
 
 - **More states than one question and one yes** → the kill tests cover groups, follow-ups and undo as well, not only the simple case.
@@ -90,4 +100,4 @@ None in this change. The service is started by hand in a terminal. A LaunchAgent
 
 ## Open Questions
 
-- Which provider and model for the paid key? Needed only for the last task.
+None. Models were decided on 22 December 2026 (D14).

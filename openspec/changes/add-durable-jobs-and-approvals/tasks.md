@@ -18,6 +18,8 @@ No task here installs a LaunchAgent, opens a Tailscale route, or touches Pi Stud
 - [ ] 3.1 Start a Pi process per run with a minimal environment, and stop it cleanly. Tests: Due job, Run now, Separate conversations, Secret in the service's environment.
 - [ ] 3.2 Open sessions with a role's list and verify it. Tests: Tools offered to the model, Unexpected tool.
 - [ ] 3.3 Give each run its own key that can only propose. Test: Run key used for anything else.
+- [ ] 3.4 Read models and routing rules from config, and define all of them in the service's own `models.json`. Tests: Model changed in config, Alias in config, Rules are sent, Rule would be dropped, No private host.
+- [ ] 3.5 Check structured answers, with one retry. Tests: Second try fits, Two bad answers. Then make one small call per model through Pi and record the host that answered.
 
 ## 4. Jobs
 
