@@ -30,6 +30,7 @@ The launcher service, its Pi package and the Android home app. Read `docs/handov
 - One LaunchAgent for this service, and one Tailscale Serve route on port 8460 to 127.0.0.1:4310. Check again that each port is free just before using it. If 8460, 4310 or any other planned port can't be used, pick another free one, keep it in config, and record it in the docs. Never use Funnel, and never change another route.
 - Adding this app (`com.ryderdavid.pilauncher`) to the existing Hermes Firebase project, without changing its Hermes entries. Keep `google-services.json` out of git.
 - Using keys from the HomeAgentic 1Password vault. Never print, log or commit a value.
+- Real model calls while building, through OpenRouter or directly to Google, Anthropic or OpenAI. Stop at $25 in all for the overnight build, counted across every route. Most tests still use the scripted model.
 
 Not included: installing on the Fold, any other Firebase change, and anything else in the list above.
 

@@ -28,6 +28,21 @@ Every call SHALL carry the routing rules of its kind of work. A call that needs 
 - **WHEN** a model with routing rules is defined with a request format that ignores them
 - **THEN** the service does not start and names the model
 
+### Requirement: A backup route keeps the same model
+When the usual route has no credit or can't be reached, the service SHALL be able to call the same model directly at its maker, if config allows it for that kind of work. Work that needs zero data retention SHALL NOT use a direct route. Spending on every route SHALL count toward the one daily cap.
+
+#### Scenario: Usual route out of credit
+- **WHEN** OpenRouter refuses a quick question for lack of credit and a direct route is configured
+- **THEN** the same model answers through the direct route, and the run records which route was used
+
+#### Scenario: Private work has no backup
+- **WHEN** the usual route fails for work that needs zero data retention
+- **THEN** the run fails with that reason and no direct call is made
+
+#### Scenario: Cap covers every route
+- **WHEN** spending on two routes together reaches the daily cap
+- **THEN** no further paid run starts on either
+
 ### Requirement: Private work fails closed
 Work marked as needing zero data retention SHALL use only hosts that offer it, and SHALL fail when none is available. It SHALL NOT use another model or host instead.
 

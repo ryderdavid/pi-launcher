@@ -196,6 +196,8 @@ Owner's decision, 22 December 2026, through OpenRouter. "Kind of work" is what t
 - Before relying on them: about 20 real cards on Helium, timed, because there are no planted-instruction or structured output results for it yet; and about 20 real checks on Haiku 5.5, which passed 6 of 10 in Pydantic's structured output test (the owner's figure, not checked here).
 - **Trap:** Pi 1.10.0 sends these routing rules only with its `openai-completions` format. Its built-in entry for Haiku 5.5 uses another format, which drops them silently. Define all of these models in the service's own `models.json`. Helium and Sonnet 5.6 aren't in Pi's list at all.
 
+- **Backup routes** (owner, 22 December): the service may also call Google and Anthropic directly for the same models when OpenRouter is out of credit or down. Never for Desk: an ordinary direct key doesn't promise zero retention. All routes count toward one daily cap.
+
 Checked on 22 December: all five ids exist, and one small call to each of the four chosen models returned valid structured output. This section approves neither building nor creating a key.
 
 ## Ease of use
