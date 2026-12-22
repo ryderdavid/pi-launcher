@@ -37,7 +37,7 @@ The owner SHALL be able to see and change which role has which tool, and each to
 - **THEN** the next run doesn't have it
 
 ### Requirement: Cost and health are visible
-Engine SHALL show whether the service, the model and each connection work, and today's spending against the cap.
+Engine SHALL show whether the service, the model and each connection work, and today's spending against the cap. For each kind of work it SHALL name the model and where it runs, read from config.
 
 #### Scenario: Connection broken
 - **WHEN** a sign-in has expired

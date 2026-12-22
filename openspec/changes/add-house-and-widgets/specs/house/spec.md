@@ -47,9 +47,13 @@ OpenHouse SHALL show the rooms, and SHALL preview planned changes without making
 - **WHEN** the owner moves the time slider
 - **THEN** rooms show what is planned and nothing real changes
 
-### Requirement: House questions stay home
-Questions and jobs about the house SHALL use the local model unless the owner allows a paid one.
+### Requirement: House questions still work offline
+Questions and jobs about the house SHALL use the model set for them in config, and SHALL use the local model already loaded on the Mac when no paid route answers. The service SHALL NOT make the Mac load another model.
 
-#### Scenario: No local model
-- **WHEN** none is loaded
-- **THEN** Keeper says so and nothing is sent to a paid model
+#### Scenario: Paid routes unavailable
+- **WHEN** no paid route answers and a local model is loaded
+- **THEN** the local model answers and the run records that it did
+
+#### Scenario: No model at all
+- **WHEN** no paid route answers and no local model is loaded
+- **THEN** Keeper says so, and the owner's own taps on the house still work

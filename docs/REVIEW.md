@@ -54,7 +54,7 @@ The Studio daemon refuses to start on any version but 1.10.0 and uses the global
 - **Job** offers "Buys once, under $220, on the travel card". Rule 4 says spending always asks. The rule wins until the owner says otherwise.
 - **Job** shows a fare watch that can place a hold. Watching belongs to Scout, which cannot act. Scout should propose and the service should act after approval.
 - **Server** asks for a fingerprint to unlock. The handover never mentioned it. It belongs in the approval design for locks and spending.
-- **Engine** says questions about the house never leave home. The chosen job model is a paid key. See Open.
+- **Engine** says questions about the house never leave home. The chosen job model is a paid key. Settled on 22 December: Haiku 5.5, and the screen text was changed.
 
 ### 10. The Mac is short of swap
 Swap was 14.8 of 15.4 GB used, with 61% of memory reported free. Nine Studio daemon processes were running. The three to four Pi processes planned here are affordable, but start with one worker as the handover says. A guard on this Mac also keeps a single local model loaded, so a job asking for another local model would unload the one Hermes uses.

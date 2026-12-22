@@ -186,7 +186,7 @@ Owner's decision, 22 December 2026. All go through OpenRouter except Desk. "Kind
 | Desk | `claude-sonnet-5-6`, directly from Anthropic | Backup: `anthropic/claude-sonnet-5.6` on OpenRouter |
 | Long research | `google/gemini-4-neon` | |
 | Always-on checks | `anthropic/claude-haiku-5.5` | Try it first |
-| The house | Not decided (`pil-v62`) | Until then the plan uses the Mac's local model |
+| The house | `anthropic/claude-haiku-5.5` | Last backup: the local model already loaded on the Mac |
 
 - Keep the model for each kind of work in config, not in code. Use these exact ids, never "latest" aliases.
 - For any call that needs structured output, set `provider.require_parameters` to true. Some hosts of Sonnet 5.6 and Haiku 5.5 don't list structured output (checked: Amazon Bedrock and Claude Platform on AWS).
@@ -230,4 +230,4 @@ Two things stay slow on purpose: a fingerprint for unlocking and spending, and "
 
 ## Still open
 
-- **House jobs and the paid key.** The Engine screen promises that anything about the house never leaves home. A paid model breaks that promise for Keeper's jobs. Decide before Keeper gets real tools (step 6).
+- **House jobs and the paid key.** Decided on 22 December: Haiku 5.5, with the Mac's local model as the last backup. Engine's line about the house now says so.

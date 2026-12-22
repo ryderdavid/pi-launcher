@@ -13,7 +13,7 @@ Order between groups is on the Beads board.
 
 ## 3. General actions
 
-- [ ] 3.1 House action with levels, and the local model for Keeper. Tests: Pi proposes to unlock, No local model.
+- [ ] 3.1 House action with levels, and Keeper's model with the local one as backup. Tests: Pi proposes to unlock, Paid routes unavailable, No model at all.
 - [ ] 3.2 MCP action. Tests: New tool, Tool changes shape.
 
 ## 4. OpenHouse
