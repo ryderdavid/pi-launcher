@@ -14,6 +14,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.net.Uri
+import android.os.SystemClock
 import androidx.core.content.edit
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
@@ -44,6 +45,14 @@ class Alerts(private val context: Context, private val mac: Mac) {
     private val saved = context.getSharedPreferences("alerts", Context.MODE_PRIVATE)
     /** True while Now is on screen: the card is already in front of the owner. */
     var watching = false
+        set(value) {
+            field = value
+            // What came in the moment the owner turned away was on screen, but not seen.
+            if (!value) { val now = SystemClock.elapsedRealtime(); mac.now.value.needs.filter { now - (skipped[it.subject] ?: return@filter false) < BLINK }.forEach { shade.notify(it.subject, CARD, card(it)) } }
+            skipped.clear()
+        }
+    /** Cards that got no notification because Now was on screen, and when. */
+    private val skipped = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     init {
         shade.createNotificationChannel(NotificationChannel(NEEDS, "Needs you", NotificationManager.IMPORTANCE_HIGH).apply { description = "Something Pi can't do without your yes" })
@@ -63,7 +72,8 @@ class Alerts(private val context: Context, private val mac: Mac) {
         for (entry in open) {
             val shown = shade.activeNotifications.firstOrNull { it.tag == entry.subject && it.id == CARD }
             // Told before: only change what is still showing, without a sound.
-            if (entry.subject !in before && !watching) shade.notify(entry.subject, CARD, card(entry))
+            if (entry.subject !in before && watching) skipped[entry.subject] = SystemClock.elapsedRealtime()
+            else if (entry.subject !in before) shade.notify(entry.subject, CARD, card(entry))
             else if (shown != null && shown.notification.extras.getLong(VERSION) != entry.version) shade.notify(entry.subject, CARD, card(entry, again = true))
         }
         if (before != current) told = current
@@ -120,6 +130,8 @@ class Alerts(private val context: Context, private val mac: Mac) {
 
     companion object {
         const val NEEDS = "needs"; const val OUTCOME = "outcome"; const val CARD = 1; const val PLAIN = "plain"; const val VERSION = "version"
+        /** Shorter than it takes to notice a new card. */
+        private const val BLINK = 2_500L
         const val YES = "yes"; const val NO = "no"; const val DIGEST = "digest"; const val OPEN = "com.ryderdavid.pilauncher.OPEN"
     }
 }

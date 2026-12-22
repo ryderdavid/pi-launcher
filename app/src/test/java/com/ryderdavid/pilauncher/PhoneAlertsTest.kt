@@ -113,6 +113,22 @@ class PhoneAlertsTest {
         assertNull(shown("card:a"))
     }
 
+    @Test fun `a card that comes while the owner turns away still tells them`() {
+        parts.alerts.watching = true
+        mac.put(needs("a", item("i1", "Thursday works.")))
+        push()
+        assertNull("it is on the screen", shown("card:a"))
+        parts.alerts.watching = false
+        assertEquals("Thursday works.", shown("card:a")!!.text)
+        // One that was on the screen for a while has been seen.
+        parts.alerts.watching = true
+        mac.put(needs("b", item("i2", "Lunch?")))
+        push()
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(4))
+        parts.alerts.watching = false
+        assertNull(shown("card:b"))
+    }
+
     @Test fun `Quiet hours`() {
         mac.put(needs("a", item("i1", "Thursday works."), alert = "held"))
         push()

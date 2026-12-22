@@ -442,6 +442,8 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val widgetAct = remember(parts, posture.open) { WidgetActions({ holding = it.key }, { go(ADD + it.key) }, { widgets.remove(it.key) }, { words -> askDesk(words) }, { phone, words -> if (!context.text(phone, words)) mac.notice(Notice("This phone has no app for text messages.")) }, parts.house::lastDay) }
     LifecycleResumeEffect(atHouse) { val job = if (atHouse) parts.scope.launch { widgets.follow() } else null; onPauseOrDispose { job?.cancel() } }
     val houseScroll = rememberScrollState()
+    // The home screen starts at the top, every page of it.
+    LaunchedEffect(homePresses) { if (homePresses > 0) houseScroll.scrollTo(0) }
     // One that was added here goes at the end, so that is where to look. One from another phone moves nothing.
     LaunchedEffect(justAdded, atHouse) { if (atHouse && justAdded) { delay(250); houseScroll.animateScrollTo(houseScroll.maxValue); justAdded = false } }
     val homeList: @Composable () -> Unit = {
