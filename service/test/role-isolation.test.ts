@@ -1,10 +1,14 @@
+import dns from "node:dns";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { syncBuiltinESMExports } from "node:module";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { z } from "zod";
 import { tool } from "../src/tools/types.ts";
-import { isPrivate } from "../src/tools/web.ts";
+import { isPrivate, getPublic, pageText } from "../src/tools/web.ts";
 import { ROLES } from "../src/roster.ts";
 import { list, outbox, propose, until, World } from "./world.ts";
 
@@ -102,6 +106,34 @@ describe("role-isolation", () => {
     assert.equal((await world.raw("POST", "/run/propose", { callId: "1", args: { items: [list("late")] } }, key)).status, 401);
     assert.equal((await world.call("GET", "/v1/approvals")).length, 1);
     assert.deepEqual(world.outbox(), []);
+  });
+
+  test("a name that points somewhere else the second time is still refused", async () => {
+    let reached = 0;
+    const own = createServer((_q, answer) => (reached++, answer.end("private"))).listen(0, "127.0.0.1");
+    await once(own, "listening");
+    const { lookup } = dns, first = dns.promises.lookup;
+    dns.promises.lookup = (async () => [{ address: "93.184.216.34", family: 4 }]) as any;
+    dns.lookup = ((_host: string, options: any, done: any) => (options.all ? done(null, [{ address: "127.0.0.1", family: 4 }]) : done(null, "127.0.0.1", 4))) as any;
+    syncBuiltinESMExports();
+    try {
+      await assert.rejects(getPublic(`http://turncoat.test:${(own.address() as any).port}/`, { accept: "*/*", types: /./, most: 1000 }), /private network/);
+      assert.equal(reached, 0);
+    } finally {
+      dns.lookup = lookup;
+      dns.promises.lookup = first;
+      syncBuiltinESMExports();
+      own.close();
+    }
+  });
+
+  test("a page made to be slow doesn't hold up the rest", async () => {
+    let ticks = 0;
+    const clock = setInterval(() => ticks++, 10);
+    await assert.rejects(pageText("<script ".repeat(60_000), 400), /took too long|could not be read/);
+    clearInterval(clock);
+    assert.ok(ticks > 10, `the service went on (${ticks})`);
+    assert.deepEqual(await pageText("<title>Plan</title><p>One</p><script>x</script><p>Two</p>"), { title: "Plan", text: "Plan\nOne\n\nTwo" });
   });
 
   test("pages on private networks are refused", () => {

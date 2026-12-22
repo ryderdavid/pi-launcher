@@ -90,3 +90,17 @@ One line each: what, why, how to change it.
 - **Only Scout opens the web, and Scout never gets your own things.** Tools shows a lock there instead of a switch.
 - **Switches for other agents, such as Hermes, are left out.** Nothing in this app can stop them, so a switch would only look as if it did.
 - **Your phone tells the Mac its time zone**, so 7 am is 7 am where you are.
+- **You can say yes only where you can see everything it does.** A long card has "Read it all" where its yes would be. A notification has no yes when there is a warning, or more text than fits.
+- **A second tap within half a second of an answer does nothing to the next card.** That one may just have moved under your finger.
+- **Your own words are never lost.** A note or a correction you began is still there when you come back to the card, also after a restart.
+- **On the red screen a card with more than fits waits until you leave.**
+- **Opening something that is open closes it**, and Home closes any sheet.
+- **An update counts as healthy after a minute without a crash.** Until then the last good version of your settings is kept.
+- **Leaving a source out goes back to the role that read it**, and only with what that role read. Your mail never reaches the role that reads the web this way.
+- **After Stop, nothing starts any more**, also when Pi was still looking something up for it.
+- **When something was done and the Mac couldn't write that down, it says "please check"** and never "it failed".
+- **A job made after reading private things always asks**, and names any web address that you didn't give.
+- **A time on a card is the time where you were when Pi wrote it.** After travelling, the card says which city's time it means.
+- **A scene or script that was changed after you were asked doesn't run on the old yes.** Pi reads what a script does: if it opens or unlocks something, it needs your finger. If that can't be seen, the card says so.
+- **A reply shows the subject it will really have**, and a subject on the card is the one that is sent.
+- **Taking a phone off ends what it still has open at once.**

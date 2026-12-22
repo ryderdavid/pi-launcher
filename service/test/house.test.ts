@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { levelOfHouse } from "../src/actions/house.ts";
+import { opens, levelOfHouse } from "../src/actions/house.ts";
 import { HOUSE_KEY, HouseServer } from "./house-server.ts";
 import { propose, until, World } from "./world.ts";
 import { Phone } from "./phone.ts";
@@ -172,6 +172,39 @@ describe("house", () => {
     assert.equal(levelOfHouse(args, null), "fingerprint");
     assert.equal(levelOfHouse({ ...args, do: "unlock" }, { kind: "light" } as any), "fingerprint");
     assert.deepEqual(house.calls, []);
+  });
+
+  test("a scene or script that was changed to open a door doesn't run on the old yes", async () => {
+    house.scripts["script.bedtime"] = { sequence: [{ action: "light.turn_off", target: { entity_id: "light.bedroom" } }] };
+    const cards: any[] = [];
+    for (const call of [does("scene.dark_site", "run"), does("script.bedtime", "run")]) cards.push(await world.call("GET", `/v1/approvals/${(await keeper(call)).card}`));
+    assert.deepEqual(cards.map((c) => [c.needsFingerprint, c.items[0].warn]), [[false, []], [false, []]]);
+    (house.things.get("scene.dark_site")!.attributes.entity_id as string[]).push("lock.front_door");
+    house.scripts["script.bedtime"].sequence.push({ action: "cover.open_cover", target: { entity_id: "cover.garage" } });
+    for (const card of cards) {
+      const { body } = await world.approve(card);
+      assert.equal(body.items[0].status, "failed");
+      assert.match(body.items[0].reason, /was changed in your house/);
+    }
+    assert.deepEqual(house.calls, []);
+    await until(async () => (await world.runs()).filter((r) => r.kind === "followup" && r.status === "done").length === 2, "Pi to hear of it");
+    // Asked again, it needs the finger.
+    const again = await world.call("GET", `/v1/approvals/${(await keeper(does("script.bedtime", "run"))).card}`);
+    assert.deepEqual([again.needsFingerprint, again.items[0].warn], [true, ["This script also opens or unlocks something."]]);
+  });
+
+  test("what a script does is read from the script", () => {
+    const door = (id: string) => id !== "cover.bedroom_blind";
+    const step = (action: string, target: object = {}) => ({ sequence: [{ action, target }] });
+    assert.equal(opens(step("lock.unlock", { entity_id: "lock.front_door" }), door), "yes");
+    assert.equal(opens(step("cover.open_cover", { entity_id: "cover.garage" }), door), "yes");
+    assert.equal(opens(step("cover.open_cover", { area_id: "hall" }), door), "yes");
+    assert.equal(opens(step("cover.open_cover", { entity_id: "cover.bedroom_blind" }), door), "no");
+    assert.equal(opens(step("cover.close_cover", { entity_id: "cover.garage" }), door), "no");
+    assert.equal(opens(step("light.turn_off", { area_id: "hall" }), door), "no");
+    assert.equal(opens(step("script.other"), door), "unsure");
+    assert.equal(opens({ sequence: [{ device_id: "abc", domain: "lock", type: "unlock" }] }, door), "unsure");
+    assert.equal(opens(undefined, door), "unsure");
   });
 
   test("closing the garage can't be undone into opening it", async () => {

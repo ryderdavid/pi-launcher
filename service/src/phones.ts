@@ -1,4 +1,5 @@
 // Which phones are paired, and proof that a fingerprint was used on one of them.
+import { EventEmitter } from "node:events";
 import { createPublicKey, type KeyObject, randomBytes, verify } from "node:crypto";
 import { z } from "zod";
 import type { Core, ProofCheck } from "./core.ts";
@@ -83,8 +84,11 @@ export class Phones {
     this.#core.db.run("UPDATE phones SET push_token=? WHERE id=?", token, id);
   }
 
+  /** Tells when a phone is taken off, so that what it still has open can end. */
+  readonly gone = new EventEmitter();
   revoke(id: string): void {
     if (!this.#core.db.run("UPDATE phones SET revoked_at=?, push_token=NULL WHERE id=? AND revoked_at IS NULL", this.#core.now(), id)) throw new ServiceError(404, "no_phone", "There is no such phone.");
+    this.gone.emit(id);
     this.#core.log("revoked", { phone: id });
   }
 

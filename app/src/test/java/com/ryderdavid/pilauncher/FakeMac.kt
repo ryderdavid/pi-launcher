@@ -42,6 +42,8 @@ import java.util.Collections
 class FakeMac {
     private val server = MockWebServer()
     @Volatile var offline = false
+    /** Answers everything with this, as a Mac from another time might. */
+    @Volatile var odd: (() -> MockResponse)? = null
     /** Only the line with news is down, so the app can't notice by itself that the Mac is back. */
     @Volatile var noNews = false
     @Volatile var revoked = false
@@ -63,7 +65,7 @@ class FakeMac {
 
     init {
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse = answer(request)
+            override fun dispatch(request: RecordedRequest): MockResponse = odd?.invoke() ?: answer(request)
         }
         server.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
     }

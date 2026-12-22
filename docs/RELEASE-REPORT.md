@@ -1,0 +1,57 @@
+# Release report: Pi launcher 1.0.0
+
+One signed Android app and one Mac service. How to install: [INSTALL.md](INSTALL.md). Proof: `scripts/goal-check.sh`.
+
+## What works
+
+| Part | Change | State |
+|---|---|---|
+| Jobs, cards and approvals that survive a crash | `add-durable-jobs-and-approvals` | done |
+| Home screen, apps, search, safe mode, connecting, notifications | `add-home-app` | done |
+| Conversations, answers with charts and controls, roles | `add-live-chat` | done |
+| Mail, calendar, the morning brief | `add-mail-and-calendar` | done, nothing real was sent or changed |
+| The open phone: days, sources and web pages next to each other | `add-open-screens` | done |
+| Reading list, articles without a network, highlights into Obsidian | `add-reading` | done, nothing was written into the real vault |
+| House, rooms, tonight, widgets | `add-house-and-widgets` | done, nothing real was switched |
+| Talking, the standing phone, the red screen | `add-standing-and-voice` | done, except a telescope to connect to |
+| Always on, Tools, Skills, Engine, teaching new abilities | `add-control-and-grow` | done |
+| Journeys, speed, the long run, this release | `finish-and-release` | done |
+
+## What was tested where
+
+- **On this Mac:** the service's whole test suite, and the app's, with invented mail, notes and house. A robot also used every control on 24 pages, closed and open, and looked for ones that do nothing. The service was killed 50 times at random moments.
+- **On the emulator in the Fold's shape, closed and open:** every journey in [JOURNEYS.md](JOURNEYS.md) but one, with the signed app. Fresh install, update from 0.8.0, and the way back. Two hours of use while the service was killed and the connection dropped at random.
+- **On a real phone (Galaxy A35):** the same journeys but one, the install tests, real pushes through Firebase, the phone's own speech engine, and speed.
+- **Against your real accounts, only looking:** mail, calendar, reading list and Home Assistant. The morning brief has run with your real mailbox, and only proposed.
+
+### Speed, on the A35
+
+| What | Usual | Worst | Bar | Met |
+|---|---|---|---|---|
+| Main drawn after a cold start | 488 ms | 591 ms | 1000 ms | yes |
+| Main drawn after Home | 58 ms | 99 ms | 300 ms | yes |
+| A tap shows a reaction | 40.47 ms | 89.28 ms | 100 ms | yes |
+| Scrolling | 1.26 % slow frames | 1.92 % slow frames | 1 % slow frames | **no** |
+
+The A35 is a slower phone than the Fold.
+
+## What was not tested
+
+- **The Fold 8 itself.** Nobody touched it. Its real hinge, crease, taskbar and fingerprint reader are first tried by you.
+- **A person speaking.** The phone heard a loudspeaker, not you.
+- **Real changes:** no real mail was sent or archived, no real event changed, no real lamp or door switched, nothing written into your vault. The first of each is on your list below.
+- **TalkBack by ear.** Names, order and headings of every control were checked by program. Nobody listened to it.
+- **A fingerprint on the A35**, which needs a finger. The emulator's pretend one was used, and the service checked it.
+- **Claude's own widgets** in every size.
+
+## Not finished, or simpler than planned
+
+- **No telescope software is connected**, because which one you use isn't known here. The red screen says so, and still shows time, weather, dew point and the house buttons.
+- **Rooms are drawn as a grid** until the layout is filled in.
+- **Archived mail can't be put back by Pi.** Fastmail doesn't let this app do that, so archiving waits a minute with a Stop button instead.
+- **Web pages open in Pi's own pane, not in Android's split screen**, which Android doesn't allow for a home app.
+- **Google models have one route** (OpenRouter). If it is down, the next model in line answers.
+
+## What needs you
+
+The list, in order, is in [INSTALL.md](INSTALL.md). In short: install it, connect it, run `pi-launcher hands-off off` when you want Pi to change things, and do the first real one of each kind yourself.

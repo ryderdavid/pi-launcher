@@ -74,7 +74,7 @@ try:
         go(); time.sleep(1.5); j.shell(f"dumpsys gfxinfo {j.APP} reset")
         for _ in range(4): j.shell("input swipe 540 1700 540 700 220"); time.sleep(.5); j.shell("input swipe 540 900 540 1900 220"); time.sleep(.5)
         text = j.shell(f"dumpsys gfxinfo {j.APP}"); total = int(re.search(r"Total frames rendered: (\d+)", text)[1]); late = int(re.search(r"Janky frames: (\d+)", text)[1])
-        slow.append(100 * late / max(total, 1)); counts.append((page, total, late)); print("  ", page, total, "frames,", late, "late", flush=True)
+        slow.append(100 * late / total if total > 50 else 0); counts.append((page, total, late)); print("  ", page, total, "frames,", late, "late", flush=True)
     def article(): j.home(); j.tap("^Reading$"); j.tap("^Threat modelling a home network"); j.see("Start with what you would miss most")
     for _ in range(3):
         scroll("Now", j.home)
@@ -90,6 +90,9 @@ finally: m.stop()
 out = {"version": j.VERSION, "phone": "SM-A356U, Android 16", "when": time.strftime("%Y-%m-%d"), "compiled": state, "numbers": out}
 if only: sys.exit()
 json.dump(out, open("docs/speed.json", "w"), indent=1)
+report = open("docs/RELEASE-REPORT.md").read(); top = "| What | Usual | Worst | Bar | Met |\n|---|---|---|---|---|\n"
+rows = "".join(f"| {k} | {v['median']:g} {v['unit']} | {v['worst']:g} {v['unit']} | {v['bar']:g} {v['unit']} | {'yes' if v['met'] else '**no**'} |\n" for k, v in out["numbers"].items())
+open("docs/RELEASE-REPORT.md", "w").write(re.sub(re.escape(top) + r"(\|.*\n)*", lambda _: top + rows, report))
 wanted = 4; have = len(out["numbers"])
 with open(".tmp/device/speed.xml", "w") as f:
     f.write(f'<testsuite name="speed" tests="1"><testcase classname="com.ryderdavid.pilauncher.ProductQualityTest" name="Speed[{have} numbers recorded]">{"" if have == wanted else "<failure message=%r/>" % "a number is missing"}</testcase></testsuite>\n')

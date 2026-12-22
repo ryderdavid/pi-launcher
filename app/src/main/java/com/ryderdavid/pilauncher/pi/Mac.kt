@@ -35,6 +35,8 @@ data class Now(
     val contact: Contact = Contact.NotPaired, val seen: Long? = null, val entries: Map<String, Entry> = emptyMap(), val replies: Map<String, Reply> = emptyMap(),
     /** What the owner should know about a card, such as why it came back. */
     val hints: Map<String, String> = emptyMap(), val notice: Notice? = null,
+    /** What the owner had written on a card when the answer didn't hold. */
+    val kept: Map<String, Draft> = emptyMap(),
 ) {
     /** A card leaves this list the moment it is answered, and comes back only if the answer didn't hold. */
     val needs: List<Entry> get() = entries.values.filter { it.section == "needs" && (replies[it.subject]?.late ?: true) }.sortedBy { it.at }
@@ -60,7 +62,8 @@ class Mac(
 ) {
     private var link: Link? = links.load().also { if (it == null) store["revoked"].let { was -> store.clear(); if (was != null) store["revoked"] = was } }
     private val state = MutableStateFlow(
-        Now(if (link != null) Contact.Good else if (store["revoked"] != null) Contact.Revoked else Contact.NotPaired, store["seen"]?.toLongOrNull(), store.entries().associateBy { it.subject }, store.replies().associateBy { it.subject }),
+        Now(if (link != null) Contact.Good else if (store["revoked"] != null) Contact.Revoked else Contact.NotPaired, store["seen"]?.toLongOrNull(), store.entries().associateBy { it.subject }, store.replies().associateBy { it.subject },
+            kept = store["kept"]?.let { runCatching { wire.decodeFromString<Map<String, Draft>>(it) }.getOrNull() }.orEmpty()),
     )
     val now: StateFlow<Now> = state
     private val day = MutableStateFlow(store["brief"]?.let { runCatching { wire.decodeFromString<Brief>(it) }.getOrNull() })
@@ -87,14 +90,14 @@ class Mac(
 
     /** [text] is what the code on the Mac says: pilauncher://pair?u=…&c=… */
     suspend fun pair(text: String): Pairing {
-        val scanned = runCatching { Uri.parse(text) }.getOrNull()?.takeIf { it.scheme == "pilauncher" && it.host == "pair" }
+        val scanned = runCatching { Uri.parse(text) }.getOrNull()?.takeIf { it.isHierarchical && it.scheme == "pilauncher" && it.host == "pair" }
         val url = scanned?.getQueryParameter("u")
         val code = scanned?.getQueryParameter("c")
         if (url == null || code == null) return Pairing.Failed("That isn't a code from your Mac. Run \"pi-launcher pair\" there and scan what it shows.")
         if (!url.startsWith("https://") && !Regex("http://(127\\.0\\.0\\.1|localhost)(:\\d+)?/?").matches(url)) return Pairing.Failed("That address isn't safe to connect to.")
         val key = withContext(io) { fingerprint.newKey() }
         val body = buildJsonObject { put("code", code); put("name", phoneName); put("install", links.install); if (key != null) put("proofKey", key.public) }
-        return when (val answer = client.call(Link(url, "", ""), "POST", "/pair", body)) {
+        return when (val answer = client.call(Link(url, "", ""), "POST", "/pair", body).fits<Paired>()) {
             is Answer.Ok -> {
                 val got = answer.read<Paired>()
                 val next = Link(url, got.token, got.phone, key?.name)
@@ -158,7 +161,7 @@ class Mac(
         val age = store.age
         val since = store["version"]?.toLongOrNull() ?: 0
         val path = "/v1/feed?since=$since&feed=${Uri.encode(store["feed"] ?: "")}&wait=$hold"
-        when (val answer = client.call(to, "GET", path)) {
+        when (val answer = client.call(to, "GET", path).let { withContext(io) { it.fits<FeedPage>() } }) {
             is Answer.Ok -> {
                 if (to !== link) return false
                 applying.withLock {
@@ -170,8 +173,9 @@ class Mac(
                     change { was ->
                         val entries = if (page.reset) LinkedHashMap() else LinkedHashMap(was.entries)
                         for (entry in page.entries) if (entry.gone) entries.remove(entry.subject) else entries[entry.subject] = entry
-                        was.copy(contact = Contact.Good, seen = time(), entries = entries, hints = was.hints.filterKeys { it in entries })
+                        was.copy(contact = Contact.Good, seen = time(), entries = entries, hints = was.hints.filterKeys { it in entries }, kept = was.kept.filterKeys { it in entries })
                     }
+                    saveKept()
                 }
                 state.value.replies.values.filter { it.late }.forEach { send(it) }
                 return true
@@ -202,7 +206,7 @@ class Mac(
         if (card.items.any { it.id in choice.approve && it.level == "fingerprint" }) {
             // The signature covers the final text, so corrections go first.
             if (edits.isNotEmpty()) {
-                card = correct(entry.subject, card, edits) ?: return false
+                card = correct(entry.subject, card, edits, card.items) ?: return false.also { keep(entry.subject, choice.note, edits) }
                 edits = emptyMap()
             }
             val title = card.items.filter { it.id in choice.approve }.let { if (it.size == 1) it[0].title else "Approve ${it.size} things" }
@@ -212,7 +216,7 @@ class Mac(
             } ?: return false
             proof = Proof(link?.phone ?: return false, signed)
         }
-        put(Reply(entry.subject, card.id, card.digest, choice.approve, choice.note?.ifBlank { null }, choice.always, edits, proof))
+        put(Reply(entry.subject, card.id, card.digest, choice.approve, choice.note?.ifBlank { null }, choice.always, edits, if (edits.isEmpty()) emptyList() else card.items, proof))
         return true
     }
 
@@ -229,6 +233,7 @@ class Mac(
         if (reply == null || (!reply.late && time() >= reply.from)) return notice(Notice("It was already sent"))
         sending.remove(subject)?.cancel()
         store.drop(subject)
+        keep(subject, reply.note, reply.edits)
         change { it.copy(replies = it.replies - subject, notice = null) }
     }
 
@@ -236,7 +241,8 @@ class Mac(
 
     private fun put(reply: Reply) {
         store.save(reply)
-        change { it.copy(replies = it.replies + (reply.subject to reply), hints = it.hints - reply.subject, notice = null) }
+        change { it.copy(replies = it.replies + (reply.subject to reply), hints = it.hints - reply.subject, kept = it.kept - reply.subject, notice = null) }
+        saveKept()
         send(reply)
     }
 
@@ -254,7 +260,9 @@ class Mac(
         var digest = reply.digest
         if (reply.edits.isNotEmpty()) {
             val card = state.value.entries[reply.subject]?.card ?: return finish(reply)
-            digest = (correct(reply.subject, card, reply.edits) ?: return if (state.value.contact == Contact.Away) later(reply) else finish(reply)).digest
+            // While the answer waited, the card may have become another one. The owner agreed to what they saw.
+            if (card.digest != reply.digest && !reply.fits(card)) return finish(reply, hint = changed(reply.saw, card))
+            digest = (correct(reply.subject, card, reply.edits, reply.saw) ?: return if (state.value.contact == Contact.Away) later(reply) else finish(reply, hint = state.value.hints[reply.subject])).digest
         }
         val body = buildJsonObject {
             put("digest", digest)
@@ -265,9 +273,9 @@ class Mac(
         }
         when (val answer = client.call(to, "POST", "/v1/approvals/${reply.card}/decide", body)) {
             is Answer.Ok -> {
-                val card = answer.read<Card>()
-                finish(reply, card, seen = seen)
-                outcome(card, reply)
+                val card = answer.readOrNull<Card>()
+                finish(reply, card, seen = seen, held = true)
+                if (card != null) outcome(card, reply)
             }
             is Answer.Refused -> refused(to, reply, answer)
             Answer.Unreachable -> { away(); later(reply) }
@@ -283,8 +291,9 @@ class Mac(
      * The answer is settled, one way or the other. A [card] shows where things stand until the feed
      * says more, unless the feed already has: then [seen] is no longer the entry's version.
      */
-    private fun finish(reply: Reply, card: Card? = null, hint: String? = null, seen: Long? = null) {
+    private fun finish(reply: Reply, card: Card? = null, hint: String? = null, seen: Long? = null, held: Boolean = false) {
         store.drop(reply.subject)
+        if (!held) keep(reply.subject, reply.note, reply.edits)
         sending.remove(reply.subject)
         change { was ->
             val entry = was.entries[reply.subject]
@@ -293,6 +302,14 @@ class Mac(
             was.copy(entries = entries, replies = was.replies - reply.subject, hints = if (hint == null) was.hints else was.hints + (reply.subject to hint))
         }
     }
+    /** The owner's own words are never lost because the Mac said no. */
+    private fun keep(subject: String, note: String?, edits: Map<String, Map<String, String>>) {
+        if (note.isNullOrBlank() && edits.isEmpty()) return
+        change { it.copy(kept = it.kept + (subject to Draft(note, edits))) }
+        saveKept()
+    }
+    private fun saveKept() { val now = state.value.kept; if (now.isNotEmpty() || store["kept"] != null) store["kept"] = wire.encodeToString(now) }
+
     private fun sectionOf(card: Card) = when {
         card.status == "pending" || card.items.any { it.status == "unknown" } -> "needs"
         card.items.any { it.status in setOf("approved", "executing", "undoing") } -> "underway"
@@ -303,33 +320,33 @@ class Mac(
         if (answer.status == 401) return revoked(to)
         val before = state.value.entries[reply.subject]?.card
         val card = answer.why.card
-        finish(reply, card, if (answer.why.code == "card_changed" && card != null) changed(before, card) else answer.why.message.ifEmpty { "Your Mac didn't accept that. Nothing was done." })
+        finish(reply, card, if (answer.why.code == "card_changed" && card != null) changed(before?.items.orEmpty(), card) else answer.why.message.ifEmpty { "Your Mac didn't accept that. Nothing was done." })
     }
     /** Says what is different, so the owner doesn't have to look for it. */
-    private fun changed(before: Card?, after: Card): String {
-        val was = before?.items.orEmpty().associateBy { it.id }
+    private fun changed(before: List<Item>, after: Card): String {
+        val was = before.associateBy { it.id }
         val old = after.items.firstNotNullOfOrNull { item -> was[item.id]?.takeIf { it.lines != item.lines || it.title != item.title }?.let { (it.lines - item.lines.toSet()).firstOrNull() ?: it.title } }
         return if (old != null) "This changed after you saw it. Before, it said: \"$old\"" else "This changed after you saw it. Please look again."
     }
 
     /** Sends corrected text. Returns the card with its new digest, or null after saying why not. */
-    private suspend fun correct(subject: String, card: Card, edits: Map<String, Map<String, String>>): Card? {
+    private suspend fun correct(subject: String, card: Card, edits: Map<String, Map<String, String>>, saw: List<Item>): Card? {
         val to = link ?: return null
         var current = card
         for ((id, fields) in edits) {
             val item = current.items.firstOrNull { it.id == id } ?: continue
             val args = JsonObject(item.args + fields.mapValues { JsonPrimitive(it.value) })
             if (args == item.args) continue
-            when (val answer = client.call(to, "POST", "/v1/approvals/${card.id}/edit", buildJsonObject { put("digest", current.digest); put("item", id); put("args", args) })) {
+            when (val answer = client.call(to, "POST", "/v1/approvals/${card.id}/edit", buildJsonObject { put("digest", current.digest); put("item", id); put("args", args) }).fits<Card>()) {
                 is Answer.Ok -> current = answer.read()
                 is Answer.Refused -> {
                     if (answer.status == 401) { revoked(to); return null }
                     val latest = answer.why.card
                     // The correction had already arrived, and only its answer was lost.
-                    if (latest != null && latest.status == "pending" && latest.items.firstOrNull { it.id == id }?.args == args) current = latest
+                    if (latest != null && latest.status == "pending" && latest.items.firstOrNull { it.id == id }?.args == args && fits(saw, edits, latest)) current = latest
                     else {
                         change { was -> was.copy(entries = was.entries[subject]?.let { e -> if (latest == null) null else was.entries + (subject to e.copy(card = latest, section = sectionOf(latest))) } ?: was.entries) }
-                        hint(subject, if (latest != null && answer.why.code == "card_changed") changed(card, latest) else answer.why.message)
+                        hint(subject, if (latest != null && answer.why.code == "card_changed") changed(card.items, latest) else answer.why.message)
                         return null
                     }
                 }
@@ -390,7 +407,7 @@ class Mac(
 
     suspend fun lookAtDay() {
         val to = link ?: return
-        val answer = client.call(to, "GET", "/v1/brief")
+        val answer = client.call(to, "GET", "/v1/brief").fits<Brief>()
         if (to !== link) return
         when (answer) {
             is Answer.Ok -> { day.value = answer.read<Brief>(); withContext(io) { store["brief"] = answer.text } }
@@ -400,7 +417,7 @@ class Mac(
     }
     suspend fun lookAtDays() {
         val to = link ?: return
-        val answer = client.call(to, "GET", "/v1/days")
+        val answer = client.call(to, "GET", "/v1/days").fits<Days>()
         if (to !== link) return
         when (answer) {
             is Answer.Ok -> {
@@ -421,7 +438,7 @@ class Mac(
     suspend fun levels(): List<Level>? = ask("GET", "/v1/levels")
     private suspend inline fun <reified T> ask(method: String, path: String, body: JsonObject? = null): T? {
         val to = link ?: return null
-        return when (val answer = client.call(to, method, path, body)) {
+        return when (val answer = client.call(to, method, path, body).fits<T>()) {
             is Answer.Ok -> answer.read<T>()
             is Answer.Refused -> { if (answer.status == 401) revoked(to) else notice(Notice(answer.why.message)); null }
             Answer.Unreachable -> { away(); null }
@@ -435,6 +452,12 @@ class Mac(
     init { state.value.replies.values.forEach { send(it) } }
 
     companion object {
+        /** Whether [card] is what the owner saw, apart from their own corrections, of which some may have arrived already. */
+        private fun fits(saw: List<Item>, edits: Map<String, Map<String, String>>, card: Card) = saw.size == card.items.size && card.items.all { item ->
+            val was = saw.firstOrNull { it.id == item.id }
+            was != null && was.action == item.action && (item.args == was.args && item.title == was.title && item.lines == was.lines && item.warn == was.warn || edits[item.id]?.let { mine -> item.args == JsonObject(was.args + mine.mapValues { JsonPrimitive(it.value) }) } == true)
+        }
+        private fun Reply.fits(card: Card) = fits(saw, edits, card)
         const val SECOND_THOUGHTS = 5_000L
         private const val HOLD = 50
         private val PAUSES = longArrayOf(1_000, 2_000, 5_000, 10_000, 30_000)

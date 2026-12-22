@@ -1,5 +1,6 @@
 // Gives each run a Pi process, watches its limits and records how it ended. Work gets a new process
 // every time. Talk keeps its last one open for a while, so the next answer starts at once.
+import { addresses } from "./addresses.ts";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -519,6 +520,8 @@ export class Runs {
   }
 
   /** Something injected could have Pi put private text into an address. One that was there before can't hold any. */
+  readonly stopping = (runId: string): boolean => Boolean(this.#live.get(runId)?.stop);
+  readonly seen = (chatId: string, address: string): boolean => this.#seen(chatId, address);
   #seen(chatId: string, address: string): boolean {
     const [url] = addresses(address);
     const { db } = this.#core;
@@ -618,15 +621,4 @@ function startedAt(pid: number): string | null {
   } catch {
     return null;
   }
-}
-/** The web addresses in a text, all written the same way. */
-export function addresses(text: string): string[] {
-  const out = new Set<string>();
-  for (const [found] of text.matchAll(/https?:\/\/[^\s<>"'`|\\^{}]+/gi))
-    try {
-      const url = new URL(found.replace(/[).,;:!?\]]+$/, ""));
-      url.hash = "";
-      out.add(url.href);
-    } catch {}
-  return [...out];
 }

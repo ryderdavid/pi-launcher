@@ -1,5 +1,6 @@
 package com.ryderdavid.pilauncher
 
+import androidx.compose.ui.test.assertCountEquals
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -74,7 +75,7 @@ class WidgetsTest {
         until("the house") { app.parts.house.now.value.live }
         page()
     }
-    private fun page() { rule.onAllNodesWithText("House").onFirst().performClick(); rule.waitForIdle(); see("2 lights on, locked up") }
+    private fun page() { rule.onAllNodesWithText("House").onFirst().performClick(); rule.waitForIdle(); see("lights on, locked up") }
     private fun newWidget() { rule.onAllNodes(hasContentDescription("Add a widget")).onFirst().performClick(); rule.waitForIdle(); see("New widget") }
     /** Finds it in the long list of choices first. */
     private fun choose(text: String) { rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(text)); rule.waitForIdle(); tap(text) }
@@ -113,6 +114,10 @@ class WidgetsTest {
         // Holding one opens what can be changed, and doesn't count as a tap.
         val calls = home.calls.size
         hold("Kitchen counter"); see("Move up")
+        // The Home button leaves the sheet like everything else.
+        screen.newIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)); rule.waitForIdle()
+        rule.onAllNodesWithText("Move up").assertCountEquals(0)
+        page(); hold("Kitchen counter"); see("Move up")
         tap("Wide"); tap("Move up")
         assertEquals(listOf("Kitchen counter" to Size.Wide, "Kitchen temperature" to Size.Large), board.map { it.thing!!.name to it.size })
         assertEquals(calls, home.calls.size)

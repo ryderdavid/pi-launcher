@@ -1,5 +1,7 @@
 package com.ryderdavid.pilauncher
 
+import androidx.compose.runtime.rememberUpdatedState
+import com.ryderdavid.pilauncher.pi.Entry
 import com.ryderdavid.pilauncher.pi.Choice
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
@@ -240,7 +242,7 @@ class MainActivity : ComponentActivity() {
 
     private fun placeIn(intent: Intent): String? = when (intent.action) {
         Alerts.OPEN -> intent.data?.schemeSpecificPart?.let(::placeOf)
-        Intent.ACTION_VIEW -> intent.data?.takeIf { it.scheme == "pilauncher" }?.let { "$CONNECT:$it" }
+        Intent.ACTION_VIEW -> intent.data?.takeIf { it.isHierarchical && it.scheme == "pilauncher" && it.host == "pair" }?.let { "$CONNECT:$it" }
         Intent.ACTION_APPLICATION_PREFERENCES -> SETTINGS
         else -> null
     }
@@ -294,7 +296,9 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val go = { to: String -> val now = android.os.SystemClock.uptimeMillis(); if (path.last() != to) { path = path + to; opened[0] = now } else if (now - opened[0] > 600) back() }
     var typed by rememberSaveable { mutableStateOf("") }
     var held by remember { mutableStateOf<AppEntry?>(null) }
-    LaunchedEffect(homePresses) { if (homePresses > 0) { parts.talking.end(); path = listOf(MAIN); typed = ""; held = null } }
+    /** The widget whose sheet is open. */
+    var holding by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(homePresses) { if (homePresses > 0) { parts.talking.end(); path = listOf(MAIN); typed = ""; held = null; holding = null } }
     LaunchedEffect(asked) { if (asked != null) { parts.talking.end(); path = listOf(MAIN, asked); went() } }
 
     val apps by parts.apps.all.collectAsStateWithLifecycle()
@@ -349,12 +353,15 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
         SimpleDateFormat(pattern, Locale.getDefault()).format(minute) to SimpleDateFormat(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), Locale.getDefault()).format(minute)
     }
     val mac = parts.mac
+    // The next card takes the place of the one just answered. The second half of a double tap must not answer that too.
+    val answered = remember { arrayOf<Any>("", -10_000L) }
+    val meant = { entry: Entry -> val at = android.os.SystemClock.uptimeMillis(); (entry.subject == answered[0] || at - answered[1] as Long > 600).also { if (it) { answered[0] = entry.subject; answered[1] = at } } }
     val act = remember(parts) {
         NowActions(
             job = { go(JOB + it) },
             connect = { go(CONNECT) }, open = { go(if (it.brief) BRIEF else placeOf(it.subject)) },
-            yes = { entry, choice -> parts.scope.launch { if (mac.approve(entry, choice) && path.last() == ENTRY + entry.subject) back() } },
-            no = mac::decline, takeBack = { mac.takeBack(it.subject) }, undo = { mac.undo(it.id) }, stop = { mac.stop(it.id) },
+            yes = { entry, choice -> if (meant(entry)) parts.scope.launch { if (mac.approve(entry, choice) && path.last() == ENTRY + entry.subject) back() } },
+            no = { entry, note -> if (meant(entry)) mac.decline(entry, note) }, takeBack = { mac.takeBack(it.subject) }, undo = { mac.undo(it.id) }, stop = { mac.stop(it.id) },
             settle = { item, answer -> parts.scope.launch { mac.settle(item, answer) } },
             carryOn = { it.run?.let { run -> mac.carryOn(run.id) } }, stopRun = { it.run?.let { run -> mac.stopRun(run.id) } },
             allDone = { go(DONE) }, hush = { mac.notice(null) },
@@ -438,7 +445,6 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val board by widgets.all.collectAsStateWithLifecycle()
     val answers by widgets.answers.collectAsStateWithLifecycle()
     val appsNow by widgets.changes.collectAsStateWithLifecycle()
-    var holding by rememberSaveable { mutableStateOf<String?>(null) }
     val widgetAct = remember(parts, posture.open) { WidgetActions({ holding = it.key }, { go(ADD + it.key) }, { widgets.remove(it.key) }, { words -> askDesk(words) }, { phone, words -> if (!context.text(phone, words)) mac.notice(Notice("This phone has no app for text messages.")) }, parts.house::lastDay) }
     LifecycleResumeEffect(atHouse) { val job = if (atHouse) parts.scope.launch { widgets.follow() } else null; onPauseOrDispose { job?.cancel() } }
     val houseScroll = rememberScrollState()
@@ -533,7 +539,11 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
         val light = { if (darkened.isNotEmpty()) parts.house.lightAgain(darkened); darkened = emptyList() }
         val waiting = now.needs.filter { it.card?.status == "pending" && it.subject !in now.replies }
         LaunchedEffect(Unit) { held = null }
-        ScopeScreen(clock.first, clock.second, session, house, darkened.isNotEmpty(), waiting.firstOrNull(), waiting.size, now.notice, posture, ScopeActions(
+        // Dark until the owner leaves, whichever way that is.
+        val leaving by rememberUpdatedState(light)
+        val turning = LocalActivity.current
+        DisposableEffect(Unit) { onDispose { if (turning?.isChangingConfigurations != true) leaving() } }
+        ScopeScreen(clock.first, clock.second, session, house, darkened.isNotEmpty(), waiting.firstOrNull(), waiting.size, waiting.firstOrNull()?.subject in now.kept, now.notice, posture, ScopeActions(
             parts.telescope::pause, parts.telescope::nextFilter, { parts.house.flip(it) }, { on -> if (on) darkened = parts.house.allDark() else light() },
             { act.yes(it, Choice(it.card!!.items.map { item -> item.id })) }, { act.no(it, null) }, act.hush, { light(); path = listOf(MAIN) },
         ))
@@ -752,7 +762,7 @@ private fun Connect(parts: Parts, link: String?, close: () -> Unit) {
     }, use = { connect(it ?: link!!) }, close = close)
 }
 
-private fun hostOf(link: String) = Uri.parse(link).getQueryParameter("u")?.let { Uri.parse(it).host } ?: "an unknown address"
+private fun hostOf(link: String) = Uri.parse(link).takeIf { it.isHierarchical }?.getQueryParameter("u")?.let { Uri.parse(it).host } ?: "an unknown address"
 
 @Composable
 private fun Settings(parts: Parts, now: Now, time: Long, connect: () -> Unit, close: () -> Unit) {

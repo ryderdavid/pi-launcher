@@ -1,5 +1,6 @@
 package com.ryderdavid.pilauncher.stand
 
+import androidx.compose.runtime.remember
 import com.ryderdavid.pilauncher.ui.Fit
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
@@ -101,7 +102,7 @@ class ScopeActions(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScopeScreen(clock: String, date: String, session: Session?, house: HouseNow, /** The house was made dark from here. */ dark: Boolean, card: Entry?, waiting: Int, notice: Notice?, posture: Posture, act: ScopeActions) {
+fun ScopeScreen(clock: String, date: String, session: Session?, house: HouseNow, /** The house was made dark from here. */ dark: Boolean, card: Entry?, waiting: Int, /** The owner's own words are kept on it. */ words: Boolean, notice: Notice?, posture: Posture, act: ScopeActions) {
     BackHandler(onBack = act.leave)
     KeepOn(true)
     var dim by rememberSaveable { mutableIntStateOf(0) }
@@ -112,7 +113,7 @@ fun ScopeScreen(clock: String, date: String, session: Session?, house: HouseNow,
             val keys: @Composable ColumnScope.() -> Unit = {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
                     if (notice != null) Said(notice, act.hush)
-                    if (card != null) Waiting(card, waiting, act)
+                    if (card != null) Waiting(card, waiting, words, act)
                     Keys(session, house, dark, act) { torch = true }
                 }
                 Foot(dim, { dim = (dim + 1) % LOW.size }, act.leave)
@@ -219,14 +220,17 @@ private fun RowScope.Key(name: String, says: String, icon: String, on: Boolean, 
 
 /** Something that needs the owner, without a flash and without a sound. */
 @Composable
-private fun Waiting(entry: Entry, waiting: Int, act: ScopeActions) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Red.back).border(2.dp, Red.on, RoundedCornerShape(28.dp)).padding(horizontal = 18.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+private fun Waiting(entry: Entry, waiting: Int, kept: Boolean, act: ScopeActions) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Red.back).border(2.dp, Red.on, RoundedCornerShape(28.dp)).padding(horizontal = 18.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
     val items = entry.card?.items.orEmpty()
     Text(entry.title + if (waiting > 1) "  (1 of $waiting)" else "", style = Type.heading)
-    val text = if (items.size == 1) (items[0].lines + items[0].warn).joinToString("\n") else items.joinToString("\n") { "• ${it.title}" }
-    if (text.isNotEmpty()) Text(text, style = Type.body, maxLines = 3, overflow = TextOverflow.Ellipsis)
-    // Android's fingerprint window is white.
-    if (entry.card?.needsFingerprint == true) Text("This one needs your finger, so it waits until you leave.", style = Type.label, modifier = Modifier.padding(top = 6.dp))
-    else Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) { Tap(items.singleOrNull()?.verb ?: "Do all ${items.size}", { act.yes(entry) }, true); Tap("Not now", { act.no(entry) }) }
+    var whole by remember(entry.subject, entry.version) { mutableStateOf(true) }
+    val one = items.singleOrNull()?.takeIf { !entry.brief && !kept }
+    val text = if (one != null) (one.warn + one.lines).joinToString("\n") else items.joinToString("\n") { "• ${it.title}" }
+    if (text.isNotEmpty()) Text(text, style = Type.body, maxLines = 4, overflow = TextOverflow.Ellipsis, onTextLayout = { whole = !it.hasVisualOverflow })
+    // Android's fingerprint window is white, and there is no page here to read the rest on.
+    val waits = when { entry.card?.needsFingerprint == true -> "This one needs your finger, so it waits until you leave."; one == null || !whole -> "There is more to this than fits here, so it waits until you leave."; else -> null }
+    if (waits != null) Text(waits, style = Type.label, modifier = Modifier.padding(top = 6.dp))
+    Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) { if (waits == null) Tap(one!!.verb, { act.yes(entry) }, true); if (entry.card?.needsFingerprint != true) Tap("Not now", { act.no(entry) }) }
 }
 
 @Composable

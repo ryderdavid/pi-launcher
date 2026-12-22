@@ -80,6 +80,25 @@ describe("pairing", () => {
     assert.equal((await phone.scan((await world.call("POST", "/v1/pair/code")).link)).status, 200, "and it can be connected again");
   });
 
+  test("a phone that is taken off loses the lines it still has open", async () => {
+    const phone = await Phone.paired(world), other = await Phone.paired(world);
+    world.model.script({ text: "One two three four five six", pieces: 6, pieceMs: 400 });
+    const said = await world.call("POST", "/v1/chats/run", { threadId: "chat-lines", runId: "run-lines", messages: [{ id: "msg-lines", role: "user", content: "Count" }], tools: [], context: [], state: null, forwardedProps: {} });
+    const open = (p: Phone) => fetch(`${world.service.url}/v1/chats/${said.chat}/events`, { headers: { authorization: `Bearer ${p.token}`, accept: "text/event-stream" } });
+    const [mine, theirs] = [await open(phone), await open(other)];
+    const feed = await phone.raw("GET", "/v1/feed");
+    const held = phone.raw("GET", `/v1/feed?since=${feed.body.version}&feed=${feed.body.feed}&wait=50`);
+    const read = async (r: Response) => { let text = ""; for await (const part of r.body!) text += Buffer.from(part); return text; };
+    let over = false;
+    const mineEnds = read(mine).catch(() => "").then((text) => ((over = true), text));
+    await new Promise((done) => setTimeout(done, 200));
+    await world.call("DELETE", `/v1/phones/${phone.id}`);
+    assert.doesNotMatch(await mineEnds, /six/);
+    assert.equal((await held).status, 401);
+    assert.ok(over);
+    void theirs.body!.cancel();
+  });
+
   test("a phone can't make codes for other phones", async () => {
     const phone = await Phone.paired(world);
     assert.equal((await phone.raw("POST", "/v1/pair/code")).status, 403);

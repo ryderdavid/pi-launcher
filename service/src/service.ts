@@ -134,6 +134,8 @@ export class Service {
     this.runs = new Runs(this.core, options.processFile);
     this.approvals = new Approvals(this.core, ({ from, cardId, prompt }) => this.runs.followUp(from, cardId, prompt));
     this.runs.approvals = this.approvals;
+    this.approvals.seen = this.runs.seen;
+    this.approvals.stopping = this.runs.stopping;
     this.changes = new Changes(this.core);
     this.jobs = new Jobs(this.core, this.runs, this.changes);
     this.jobs.canStart = (schedule) => (schedule.kind === "mail" && !fastmail.connected ? "Mail isn't connected on your Mac, so a mail can't start this." : schedule.kind === "sun" && !settings(this.core).home ? "Pi doesn't know where home is, so it can't tell sunset. Connect Home Assistant on your Mac first." : undefined);

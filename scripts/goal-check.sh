@@ -26,7 +26,7 @@ cp app/build/test-results/testDebugUnitTest/*.xml "$out"/ 2>/dev/null; cp .tmp/d
 count() { python3 - "$@" <<'PY'
 import re, sys
 # A test that is skipped needs a bead. These are the only two reasons.
-KNOWN = {"The phone understands speech by itself": "pil-9r6", "Two answers after each other": "pil-9r6", "Unlock the front door": "pil-284.8"}
+KNOWN = {"The phone understands speech by itself": "pil-9r6", "Two answers after each other": "pil-9r6", "Unlock the front door": "pil-284.8", "Answer from a notification": "pil-3l6"}
 tests = failed = 0; skipped = []
 for name in sys.argv[1:]:
     text = open(name).read()

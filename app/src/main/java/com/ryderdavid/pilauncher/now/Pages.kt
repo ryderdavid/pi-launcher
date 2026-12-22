@@ -92,10 +92,12 @@ fun EntryPage(entry: Entry, now: Now, time: Long, act: NowActions, close: () -> 
     val reply = now.replies[entry.subject]
     val asking = card != null && entry.section == "needs" && card.status == "pending" && reply == null
     var off by rememberSaveable(entry.subject) { mutableStateOf(listOf<String>()) }
-    var note by rememberSaveable(entry.subject) { mutableStateOf("") }
+    // What the owner had written, when it didn't get through.
+    val kept = now.kept[entry.subject]
+    var note by rememberSaveable(entry.subject, kept != null) { mutableStateOf(kept?.note ?: "") }
     var always by rememberSaveable(entry.subject) { mutableStateOf(listOf<String>()) }
     // A correction belongs to the text it was made on. When that text changes, the new one is shown.
-    var typed by rememberSaveable(entry.subject, card?.digest, stateSaver = saveMap) { mutableStateOf(emptyMap()) }
+    var typed by rememberSaveable(entry.subject, card?.digest, kept != null, stateSaver = saveMap) { mutableStateOf(kept?.typed.orEmpty()) }
     val chosen = items.filter { it.id !in off }
     val role = Role.of(entry.role)
     Page(
@@ -146,6 +148,9 @@ fun EntryPage(entry: Entry, now: Now, time: Long, act: NowActions, close: () -> 
 internal fun TickMark(on: Boolean, back: Color, ink: Color) = Box(
     Modifier.size(28.dp).clip(RoundedCornerShape(10.dp)).then(if (on) Modifier.background(back) else Modifier.background(Pi.colors.card).border(2.dp, Pi.colors.switchOff, RoundedCornerShape(10.dp))), Alignment.Center,
 ) { if (on) Glyph(Paths.check, 18.dp, ink, weight = 2.6f) }
+
+/** Corrections as the text boxes know them. */
+internal val com.ryderdavid.pilauncher.pi.Draft.typed get() = edits.flatMap { (item, fields) -> fields.map { "$item/${it.key}" to it.value } }.toMap()
 
 /** Only the text the owner really changed. */
 internal fun corrections(chosen: List<Item>, typed: Map<String, String>) = chosen.associate { item -> item.id to item.fields.mapNotNull { f -> typed["${item.id}/${f.key}"]?.takeIf { it != f.value }?.let { f.key to it } }.toMap() }.filterValues { it.isNotEmpty() }

@@ -4,7 +4,7 @@ import type { Changes } from "../changes.ts";
 import type { Jobs, JobView } from "../jobs.ts";
 import { inWords, type Schedule } from "../schedule.ts";
 import { tool, type Tool } from "../tools/types.ts";
-import { action, type Action } from "./types.ts";
+import { type About, action, type Action, type Told, warnTold } from "./types.ts";
 
 const Time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Write the time as 07:10");
 /** What Pi can suggest. The odd hours of "every" stay whole hours, so nothing runs every minute by mistake. */
@@ -27,13 +27,18 @@ export const jobCreate = (jobs: () => Jobs, zone: { timeZone: string }, roles: s
     }),
     level: "ask",
     min: "direct",
-    show: ({ title, request, when }) => ({ title, lines: [inWords(when as Schedule, zone.timeZone), request], verb: "Set up" }),
+    prepare: async ({ request }, about): Promise<Told> => told(request, about),
+    // The rule about web addresses belongs to one conversation, and a job has its own. So this is where the owner looks.
+    levelFor: (_args, facts: Told | null) => (facts?.private || facts?.unseen.length ? "ask" : undefined),
+    show: ({ title, request, when }, facts: Told | null) => ({ title, lines: [inWords(when as Schedule, zone.timeZone), request], warn: warnTold(facts), verb: "Set up" }),
     editable: [{ key: "title", label: "Name" }, { key: "request", label: "What to do", long: true }],
     execute: ({ title, role, request, when }) => ({ job: jobs().create({ title, role, prompt: request, schedule: when as Schedule, repeatable: true }).id }),
     undo: (_args, { job }: { job: string }) => jobs().remove(job),
   });
 
-type Known = { was: { title: string; when: string; request: string } };
+const told = (request: string | undefined, about: About): Told => (about.private && request ? { private: true, unseen: about.unseen(request) } : { private: false, unseen: [] });
+
+type Known = Told & { was: { title: string; when: string; request: string } };
 /** One job, changed as the owner said. From the job's own page their words are the yes. Anywhere else it asks. */
 export const jobChange = (jobs: () => Jobs, changes: () => Changes, zone: { timeZone: string }): Action =>
   action({
@@ -44,14 +49,15 @@ export const jobChange = (jobs: () => Jobs, changes: () => Changes, zone: { time
       quiet: z.boolean().optional().describe("True: it waits until quiet hours are over"), on: z.boolean().optional().describe("False pauses it"),
     }),
     level: "ask", min: "direct",
-    prepare: async ({ job }): Promise<Known> => {
+    prepare: async ({ job, request }, about): Promise<Known> => {
       const { title, when, prompt } = jobs().view(job);
-      return { was: { title, when, request: prompt } };
+      return { ...told(request, about), was: { title, when, request: prompt } };
     },
+    levelFor: (_change, facts: Known | null) => (facts?.private || facts?.unseen?.length ? "ask" : undefined),
     show: (change, facts: Known | null) => {
       const was = facts?.was;
       return {
-        title: `${change.on === false ? "Pause" : change.on ? "Resume" : "Change"} ${was?.title ?? "a job"}`, verb: "Change",
+        title: `${change.on === false ? "Pause" : change.on ? "Resume" : "Change"} ${was?.title ?? "a job"}`, verb: "Change", warn: warnTold(facts),
         lines: [
           ...(change.title ? [`New name: ${change.title}`] : []), ...(change.when ? [`Before: ${was?.when ?? "unknown"}`, `Now: ${inWords(change.when as Schedule, zone.timeZone)}`] : []),
           ...(change.quiet === undefined ? [] : [change.quiet ? "Keeps quiet hours" : "Also in quiet hours"]), ...(change.request ? [`Before: ${was?.request ?? "unknown"}`, `Now: ${change.request}`] : []),

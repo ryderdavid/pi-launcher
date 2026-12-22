@@ -1,7 +1,7 @@
 // The one action for the house. How serious it is depends on the thing and on what is asked of it.
 import { z } from "zod";
 import { type House, isGroup, type Kind, kindOf, nameOf, sayState, type State } from "../sources/house.ts";
-import { action, type Action, type Level, UnknownOutcome } from "./types.ts";
+import { action, type Action, type Level, strictest, UnknownOutcome } from "./types.ts";
 
 const DO = ["on", "off", "lock", "unlock", "open", "close", "set", "run"] as const;
 const CAN: Record<Kind, readonly (typeof DO)[number][]> = {
@@ -13,7 +13,7 @@ const Args = z.strictObject({
   brightness: z.number().int().min(1).max(100).optional().describe("Percent, for a light"), temperature: z.number().min(0).max(100).optional().describe("For heating, in the unit the house uses"), position: z.number().int().min(0).max(100).optional().describe("Percent open, for a blind"),
 });
 type Args = z.infer<typeof Args>;
-export type HouseFacts = { name: string; room: string | null; kind: Kind; now: string; /** A switch that is known to be a light. */ light: boolean; /** What a scene touches. */ touches: Kind[]; /** Heating: how it is set, and what is allowed without asking. */ heat: { set: number | null; min: number; max: number } | null };
+export type HouseFacts = { name: string; room: string | null; kind: Kind; now: string; /** A switch that is known to be a light. */ light: boolean; /** What a scene touches. */ touches: Kind[]; /** Whether a script opens or unlocks something. "unsure" when that can't be read. */ opens?: "no" | "yes" | "unsure"; /** Heating: how it is set, and what is allowed without asking. */ heat: { set: number | null; min: number; max: number } | null };
 type Before = { id: string; state: string; brightness: number | null; color_temp_kelvin: number | null; rgb: number[] | null; temperature: number | null; position: number | null };
 
 /** What a switch, a scene or heating is allowed to do without asking comes from config. */
@@ -35,7 +35,20 @@ export function levelOfHouse(args: Args, facts: HouseFacts | null): Level {
   if (facts.kind === "switch") return facts.light ? "direct" : "ask";
   if (facts.kind === "heat") return args.do === "set" && facts.heat && args.temperature !== undefined && args.temperature >= facts.heat.min && args.temperature <= facts.heat.max ? "direct" : "ask";
   if (facts.kind === "scene") return facts.touches.some((k) => k === "lock" || k === "door") ? "fingerprint" : facts.touches.length && facts.touches.every((k) => EASY.has(k)) ? "direct" : "ask";
-  return "ask";
+  return facts.opens === "yes" ? "fingerprint" : "ask";
+}
+
+/** Whether a script opens or unlocks anything, read from the script itself. What it only passes on to can't be seen. */
+export function opens(config: unknown, isDoor: (id: string) => boolean): "no" | "yes" | "unsure" {
+  if (!config || typeof config !== "object") return "unsure";
+  const text = JSON.stringify(config);
+  if (/"lock\.(unlock|open)"/.test(text)) return "yes";
+  const covers = [...new Set(text.match(/\bcover\.[a-z0-9_]+/g) ?? [])];
+  const moves = covers.filter((c) => /^cover\.(open_cover|toggle|set_cover_position)$/.test(c));
+  const things = covers.filter((c) => !/^cover\.(open|close|stop|toggle|set)(_|$)/.test(c));
+  if (moves.length && (!things.length || things.some(isDoor))) return "yes";
+  // By device, by a template, or through another script, scene or automation.
+  return /"device_id"|\{\{|\{%|"(script|scene|automation)\.|"scene"|homeassistant\.(toggle|turn_on)|"(shell_command|rest_command|python_script|mqtt|button|input_button)\./.test(text) ? "unsure" : "no";
 }
 
 export function houseAction(house: House, rules: HouseRules): Action {
@@ -62,6 +75,14 @@ export function houseAction(house: House, rules: HouseRules): Action {
       case "run": return { service: [domain, "turn_on"] };
     }
   };
+  /** What a scene or a script would move, as it is now. */
+  const reach = async (thing: string, kind: Kind, state: State): Promise<{ touches: Kind[]; does?: "no" | "yes" | "unsure" }> => {
+    const inside = kind === "scene" ? await Promise.all(((state.attributes.entity_id as string[] | undefined) ?? []).map((id) => house.state(id).then((s) => (kindOf(id, s?.attributes ?? {}) === "switch" && rules.lights.includes(id) ? "light" : (kindOf(id, s?.attributes ?? {}) ?? "script"))))) : [];
+    if (kind !== "script") return { touches: [...new Set(inside)] };
+    const [[read], states] = await Promise.all([house.questions([{ type: "script/config", entity_id: thing }]).catch(() => []), house.states()]);
+    const blinds = new Set(states.filter((s) => kindOf(s.entity_id, s.attributes) === "blind").map((s) => s.entity_id));
+    return { touches: [], does: opens(read?.config, (id) => !blinds.has(id)) };
+  };
   const slow = (kind: Kind) => (kind === "door" || kind === "blind" ? 40_000 : kind === "lock" ? 15_000 : 5000);
 
   return action({
@@ -76,13 +97,22 @@ export function houseAction(house: House, rules: HouseRules): Action {
       if (!kind || !CAN[kind].includes(args.do)) throw new Error(`${nameOf(state)} can't do "${args.do}".`);
       if (args.do === "set" && (kind === "light" ? args.brightness : kind === "heat" ? args.temperature : args.position) === undefined) throw new Error(`Say what to set ${nameOf(state)} to.`);
       if (state.state === "unavailable") throw new Error(`${nameOf(state)} isn't answering right now.`);
-      const inside = kind === "scene" ? await Promise.all(((state.attributes.entity_id as string[] | undefined) ?? []).map((id) => house.state(id).then((s) => (kindOf(id, s?.attributes ?? {}) === "switch" && rules.lights.includes(id) ? "light" : (kindOf(id, s?.attributes ?? {}) ?? "script"))))) : [];
+      const { touches, does } = await reach(args.thing, kind, state);
       const { attributes: a } = state;
       const span = (a.max_temp ?? 0) > 50 ? 5 : 3;
       return {
-        name: nameOf(state), room: (await house.roomOf(args.thing).catch(() => null))?.name ?? null, kind, now: sayState({ kind, state }), light: rules.lights.includes(args.thing), touches: [...new Set(inside)],
+        name: nameOf(state), room: (await house.roomOf(args.thing).catch(() => null))?.name ?? null, kind, now: sayState({ kind, state }), light: rules.lights.includes(args.thing), touches, ...(does ? { opens: does } : {}),
         heat: kind === "heat" ? { set: a.temperature ?? null, ...(rules.heat ?? (typeof a.temperature === "number" ? { min: a.temperature - span, max: a.temperature + span } : { min: 1, max: 0 })) } : null,
       };
+    },
+    /** A scene or a script can be changed in the house after it was proposed. The yes was for what it did then. */
+    async recheck(args, { facts }) {
+      const was = facts as HouseFacts;
+      if (was.kind !== "scene" && was.kind !== "script") return;
+      const { touches, does } = await reach(args.thing, was.kind, await known(args.thing));
+      const fresh: HouseFacts = { ...was, touches, ...(does ? { opens: does } : {}) };
+      const level = levelOfHouse(args, fresh);
+      if (strictest(level, levelOfHouse(args, was)) !== levelOfHouse(args, was) || (does === "unsure" && was.opens === "no")) return `${was.name} was changed in your house since this was proposed, and does more now. Ask again.`;
     },
     show(args, facts: HouseFacts | null) {
       const name = facts?.name ?? args.thing;
@@ -93,7 +123,7 @@ export function houseAction(house: House, rules: HouseRules): Action {
       const ask = facts && levelOfHouse(args, facts) !== "direct";
       return {
         title, verb, lines: [[facts?.room, facts ? `now ${facts.now}` : null].filter(Boolean).join(", "), ...(ask ? [args.thing] : [])].filter(Boolean),
-        ...(facts?.kind === "switch" && !facts.light ? { warn: ["This is a plain switch. Something that has to stay on may be behind it."] } : facts?.kind === "scene" && facts.touches.some((k) => k === "lock" || k === "door") ? { warn: ["This scene also moves a lock or a door."] } : {}),
+        ...(facts?.kind === "switch" && !facts.light ? { warn: ["This is a plain switch. Something that has to stay on may be behind it."] } : facts?.opens === "yes" ? { warn: ["This script also opens or unlocks something."] } : facts?.opens === "unsure" ? { warn: ["A script can also open or unlock things. Your Mac can't see everything this one does."] } : facts?.kind === "scene" && facts.touches.some((k) => k === "lock" || k === "door") ? { warn: ["This scene also moves a lock or a door."] } : {}),
       };
     },
     async execute(args, { facts }) {

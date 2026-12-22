@@ -1,8 +1,9 @@
 // Pi proposes, the owner decides, the service acts. An action starts at most once.
 import { z } from "zod";
-import { type Action, LEVELS, type Level, type Place, strictest, UnknownOutcome } from "./actions/types.ts";
+import { type About, type Action, LEVELS, type Level, type Place, strictest, type Told, UnknownOutcome } from "./actions/types.ts";
 import type { Core } from "./core.ts";
 import { jsonSchema } from "./tools/types.ts";
+import { addresses } from "./addresses.ts";
 import type { ToolAnswer, ToolSpec } from "./pi/protocol.ts";
 import { PROPOSE } from "./pi/protocol.ts";
 import { followUp, trialNote } from "./prompts.ts";
@@ -125,10 +126,15 @@ export class Approvals {
     // Looked up by the service, never taken from Pi.
     for (const [i, item] of checked.entries())
       try {
-        item.facts = (await item.action.prepare?.(item.args)) ?? null;
+        item.facts = (await item.action.prepare?.(item.args, this.#about(run))) ?? null;
       } catch (error) {
         return { text: `Nothing was done. Item ${i + 1} (${item.action.name}): ${message(error)}`, failed: true };
       }
+
+    // That can take a while. A run that was stopped meanwhile starts nothing any more, and asks for nothing.
+    const over = () => this.stopping(run.id) || db.get<{ status: string }>("SELECT status FROM runs WHERE id=?", run.id)?.status !== "running";
+    const stopped: ToolAnswer = { text: "Nothing was done. This was stopped.", failed: true };
+    if (over()) return stopped;
 
     // A trial only writes down what it would do. There is no item, so nothing can ever carry it out.
     if (run.kind === "try") {
@@ -146,7 +152,7 @@ export class Approvals {
       let position = db.get<{ n: number }>("SELECT count(*) n FROM items WHERE run_id=?", run.id)!.n;
       const items = checked.map(({ action, args, facts }) => {
         // The owner's tap on "Keep doing it", or their words on a job's own page, were the yes for that one job, made from their words alone.
-        let level = (run.kind === "keep" || run.kind === "change") && position === 0 ? "direct" : this.levelOf(action, args, facts, run.floor, unattended(run) && !trusted);
+        let level = (run.kind === "keep" || run.kind === "change") && position === 0 && !(facts as Told | null)?.unseen?.length ? "direct" : this.levelOf(action, args, facts, run.floor, unattended(run) && !trusted);
         if (level === "direct" && ++direct > config.limits.directPerRun) level = "ask";
         const id = newId("it");
         const delay = delayOf(action, args, facts);
@@ -171,7 +177,8 @@ export class Approvals {
         lines.push(`${item.action.name}: it will be done in ${Math.round(item.delay / 1000)} seconds, unless the owner stops it. There is nothing more to do.`);
         continue;
       }
-      await this.#carryOut(item.id);
+      if (over()) db.run("UPDATE items SET status='skipped', reason='You stopped it.', updated_at=? WHERE id=? AND status='approved'", now(), item.id);
+      else await this.#carryOut(item.id);
       const row = this.#item(item.id);
       lines.push(`${item.action.name}: ${row.status}${row.status === "done" ? "" : `. ${row.reason ?? ""}`}${row.result && row.result !== "null" ? ` ${row.result.slice(0, 2000)}` : ""}`);
     }
@@ -276,7 +283,10 @@ export class Approvals {
     let facts: unknown = null;
     if (fits?.success)
       try {
-        facts = (await its!.prepare!(fits.data)) ?? null;
+        const about = this.#about(db.get<RunRow>("SELECT * FROM runs WHERE id=?", before!.run_id)!);
+        // What the owner types here themselves is given by them.
+        const theirs = addresses(before!.args);
+        facts = (await its!.prepare!(fits.data, { ...about, unseen: (text) => about.unseen(text).filter((url) => theirs.includes(url)) })) ?? null;
       } catch (error) {
         throw new ServiceError(502, "not_checked", `${message(error)} Your words are still here, so try again in a moment.`);
       }
@@ -387,8 +397,9 @@ export class Approvals {
     this.#timers.add(timer);
   }
 
+  /** Never fails: what couldn't be written down is looked at again after the next start. */
   #carryOut(itemId: string): Promise<void> {
-    return this.#track(this.#start(itemId));
+    return this.#track(this.#start(itemId)).catch((error) => this.#core.log("item_not_written", { item: itemId, why: message(error) }));
   }
   /** Actions under way, so that a normal stop can wait for them. */
   #track<T>(work: Promise<T>): Promise<T> {
@@ -418,12 +429,20 @@ export class Approvals {
 
   async #attempt(item: ItemRow, what: "do" | "undo", act: () => unknown): Promise<void> {
     const from = what === "do" ? "executing" : "undoing";
+    let result: unknown;
     try {
-      const result = await act();
-      this.#finish(item, from, what === "do" ? { status: "done", result: JSON.stringify(result ?? null), reason: null } : { status: "undone", reason: null });
+      result = await act();
     } catch (error) {
       if (error instanceof UnknownOutcome) this.#finish(item, from, { status: "unknown", unknown_of: what, reason: message(error) });
       else this.#finish(item, from, { status: what === "do" ? "failed" : "done", reason: message(error) });
+      return;
+    }
+    // From here on it has happened. Trouble with writing that down must never read as "it didn't".
+    try {
+      this.#finish(item, from, what === "do" ? { status: "done", result: JSON.stringify(result ?? null), reason: null } : { status: "undone", reason: null });
+    } catch (error) {
+      this.#core.log("item_not_written", { item: item.id, why: message(error) });
+      this.#finish(item, from, { status: "unknown", unknown_of: what, reason: "It was carried out, but your Mac couldn't write that down. Please check." });
     }
   }
 
@@ -568,6 +587,16 @@ export class Approvals {
   #context(item: ItemRow) {
     return { itemId: item.id, now: this.#core.now(), dataDir: this.#core.config.dataDir, facts: factsOf(item) };
   }
+  /** What the service knows of the conversation a proposal comes from. */
+  #about(run: RunRow): About {
+    const { db } = this.#core;
+    const chat = db.get<{ id: string; private: number }>("SELECT c.id, c.private FROM chats c JOIN conversations v ON v.chat_id=c.id WHERE v.id=?", run.conversation_id);
+    return { private: chat?.private === 1, unseen: (text) => (chat ? addresses(text).filter((url) => !this.seen(chat.id, url)) : []) };
+  }
+  /** Set by the runs: whether one was told to stop, which is written down only when its process has ended. */
+  stopping: (runId: string) => boolean = () => false;
+  /** Set by the runs, which keep the addresses. */
+  seen: (chatId: string, address: string) => boolean = () => true;
   #changed(kind: "card" | "item", id: string): void {
     this.#core.bus.emit("change", { kind, id });
   }

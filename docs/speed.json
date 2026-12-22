@@ -1,14 +1,14 @@
 {
- "version": "0.9.1",
+ "version": "0.9.4",
  "phone": "SM-A356U, Android 16",
  "when": "2026-12-22",
- "compiled": "COLD",
+ "compiled": "verify",
  "numbers": {
   "Main drawn after a cold start": {
    "bar": 1000,
    "unit": "ms",
-   "median": 483.0,
-   "worst": 594,
+   "median": 488.0,
+   "worst": 591,
    "times": 10,
    "met": true,
    "how": "am start -W after a force-stop"
@@ -16,8 +16,8 @@
   "Main drawn after Home": {
    "bar": 300,
    "unit": "ms",
-   "median": 54.0,
-   "worst": 96,
+   "median": 58.0,
+   "worst": 99,
    "times": 20,
    "met": true,
    "how": "am start -W with another app in front"
@@ -25,8 +25,8 @@
   "A tap shows a reaction": {
    "bar": 100,
    "unit": "ms",
-   "median": 45.01,
-   "worst": 89.61,
+   "median": 40.47,
+   "worst": 89.28,
    "times": 18,
    "met": true,
    "how": "atrace: the touch reaching the app until the next finished frame"
@@ -34,17 +34,17 @@
   "Scrolling": {
    "bar": 1,
    "unit": "% slow frames",
-   "median": 1.06,
-   "worst": 100.0,
-   "times": 5921,
+   "median": 1.26,
+   "worst": 1.92,
+   "times": 7467,
    "met": false,
    "how": "dumpsys gfxinfo, janky frames, while five pages are scrolled",
    "pages": {
-    "Now": "25 of 1986",
-    "Reading": "32 of 1575",
-    "House": "0 of 0",
-    "An article": "5 of 2357",
-    "Tools": "1 of 3"
+    "Now": "31 of 1972",
+    "Reading": "24 of 1582",
+    "House": "27 of 1566",
+    "An article": "9 of 2344",
+    "Tools": "3 of 3"
    }
   }
  }

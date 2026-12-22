@@ -87,9 +87,9 @@ class Alerts(private val context: Context, private val mac: Mac) {
 
     private fun card(entry: Entry, again: Boolean = false): Notification {
         val items = entry.card?.items ?: listOfNotNull(entry.item)
-        val text = (if (items.size == 1) items[0].lines else items.map { listOf(it.title, *it.lines.toTypedArray()).joinToString(": ") }).joinToString("\n").ifEmpty { entry.detail ?: "" }
+        val text = (items.flatMap { it.warn }.distinct() + if (items.size == 1) items[0].lines else items.map { listOf(it.title, *it.lines.toTypedArray()).joinToString(": ") }).joinToString("\n").ifEmpty { entry.detail ?: "" }
         // What can be read in full here can be answered here. The rest is opened first.
-        val short = entry.card != null && items.all { it.level == "ask" && it.status == "pending" } && items.size <= 3 && text.length <= 240
+        val short = entry.card != null && items.all { it.level == "ask" && it.status == "pending" } && items.size <= 3 && text.length <= 240 && text.count { it == '\n' } < 7 && items.all { it.warn.isEmpty() } && entry.subject !in mac.now.value.kept
         val hidden = base(NEEDS).setContentTitle("Something needs you").build()
         return base(NEEDS).setContentTitle(entry.title).setContentText(text).setSubText(Role.of(entry.role).title).setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(open(entry.subject)).setOnlyAlertOnce(true).setSilent(again).setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hidden)

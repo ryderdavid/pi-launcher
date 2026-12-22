@@ -61,9 +61,17 @@ def card(answer):
     n = number(); mac.say(f"card {n}"); j.home()
     if not shows(f"note {n}", 90): stuck.append(f"card {n} never came"); return log("card", n, "never came")
     seen = j.screen(); at = next((i for i, x in enumerate(seen) if re.search(f"note {n}", x[1])), None)
-    button = next((x for x in seen[at:] if re.search(YES if answer else "^Not now$", x[1])), None) if at is not None else None
+    find = lambda seen, at: next((x for x in seen[at:] if re.search(YES if answer else "^Not now$", x[1])), None) if at is not None else None
+    button = find(seen, at)
     if not button: return log("card", n, "went before it could be answered")
-    a, b, c, d = button[0]; j.touch((a + c) // 2, (b + d) // 2); (yes if answer else no).add(n)
+    (yes if answer else no).add(n)
+    for again in range(4):
+        a, b, c, d = button[0]; j.touch((a + c) // 2, (b + d) // 2); time.sleep(.5)
+        # The screen was read two seconds ago. If the card moved since, the tap opened it, and a person would see that and tap again.
+        seen = j.screen(); at = next((i for i, x in enumerate(seen) if re.search(f"note {n}", x[1])), None); button = find(seen, at)
+        if not button: return
+        log("card", n, "had moved under the tap")
+    stuck.append(f"card {n} took no answer")
 def question():
     global answered
     n = number(); j.home(); j.tap("^Ask or open anything$"); j.write(f"What about question {n}"); j.tap("^Ask Pi$", nth=-1)

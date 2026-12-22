@@ -209,7 +209,7 @@ class Chats(private val scope: CoroutineScope, private val store: Store, private
     fun refresh() {
         scope.launch {
             val answer = mac.reach("GET", "/v1/chats") as? Answer.Ok ?: return@launch
-            val list = withContext(io) { answer.read<List<ChatLine>>() }
+            val list = withContext(io) { answer.readOrNull<List<ChatLine>>() } ?: return@launch
             lines.value = list
             withContext(io) { store["chats"] = wire.encodeToString(list); store.keepOnly((list.take(KEPT).map { it.id } + listOfNotNull(talk?.id)).distinct()) }
         }
@@ -230,7 +230,7 @@ class Chats(private val scope: CoroutineScope, private val store: Store, private
         read.update { it + (key to Text.Coming) }
         scope.launch {
             val text = when (val answer = mac.reach("GET", "/v1/chats/$chat/sources/$n")) {
-                is Answer.Ok -> Text.Here(withContext(io) { answer.read<Source>().text.orEmpty() })
+                is Answer.Ok -> Text.Here(withContext(io) { answer.readOrNull<Source>()?.text.orEmpty() })
                 is Answer.Refused -> if (answer.status in setOf(404, 410)) Text.Gone(answer.why.message.ifEmpty { "This is no longer kept on your Mac, so it can't be checked." }) else Text.Away
                 else -> Text.Away
             }
