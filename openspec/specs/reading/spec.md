@@ -1,7 +1,7 @@
 # reading Specification
 
 ## Purpose
-Picks something from the owner\'s reading list that fits the time they have, keeps it readable without a network, and writes what they kept back into their vault.
+Picks something from the owner's reading list that fits the time they have, keeps it readable without a network, and writes what they kept back into their vault.
 
 ## Requirements
 
