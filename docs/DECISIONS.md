@@ -34,3 +34,4 @@ One line each: what, why, how to change it.
 - **Your question stays at the top while the answer grows below it.** Nothing jumps while you read.
 - **Gemini Helium answers quick questions**, with little thinking time. It was right 39 times in 40 trials, and about two seconds faster than Hydrogen. Results: the live chat design, D6.
 - **A regular check answers yes or no in a field, not in words.** In trials that was right 60 times in 60; a closing word was not.
+- **The service starts with the Mac and keeps running**, as a background item for your account. `scripts/install-service.sh back` returns to the version before, and `remove` takes it off. Your data stays either way.

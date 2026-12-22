@@ -86,6 +86,21 @@ class PairingTest {
         see("Scan the code")
     }
 
+    @Test fun `another Mac takes over at once`() {
+        links.link = com.ryderdavid.pilauncher.pi.Link(mac.url, "token-1", "phone-1")
+        mac.hold = 60_000 // As the real one does: it answers only when there is news.
+        mac.put(needs("a", item("i1", "From the first Mac.")))
+        val second = FakeMac().apply { feed = "feed-2" }
+        try {
+            start()
+            see("From the first Mac.")
+            kotlinx.coroutines.runBlocking { app.parts.mac.pair(second.link()) }
+            second.put(needs("b", item("i2", "From the second Mac.")))
+            see("From the second Mac.")
+            assertEquals("nothing of the first is left", 0, rule.onAllNodesWithText("From the first Mac.").fetchSemanticsNodes().size)
+        } finally { second.close() }
+    }
+
     @Test fun `Good fingerprint`() {
         links.link = com.ryderdavid.pilauncher.pi.Link(mac.url, "token-1", "phone-1", "proof-1")
         mac.put(needs("a", item("i1", "Front door", "door.unlock", "Unlock the front door", "Unlock", "fingerprint")))

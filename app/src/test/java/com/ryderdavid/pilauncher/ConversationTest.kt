@@ -83,7 +83,8 @@ class ConversationTest {
         // Shown at once, and kept when it can't be sent.
         see("Is tonight worth setting up for?"); see("Not sent. Your Mac can't be reached.")
         answers("keeper") { "Yes, from **9:40**." }
-        mac.offline = false
+        // When the Mac is back the words go by themselves. Here the owner is faster.
+        mac.noNews = true; mac.offline = false
         rule.onNodeWithText("Try again").performClick()
         see("Yes, from 9:40."); gone("Not sent.")
         assertEquals(listOf("Is tonight worth setting up for?"), sent.map(::said).distinct())
@@ -95,6 +96,20 @@ class ConversationTest {
         assertEquals(1, sent.map { it["threadId"] }.distinct().size)
     }
 
+    @Test fun `a conversation that is ahead of Now`() {
+        mac.hold = 60_000
+        start()
+        // The card is known to the conversation first. Until Now has been asked, nothing is claimed about it.
+        val claimed = java.util.concurrent.atomic.AtomicBoolean()
+        answers(more = { chat -> mac.quietly(needs("a", item("i1", "Every weekday at 7."))); mac.card(chat, "a") })
+        ask("Every weekday at 7, tell me about the sky")
+        until("the card") {
+            if (rule.onAllNodesWithText("no longer waits", substring = true).fetchSemanticsNodes().isNotEmpty()) claimed.set(true)
+            rule.onAllNodesWithText("Every weekday at 7.").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals("never said that it is over", false, claimed.get())
+    }
+
     @Test fun `words that didn't leave can be changed`() {
         start()
         mac.offline = true
@@ -102,7 +117,7 @@ class ConversationTest {
         see("Not sent.")
         rule.onNodeWithText("Change it").performClick()
         rule.onNode(hasSetTextAction()).performTextReplacement("Tell Priya yes")
-        answers(); mac.offline = false
+        answers(); mac.noNews = true; mac.offline = false
         rule.onNodeWithContentDescription("Send").performClick()
         see("Hello.")
         assertEquals(listOf("Tell Priya yes"), sent.map(::said).distinct())

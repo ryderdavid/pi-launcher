@@ -8,7 +8,7 @@ import { RunInput } from "./chat/chats.ts";
 import { Pairing } from "./phones.ts";
 import type { Service } from "./service.ts";
 import { changeSettings, Settings, settings } from "./settings.ts";
-import { ServiceError } from "./util.ts";
+import { ServiceError, VERSION } from "./util.ts";
 
 const same = (a: string, b: string): boolean => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 export const bearer = (request: FastifyRequest): string => /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1] ?? "";
@@ -149,7 +149,7 @@ export function buildApi(service: Service): FastifyInstance {
     scope.patch("/v1/settings", (request) => changeSettings(core, check(Settings.partial(), request.body)));
 
     scope.get("/v1/status", () => ({
-      ok: true, spentToday: runs.spentToday(), dailyCap: core.config.dailyCapUsd, models: core.models.describe(),
+      ok: true, version: VERSION, spentToday: runs.spentToday(), dailyCap: core.config.dailyCapUsd, models: core.models.describe(),
       waiting: approvals.list("pending").length, unknown: approvals.list("unknown").length,
     }));
 

@@ -92,7 +92,8 @@ class Mac(
                 link = next
                 change { Now(Contact.Good, time(), store.entries().associateBy { it.subject }) }
                 look()
-                if (wanted) follow()
+                // The line that is open still leads to the Mac before this one.
+                hurry()
                 scope.launch { sendPushAddress() }
                 Pairing.Done
             }
