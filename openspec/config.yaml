@@ -1,0 +1,24 @@
+schema: spec-driven
+
+context: |
+  Private repository for the launcher service (Node, Mac Studio), its Pi package and an Android home
+  app for one Galaxy Z Fold 8. Read docs/handover/README.md and docs/REVIEW.md before planning.
+
+  Pi proposes and the service acts: no Pi process holds a tool with side effects or Pi's built-in
+  tools. The service never forwards raw Pi frames from a client.
+
+  Target Pi SDK is @earendil-works/pi-coding-agent 1.10.0, pinned here and separate from the global
+  install that the Pi Studio daemon uses. Verify APIs in its docs and dist before naming them.
+
+  ~/Code/pi-android and ~/Code/pi-studio-extensions are read only. Port by copying out.
+
+  Approving a plan never authorizes a LaunchAgent, a Tailscale route, an Android install, a change
+  to ~/.pi/agent, or a git remote.
+
+rules:
+  proposal:
+    - State what is explicitly out of scope.
+  design:
+    - Separate observed behavior (with file references) from assumptions and proposed additions.
+  tasks:
+    - Every behavior task names the test that proves it.

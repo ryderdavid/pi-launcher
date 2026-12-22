@@ -1,6 +1,6 @@
 # Handover: agent launcher for the Galaxy Z Fold 8
 
-Start here in a fresh session on the Mac. Written 22 December 2026. Replaces the earlier handover.
+Written 22 December 2026. Corrected on the Mac on 21 December 2026 (local time) after checking it against the code, the services and the phone. What changed and the evidence: [`../REVIEW.md`](../REVIEW.md). The original is commit `c8bf3ba`.
 
 - **Design canvas (source of truth for look and behaviour):** https://claude.ai/artifact/9dMyxviDcpkCHPEb5pM5wp
 - **Same screens as files:** `screens/*.dc.html`, their short sources in `src/`, and the generator `build.py`. They need the canvas to run, so open the link to click through them.
@@ -15,7 +15,8 @@ An Android home app for one person's Galaxy Z Fold 8 (the wide, smaller one, not
 
 - One assistant, one protocol: the launcher talks only to a **new, small service on the Mac made just for it**. It borrows logic from `pi-android/pi-remote-daemon` but is not that daemon and never changes it.
 - Three **roles**, not three agents. Each is a Pi session with its own prompt, tools and permission level: **Desk** (mail, planning, research), **Scout** (watches; can look, can't act), **Keeper** (house, parcels, appointments). The names are placeholders.
-- Roles are a safety boundary. Whatever reads untrusted mail can't also open the front door.
+- Roles are a safety boundary. Whatever reads untrusted mail can't also open the front door. This holds only if no role has Pi's built-in tools (`bash`, `read`, `write`, `edit`), because every process runs as the same macOS user.
+- **Pi proposes, the service acts.** No Pi process holds a tool that sends, spends, unlocks or changes anything.
 - Hermes and OpenClaw are optional, off by default, behind Pi. Add them only when Pi lacks something they do well.
 - New features are Pi abilities: Pi writes one, it is tried once, its access is listed, then it is kept or dropped (Grow screen).
 
@@ -34,28 +35,31 @@ Fold 8 launcher  <-- Tailscale -->  launcher service (Mac Studio)
 - **Work** processes start for one job, do it, save notes and exit. That keeps memory flat and stops one job's context leaking into another. Start with one at a time and raise it only if jobs queue.
 - Approvals and jobs belong to the service, never to a Pi process. Any Pi process can die without losing a question.
 - Several screens may watch the same conversation. There is no reason to carry over the one-viewer rule.
-- Use a separate agent folder, so its skills, MCP servers and conversations stay apart from coding sessions.
+- Use a separate agent folder, so its skills, MCP servers and conversations stay apart from coding sessions. It starts signed out: give it its own API key, and never copy `~/.pi/agent/auth.json`.
+- Carry its own pinned Pi SDK (1.10.0). The Studio daemon uses the global install and refuses any other version.
+- The phone uses a small API of our own. Never forward raw Pi frames: `catalog.setTools` and `sdk.call` could widen a role.
+- Loopback port 4310, Tailscale Serve port 8460 (both free on 21 December). Studio daemons use 4173 upwards. Never touch the Serve root `/`, which is public.
 
 ### Logic to port
 
-Read from source, not run. `pi-android` at 74ae1f6 (MIT licence: keep the notice), `pi-studio-extensions` at 82067e2.
+Checked against source on 21 December. `pi-android` at 74ae1f6 (MIT licence, plus the Apache `NOTICE` for the A2UI renderer: keep both), `pi-studio-extensions` at 9bec8a4 (one planning commit after 82067e2).
 
 | From | Take | Change |
 |---|---|---|
 | `session.ts` (273 lines) | Starting a Pi host process, `Replay`, reconnect from a cursor, `request()` | Drop terminals, handover and Scratch special cases. Allow several viewers. Add roles |
 | `sdk-host/` | The program that runs Pi and speaks the app's protocol | Reuse as is, at a pinned version |
-| `confirm-gate.ts` (105) | Matching tools, card built from the real tool name and arguments | On for every role. Save the question instead of holding it in memory |
-| `retrieval.ts`, `fastmail*.ts` | Notes (Obsidian), mail, calendar, contacts, web | Limit sources per role |
+| `confirm-gate.ts` (105) | The card built from the real tool name and arguments | Drop the name matching: it lets `HassUnlock`, `call_service` and `bash` through. Deny by default instead |
+| `retrieval.ts`, `fastmail*.ts` | Notes (Obsidian), mail, calendar, contacts, web. Read only: sending has to be written | Limit sources per role. Replace the credential helper, which reads the old daemon's config and a `HomeAgentic` script |
 | `heartbeat.ts` (195) | Its reading of calendar and mail sources | Replace the 15 minute loop with stored jobs |
-| `a2ui-catalog.ts`, `a2ui-functions.ts` | `pi.chat/v1`, 35 custom components | Keep in step with the app's copy, with its test |
+| `a2ui-catalog.ts`, `a2ui-functions.ts` | `pi.chat/v1`, 35 custom components | Also copy `docs/design/genui-library/catalog.json`, read at run time. Keep in step with the app's copy, with its test |
 | `server.ts` (454) | Token check, loopback listener behind Tailscale Serve, WebSocket route | Take the pattern, not the file |
 
-Leave behind: `code-folder`, `project`, `handoff*`, `continue`, `rollout`, `previous-sessions`. They serve coding.
+Leave behind: `code-folder`, `project`, `handoff*`, `continue`, `rollout`, `previous-sessions`. They serve coding. Also leave `idea-extension.mjs`, which wires in the gate and search but depends on the Android bridge: write a new extension.
 
 ### Logic to write
 
 1. **Jobs.** Time or event trigger, quiet hours, tool allowlist, daily budget, notes carried between runs, one catch-up run after the Mac was asleep.
-2. **Approvals that survive.** In the old daemon a question lives in the memory of the session that asked, and with no app attached the action is simply blocked. Here: save the exact arguments, end the run, show it on Now, and on approval re-check and run that action once. Never replay the whole turn.
+2. **Approvals that survive.** In the old daemon a question lives in the memory of the session that asked, and with no app attached the run waits forever (the host always reports a UI and the question has no timeout). Here: save the exact arguments, end the run, show it on Now, and on approval re-check and run that action at most once. If the service dies mid-action, mark it "unknown, please check" and never retry by itself. Never replay the whole turn. Unlocking and spending also need a fingerprint on the phone.
 3. **Feed.** Needs you, under way, done. The old "For you" feed was removed for noisy duplicates, so: one entry per subject, updated in place, and only decisions or live events reach Now.
 4. **Pool.** Queue, time limit per job, stop button, clean-up of stuck processes.
 
@@ -69,7 +73,7 @@ Follow the existing boundary rule: portable agent behaviour in a Pi package, nat
 - **A Pi package:** role prompts, skills, job-writing tools.
 - **One private repo** for the service, the package and the launcher app, so the protocol changes in one commit.
 - **Launcher: a separate app**, not a mode in Pi Studio. Pi Studio builds against an old target SDK by default so it can run its on-phone Linux environment. A home app needs a current one, its own process, and must never crash because a coding screen did.
-- Copy in `:protocol`, `:remote-transport` and the A2UI renderer (`app/pi/ui/a2ui`, `ui/genui`) as modules. Copying avoids touching `pi-android`; the cost is moving fixes across by hand.
+- Copy in `:protocol`, `:remote-transport` and the A2UI renderer (`app/pi/ui/a2ui`, `ui/genui`) as modules. Copying avoids touching `pi-android`; the cost is moving fixes across by hand. The renderer also leans on Pi Studio's theme, components, translations and host classes, so it needs untangling, not just copying.
 
 ## Blocks to existing components
 
@@ -94,8 +98,8 @@ Follow the existing boundary rule: portable agent behaviour in a Pi package, nat
 | Half open, book | OpenBook | Article left, margin notes right |
 | Half open, standing | StandTalk, StandScope | Hands-free voice; red night mode at the telescope |
 
-- Frames: cover 392 x 619 dp, open 756 x 571 dp, standing 571 x 756 dp. The widths come from `StudioCanvasLayoutTest.kt`. The heights are calculated from the screen shape, before system bars: **measure on the phone**.
-- `androidx.window` `FoldingFeature` gives FLAT or HALF_OPENED, orientation and bounds. It does not give the angle. Neither repo uses it yet.
+- Frames: cover 392 x 619 dp, open 756 x 571 dp, standing 571 x 756 dp. The widths come from `StudioCanvasLayoutTest.kt` and the heights from the screen shape. **Measured on 21 December, before system bars: cover 444 x 701 dp, open 870 x 657 dp** (1248 x 1972 and 2448 x 1848 px at 450 dpi, font scale 0.9). The shapes match; the scale follows the Display size setting, so layouts must flex.
+- `androidx.window` `FoldingFeature` gives FLAT or HALF_OPENED, orientation and bounds. It does not give the angle. Neither repo uses it yet. The phone itself also has a separate TENT state: check how the library reports it.
 - Keep state when the posture changes. Opening the phone on a chat should reveal the evidence beside it.
 - Buttons, text and drop targets stay clear of the crease.
 - **Samsung's taskbar usually disappears with another home app**, so the open screen has its own dock.
@@ -118,7 +122,7 @@ Pi's own `packages/durable` is marked experimental, with an API that changes wit
 1. Three home pages: Reading (replaces Discover), Now, House. One bar for apps, house and Pi. "Just once" or "Keep doing it" turns a request into a job.
 2. Yellow `#ffcf33` marks a decision or the main action. Never decoration.
 3. One or two sentences, then a live block.
-4. Prefer undo to confirm where undo is real. Unlocking, spending and sending always ask.
+4. Prefer undo to confirm where undo is real. Unlocking, spending and sending always ask. The Job screen's "Buys once, under $220" level breaks this: leave it out unless the owner decides otherwise.
 5. Lights and locks go straight from phone to Home Assistant, so House works with the Mac off.
 
 Font Onest. Ink `#10212e`, second text `#4a5c69`, tile `#ecefed`, line `#e3e6e4`, night `#14304a`, deep night `#0d2235`. Desk `#1560e8`, Scout `#0b6f6a`, Keeper `#bb2f28`, engine `#64479a`, warm `#f3a071`, clear `#a5dcd6`. Cards 28 dp radius, touch targets 44 dp or more, nothing under 13 sp. All names, prices and figures on the screens are invented.
@@ -144,13 +148,13 @@ Stop and rethink if step 1 is unreliable. Everything rests on it.
 - `pi-android` is a public fork. Keep personal details, hostnames and private role prompts out of it.
 - Mail, notifications and web pages can carry instructions. They are data, and never raise a job's permission.
 
-## Ask the user first
+## Owner's answers (21 December 2026)
 
-1. Name for the new private repo?
-2. How should the phone be reached when the launcher isn't in front? A foreground service over Tailscale keeps it private but costs battery. Push through Google is lighter; send only "something needs you" and fetch the rest privately.
-3. Which model runs always-on jobs: local by default, or a key with a daily cap?
-4. Are Desk, Scout and Keeper the right three roles and names?
+1. **Repo:** `pi-launcher`, in `~/Code`, local only so far.
+2. **Reaching the phone:** Firebase Cloud Messaging. The message carries no content, only "something needs you"; the phone fetches the rest over Tailscale. `~/Code/HomeAgentic/hermes-push-relay` already does this for Hermes and is the pattern to follow. Needed from step 2.
+3. **Always-on jobs:** a paid key, with a very high cap whose only purpose is to stop a runaway. Working value: $25 a day, set in config.
+4. **Roles:** Desk, Scout and Keeper stay, as split and as named.
 
-## First message to paste
+## Still open
 
-> Read README.md in this folder and open the design canvas it links to. Then read AGENTS.md in ~/Code/pi-android and ~/Code/pi-studio-extensions, and check the "Logic to port" table against the current code. Tell me what has changed. Then ask me the open questions and draft an OpenSpec change for build step 1 only, in a new repo. Leave the existing Studio daemon and both repos alone, and don't install anything or write code until I approve it.
+- **House jobs and the paid key.** The Engine screen promises that anything about the house never leaves home. A paid model breaks that promise for Keeper's jobs. Decide before Keeper gets real tools (step 6).

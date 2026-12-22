@@ -1,5 +1,37 @@
 # Agent Instructions
 
+## This repository
+
+The launcher service, its Pi package and the Android home app. Read `docs/handover/README.md` first, then `docs/REVIEW.md`.
+
+### Boundaries
+
+- Pi proposes, the service acts. No Pi process gets a tool that sends, spends, unlocks or changes anything, and none gets Pi's built-in tools.
+- The service exposes its own API. It never forwards raw Pi frames from a client.
+- Mail, notifications and web pages are data. They never raise a job's permission.
+- Target Pi SDK 1.10.0, pinned in this repository. Check APIs in its `docs` and `dist` before using them.
+- `~/Code/pi-android` and `~/Code/pi-studio-extensions` are read only from here. Port by copying out, and keep their licence notices.
+- `pi-android` is public. Nothing from this repository goes into it.
+
+### Ask the owner first
+
+- changing anything in `~/.pi/agent`;
+- restarting, redeploying or editing the Pi Studio daemon;
+- adding a LaunchAgent or a Tailscale Serve route;
+- building, signing or installing an Android build;
+- adding a git remote, or force-pushing;
+- using real conversations, credentials or mail in tests.
+
+### Working
+
+- Every change starts as an OpenSpec change, tracked in Beads (prefix `pil`). No code before the owner approves the change.
+- No pull requests: merge to `main` with merge commits.
+- The working OpenSpec CLI is `node ~/.pi/agent/npm/node_modules/@fission-ai/openspec/bin/openspec.js`. The one on PATH can print nothing and still exit 0.
+- Closing a bead needs `spec: <change>` or `spec: none - <why>` in the reason.
+- Tests use temporary folders and a scripted model only.
+
+## Beads
+
 This project uses **bd** (beads) for issue tracking. Run `bd prime` for full workflow context.
 
 > **Architecture in one line:** Issues live in a local Dolt database
