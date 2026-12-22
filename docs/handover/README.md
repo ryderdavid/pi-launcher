@@ -150,7 +150,7 @@ Stop and rethink if step 1 is unreliable. Everything rests on it.
 
 ## Owner's answers (21 December 2026)
 
-1. **Repo:** `pi-launcher`, in `~/Code`, private on GitHub as `ryderdavid/pi-launcher`.
+1. **Repo:** `pi-launcher`, in `~/Code`, public on GitHub as `ryderdavid/pi-launcher`.
 2. **Reaching the phone:** Firebase Cloud Messaging. The message carries no content, only "something needs you"; the phone fetches the rest over Tailscale. `~/Code/HomeAgentic/hermes-push-relay` already does this for Hermes and is the pattern to follow. Needed from step 2.
 3. **Always-on jobs:** a paid key, with a very high cap whose only purpose is to stop a runaway. Working value: $25 a day, set in config.
 4. **Roles:** Desk, Scout and Keeper stay, as split and as named.
