@@ -19,7 +19,8 @@ case "${1:-}" in
   # Android's plain image reports the fold but keeps one screen size, so the cover's size is set too.
   open)  mine; adb emu unfold >/dev/null; adb shell cmd device_state state reset >/dev/null; adb shell wm size reset; wake ;;
   cover) mine; adb emu unfold >/dev/null; adb shell wm size 1248x1972; wake ;;
-  half)  mine; adb shell wm size reset; adb shell cmd device_state state 2 >/dev/null; wake ;;
+  # This image is off by one: apps hear "half open" in the state it calls closed.
+  half)  mine; adb shell wm size reset; adb shell cmd device_state state 1 >/dev/null; wake ;;
   home)  mine; adb shell input keyevent KEYCODE_HOME ;;
   shot)  mine; adb exec-out screencap -p > "$2" ;;
   install) mine; adb install -r "$2" | tail -1 ;;

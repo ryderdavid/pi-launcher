@@ -320,7 +320,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
                         place == SEARCH -> Bar(parts, typed, apps, now, minute.time, { typed = it }, open, { held = it }, { chat -> typed = ""; path = listOf(MAIN, CHAT + chat) }, { typed = ""; path = listOf(MAIN) }, { typed = ""; path = listOf(MAIN, BRIEF) }, { url -> typed = ""; path = listOf(MAIN, pagePlace(null, url)) }, { typed = ""; back() })
                         place.startsWith(CHAT) -> chat(chatAt!!, false)
                         place.startsWith(SOURCE) -> source(chatAt!!, false)
-                        place.startsWith(PAGE) && web != null -> WebSide(web, back, { outside(Uri.parse(web.url)) }, ask = if (posture.open || now.contact == Contact.NotPaired || now.contact == Contact.Revoked) null else ({ PageBar(draft(PAGE), askPage) }))
+                        place.startsWith(PAGE) && web != null -> WebSide(web, back, { outside(Uri.parse(web.url)) }, ask = if (posture.open || now.contact == Contact.NotPaired || now.contact == Contact.Revoked) null else ({ PageBar(draft(PAGE), askPage, chatOfPage(place)?.let { id -> { go(CHAT + id) } }) }))
                         place == BRIEF -> Day(parts, now, minute.time, act, askDesk, { go(CONNECT) }, back)
                         place == DONE -> DonePage(now, minute.time, act, back)
                         place == SETTINGS -> Settings(parts, now, minute.time, { go(CONNECT) }, back)
@@ -418,7 +418,7 @@ private fun Evidence(parts: Parts, id: String, time: Long, picked: Int?, pick: (
     val texts by chats.texts.collectAsStateWithLifecycle()
     val earlier by chats.earlier.collectAsStateWithLifecycle()
     val shown = talk?.takeIf { it.id == id } ?: return
-    SourcePage(shown, picked, remember(texts, id) { texts.filterKeys { it.first == id }.mapKeys { it.key.second } }, time, WhyActions({ pick(it); chats.open(id, it) }, chats::leaveOut, page, openChat), earlier = earlier, close = close)
+    SourcePage(shown, picked, remember(texts, id) { texts.filterKeys { it.first == id }.mapKeys { it.key.second } }, time, WhyActions({ pick(it); chats.open(id, it) }, { chats.leaveOut(it); close?.invoke() }, page, openChat), earlier = earlier, close = close)
 }
 
 private const val STUDIO = "pi.mac"

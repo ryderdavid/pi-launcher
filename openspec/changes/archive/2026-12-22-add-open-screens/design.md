@@ -9,20 +9,22 @@ One source turns `FoldingFeature` into cover, open, book or standing, with the c
 Everything that can be dragged can also be tapped. The drop accepts what the card shows, at the same level: a `fingerprint` item still asks for one.
 
 ### D3. Beside is our own browser pane
-Android doesn't promise that a home app can sit in split screen, and reading another app's screen would need accessibility access. The page is shown in a browser view inside the launcher, so Desk can read exactly what the owner sees. Other apps open normally. Also try real split screen with an ordinary activity and record the result.
+Android doesn't promise that a home app can sit in split screen, and reading another app's screen would need accessibility access. The page is shown in a browser view inside the launcher, so Desk can read exactly what the owner sees. Other apps open normally. Links in answers open there too, with a button for the owner's own browser.
+
+Tried on the emulator (Android 16, 22 December 2026): the launcher's screen started as an ordinary app sits in split screen and uses the closed layout. The same screen as the home app does not: Android offers no way to it, and forcing it crashed Android's own window system. So the browser pane stays, and nothing depends on split screen.
 
 ### D4. Evidence can be removed
 Leaving a source out asks Pi again without it, and the answer says how sure it is.
 
 ### D5. One frame, two sides
-`postureOf(width, height, fold)` is a pure function: cover, open, book or standing, with the crease's bounds. A new size applies at once; only a change of the hinge waits 250 ms. Without fold information, 600 dp or wider counts as open. The two sides split along the crease with at least 28 dp clear. The main side keeps its place in the composition in every posture, so typed text and scroll position survive unfolding.
+`postureOf(width, height, fold)` is a pure function: cover, open, book or standing, with the crease's bounds. A new size applies at once; only a change of the hinge waits 250 ms. Without fold information, 600 dp or wider counts as open. The two sides split along the crease. Half open, at least 28 dp around it stays clear; flat, 12 dp, because the glass is even there. The main side keeps its place in the composition in every posture, so typed text and scroll position survive unfolding.
 
 | Place | One side | Other side |
 |---|---|---|
 | Main | Now | Yours |
 | A card, brief, done, settings, apps | Now | that page |
 | Search | the bar and its results | Yours |
-| A conversation | the conversation | its evidence |
+| A conversation | the conversation | its evidence, or earlier conversations when nothing was read |
 | A web page | the page | the conversation about it |
 
 ### D6. Yours shows three days

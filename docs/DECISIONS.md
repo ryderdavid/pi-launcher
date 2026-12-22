@@ -44,3 +44,8 @@ One line each: what, why, how to change it.
 - **A card on Main with more than three things opens in full** instead of offering "Do all", so you never approve something you couldn't see.
 - **In the brief, anything with a warning starts unticked.**
 - **A text message opens in your phone's own messages, filled in.** You press send there.
+- **Links and pages open inside the launcher**, next to a conversation about them when the phone is open. The globe opens your own browser instead. Pages are opened over a secure connection only.
+- **Desk reads a page when you ask, and not before.** Questions about a page always go to Desk. From then on, everything Pi wants to do in that conversation asks you first.
+- **Scout's web searches go through OpenRouter**, for about a cent each, with the key that is already there. `search: null` in the config turns them off.
+- **What an answer was based on is kept for 30 days.** After that the answer stays, and its reasons say they can't be checked any more.
+- **An offer can be dragged onto your days when it holds at most three things.** The button does the same, and Undo works either way.

@@ -220,10 +220,13 @@ fun PageStart(typed: MutableState<String>, say: (String) -> Unit, modifier: Modi
 
 /** On the closed phone, under the page. */
 @Composable
-fun PageBar(typed: MutableState<String>, say: (String) -> Unit) {
+fun PageBar(typed: MutableState<String>, say: (String) -> Unit, /** Goes to what was already said about it. */ talk: (() -> Unit)? = null) {
     var words by typed
     Column(Modifier.fillMaxWidth().background(Role.Desk.tint).padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-        if (words.isEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { ABOUT_PAGES.take(2).forEach { PiButton(it, { say(it) }, look = Look.Main) } }
+        if (words.isEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (talk != null) PiButton("See the answer", talk, look = Look.Main)
+            ABOUT_PAGES.take(if (talk == null) 2 else 1).forEach { PiButton(it, { say(it) }, look = Look.Main) }
+        }
         SayBar(words, { words = it }, false, { say(words); words = "" }, {}, Modifier, "Ask about this page", Pi.colors.card)
     }
 }

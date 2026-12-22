@@ -123,8 +123,8 @@ fun AskScreen(talk: Talk, blocks: Map<String, BlockState>, now: Now, earlier: Li
     var more by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     val newest = talk.parts.lastOrNull()
-    // The last question goes to the top and its answer grows below it, so nothing moves while it is read.
-    val turn = talk.parts.indexOfLast { it is Part.Mine }.coerceAtLeast(0)
+    // The last question, or an answer that is worked out again, goes to the top and the answer grows below it, so nothing moves while it is read.
+    val turn = talk.parts.indexOfLast { it is Part.Mine || it is Part.Without }.coerceAtLeast(0)
     // Coming back to it, or unfolding, leaves it where it was.
     var placed by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(talk.parts.getOrNull(turn)?.key) { val key = talk.parts.getOrNull(turn)?.key; if (key != null && key != placed) { list.scrollToItem(turn); placed = key } }
@@ -135,7 +135,7 @@ fun AskScreen(talk: Talk, blocks: Map<String, BlockState>, now: Now, earlier: Li
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 10.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (close != null) IconTap(Paths.back, "Back", close, size = 24.dp)
             RoleMark(role, 30.dp, Modifier.padding(start = if (close == null) 8.dp else 0.dp))
-            Text(if (close == null) "Reading this page with you" else role.title, style = Type.heading, modifier = Modifier.weight(1f).padding(start = 10.dp).semantics { heading() })
+            Text(if (close == null) "Reading this page with you" else role.title, style = if (close == null) Type.body else Type.heading, color = if (close == null) Pi.colors.soft else Color.Unspecified, modifier = Modifier.weight(1f).padding(start = 10.dp).semantics { heading() })
             IconTap(Paths.plus, "New question", act.fresh)
             IconTap(Paths.more, "More", { act.lookEarlier(); more = true })
         }

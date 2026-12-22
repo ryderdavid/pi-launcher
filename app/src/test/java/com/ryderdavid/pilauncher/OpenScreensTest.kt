@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -295,6 +296,17 @@ class OpenScreensTest {
         val sent = mac.asked.single { it.first == "POST /v1/chats/$chat/without" }.second
         assertEquals("[2]", sent["sources"].toString())
         see("Count it again")
+        // The new answer is what the owner sees next, not the old one with something below it.
+        rule.onNodeWithText("Maybe. I no longer know", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Go for it.").assertIsNotDisplayed()
+
+        // On the closed phone it goes back to the answer by itself.
+        size(COVER)
+        mac.onPost("/without") { id -> mac.started(id, "run3", "desk", kind = "retry"); mac.without(id, "out3"); mac.words(id, "m3", "Go for it after all."); mac.finished(id, "run3") }
+        rule.onAllNodesWithText("It clears")[1].performClick()
+        see("Next source"); rule.onNodeWithText("Next source").performClick()
+        see("Count it again"); rule.onNodeWithText("Count it again").performClick()
+        see("Go for it after all.")
     }
 
     @Test fun `Source can't be opened`() {
@@ -345,6 +357,8 @@ class OpenScreensTest {
         size(COVER)
         assertTrue("the page wasn't loaded again", web === webViews().single())
         gone("Reading this page with you")
+        rule.onNodeWithText("See the answer").performClick(); see("ask about the counterweight")
+        rule.onNodeWithContentDescription("Back").performClick(); see("See the answer")
         rule.onNodeWithContentDescription("Close the page").performClick(); rule.waitForIdle()
         until("the page to go") { webViews().isEmpty() }
         // Without a page beside it nothing of one is sent.
