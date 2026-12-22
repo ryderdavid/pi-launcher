@@ -1,0 +1,87 @@
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { z } from "zod";
+import { ModelsConfig } from "./models.ts";
+import { ServiceError } from "./util.ts";
+
+export const Config = z.strictObject({
+  port: z.number().int().min(0).max(65535).default(4310),
+  token: z.string().min(32),
+  dataDir: z.string(),
+  agentDir: z.string(),
+  rolesDir: z.string().optional(),
+  keysFile: z.string().optional(),
+  timeZone: z.string().default(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
+  /** Pi processes at once. One place is kept for the owner. */
+  workers: z.number().int().min(1).max(4).default(2),
+  dailyCapUsd: z.number().positive().default(25),
+  limits: z
+    .strictObject({
+      minutes: z.number().positive().default(10),
+      turns: z.number().int().positive().default(30),
+      maxMinutes: z.number().positive().default(120),
+      maxTurns: z.number().int().positive().default(300),
+      directPerRun: z.number().int().positive().default(20),
+      approvalDays: z.number().positive().default(7),
+    })
+    .prefault({}),
+  models: ModelsConfig,
+});
+export type Config = z.infer<typeof Config>;
+export type ConfigInput = z.input<typeof Config>;
+
+/** Resolves links in the part of the path that exists, so a link into ~/.pi is caught too. */
+export function realPath(path: string): string {
+  let existing = resolve(path);
+  const rest: string[] = [];
+  while (!existsSync(existing)) {
+    rest.unshift(existing.slice(dirname(existing).length).replace(/^\//, ""));
+    existing = dirname(existing);
+  }
+  return join(realpathSync(existing), ...rest);
+}
+
+const inside = (child: string, parent: string): boolean => {
+  const rel = relative(parent, child);
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+};
+
+export function assertApartFromStudio(paths: string[], home = homedir()): void {
+  const studio = realPath(join(home, ".pi"));
+  for (const path of paths) {
+    const real = realPath(path);
+    if (inside(real, studio) || inside(studio, real))
+      throw new ServiceError(500, "studio_path", `${path} is inside or around ${studio}, which belongs to Pi Studio. Choose another folder.`);
+  }
+}
+
+export function assertPrivate(file: string): void {
+  if ((statSync(file).mode & 0o077) !== 0)
+    throw new ServiceError(500, "file_open", `${file} can be read by other users. Run: chmod 600 ${file}`);
+}
+
+export function parseConfig(input: unknown, home = homedir()): Config {
+  const parsed = Config.safeParse(input);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]!;
+    throw new ServiceError(500, "config", `Config: ${issue.path.join(".") || "file"}: ${issue.message}`);
+  }
+  const config = parsed.data;
+  assertApartFromStudio([config.dataDir, config.agentDir], home);
+  return config;
+}
+
+export function loadConfig(file: string): Config {
+  assertPrivate(file);
+  return parseConfig(JSON.parse(readFileSync(file, "utf8")));
+}
+
+export type Keys = Record<string, string>;
+export function loadKeys(file: string | undefined): Keys {
+  if (!file || !existsSync(file)) return {};
+  assertPrivate(file);
+  return z.record(z.string(), z.string()).parse(JSON.parse(readFileSync(file, "utf8")));
+}
+
+export const defaultConfigFile = (): string => process.env.PI_LAUNCHER_CONFIG ?? join(homedir(), ".config", "pi-launcher", "config.json");

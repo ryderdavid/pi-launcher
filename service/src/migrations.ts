@@ -1,0 +1,60 @@
+// Append only. Each entry moves the database one version up; never change one that has shipped.
+export const MIGRATIONS: string[] = [
+  `
+CREATE TABLE jobs (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, role TEXT NOT NULL, work TEXT NOT NULL, prompt TEXT NOT NULL,
+  schedule TEXT NOT NULL, repeatable INTEGER NOT NULL DEFAULT 0, minutes REAL, turns INTEGER,
+  enabled INTEGER NOT NULL DEFAULT 1, next_due INTEGER, created_at INTEGER NOT NULL, deleted_at INTEGER
+) STRICT;
+CREATE INDEX jobs_due ON jobs(enabled, next_due);
+
+CREATE TABLE conversations (
+  id TEXT PRIMARY KEY, role TEXT NOT NULL, title TEXT, session_file TEXT, created_at INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE runs (
+  id TEXT PRIMARY KEY, job_id TEXT REFERENCES jobs(id), conversation_id TEXT NOT NULL REFERENCES conversations(id),
+  kind TEXT NOT NULL, lane TEXT NOT NULL, role TEXT NOT NULL, work TEXT NOT NULL, prompt TEXT NOT NULL, floor TEXT NOT NULL,
+  status TEXT NOT NULL, reason TEXT, minutes REAL NOT NULL, turn_limit INTEGER NOT NULL,
+  queued_at INTEGER NOT NULL, started_at INTEGER, ended_at INTEGER, pid INTEGER, pid_started TEXT,
+  route TEXT, host TEXT, cost REAL NOT NULL DEFAULT 0, cost_unknown INTEGER NOT NULL DEFAULT 0,
+  turns INTEGER NOT NULL DEFAULT 0, retries INTEGER NOT NULL DEFAULT 0, result TEXT,
+  card_id TEXT, continues TEXT, replaces TEXT
+) STRICT;
+CREATE INDEX runs_status ON runs(status, queued_at);
+CREATE UNIQUE INDEX runs_one_followup ON runs(card_id) WHERE kind='followup';
+CREATE UNIQUE INDEX runs_one_replacement ON runs(replaces) WHERE replaces IS NOT NULL;
+
+CREATE TABLE cards (
+  id TEXT PRIMARY KEY, run_id TEXT NOT NULL UNIQUE REFERENCES runs(id), status TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
+  digest TEXT NOT NULL, why TEXT, next TEXT, note TEXT, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, decided_at INTEGER
+) STRICT;
+CREATE INDEX cards_status ON cards(status);
+
+CREATE TABLE items (
+  id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), card_id TEXT REFERENCES cards(id), position INTEGER NOT NULL,
+  action TEXT NOT NULL, args TEXT NOT NULL, level TEXT NOT NULL, status TEXT NOT NULL, unknown_of TEXT, reason TEXT, result TEXT,
+  not_before INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX items_card ON items(card_id);
+CREATE INDEX items_status ON items(status);
+
+CREATE TABLE item_versions (
+  item_id TEXT NOT NULL REFERENCES items(id), version INTEGER NOT NULL, args TEXT NOT NULL, level TEXT NOT NULL, digest TEXT NOT NULL,
+  at INTEGER NOT NULL, PRIMARY KEY (item_id, version)
+) STRICT;
+
+CREATE TABLE proposals (
+  run_id TEXT NOT NULL REFERENCES runs(id), call_id TEXT NOT NULL, answer TEXT NOT NULL, PRIMARY KEY (run_id, call_id)
+) STRICT;
+
+CREATE TABLE levels (action TEXT PRIMARY KEY, level TEXT NOT NULL) STRICT;
+
+CREATE TABLE spending (
+  id INTEGER PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), day TEXT NOT NULL, route TEXT NOT NULL, cost REAL, at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX spending_day ON spending(day);
+
+CREATE TABLE requests (key TEXT PRIMARY KEY, answer TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+`,
+];

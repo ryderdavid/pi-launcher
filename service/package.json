@@ -1,0 +1,25 @@
+{
+  "name": "pi-launcher-service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Mac service behind the Pi launcher: durable jobs, approvals and conversations.",
+  "type": "module",
+  "engines": {
+    "node": ">=25"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "check": "tsc --noEmit -p .",
+    "test": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
+    "test:kill": "node --test --test-reporter=spec \"test/**/*.slow.ts\""
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "fastify": "5.12.10",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "25.9.13",
+    "typescript": "7.1.2"
+  }
+}
