@@ -12,6 +12,8 @@ import { type Core, dayOf } from "./core.ts";
 import { Evidence, label, type SourceView } from "./evidence.ts";
 import { LOCAL, localRoute, NO_MODEL } from "./local.ts";
 import { type ModelDefinition, routeName, type Work } from "./models.ts";
+import { limited } from "./grow.ts";
+import type { Report } from "./engine.ts";
 import type { FromPi, Open, ToolAnswer, ToolSpec, ToPi } from "./pi/protocol.ts";
 import { HAND_OVER, PROPOSE } from "./pi/protocol.ts";
 import { CARRY_ON, handover, outcomes, startAgain } from "./prompts.ts";
@@ -28,13 +30,13 @@ const PASSED_ON = ["PATH", "LANG", "TZ", "TMPDIR"];
 type NewRun = {
   id?: string; kind: RunKind; role: string; work: Work; prompt: string; jobId?: string | null; conversationId?: string; floor?: Level; lane?: Lane;
   /** What the owner doesn't count, for a new conversation. */ without?: string[];
-  minutes?: number | null; turns?: number | null; cardId?: string; continues?: string; replaces?: string; chatId?: string; said?: string | null; fromRun?: string | null; title?: string;
+  minutes?: number | null; turns?: number | null; cardId?: string; continues?: string; replaces?: string; chatId?: string; said?: string | null; fromRun?: string | null; title?: string; aboutJob?: string | null;
 };
 /** One Pi process. Its role, tools and conversation never change. */
 type Proc = {
   child: ChildProcess; role: Role; work: Work; allowed: Set<string>; open: Open; conversation: string | null; sessionFile: string | null; ready: boolean; live: Live | null;
   /** Nothing about it is special to one run, so another may use it. */
-  plain: boolean; bornAt: number; idle: NodeJS.Timeout | undefined; complaint: string; closed: Promise<void>;
+  plain: boolean; /** What its role may do has changed since. */ stale?: boolean; bornAt: number; idle: NodeJS.Timeout | undefined; complaint: string; closed: Promise<void>;
 };
 type Live = {
   run: RunRow; role: Role; proc: Proc; key: string; prompt: string; tools: Set<string>; stop: { status: RunStatus; reason: string } | null; timer: NodeJS.Timeout | undefined;
@@ -54,6 +56,10 @@ export type RunView = {
   turns: number; retries: number; card: string | null; canContinue: boolean;
 };
 
+/** Runs that can do one thing and nothing else. */
+const ONLY: Partial<Record<RunKind, { tools: string[]; actions: string[] }>> = { keep: { tools: [], actions: ["job.create"] }, change: { tools: [], actions: ["job.change"] }, grow: { tools: ["draft_ability"], actions: [] } };
+const SPECIAL: RunKind[] = ["keep", "change", "grow", "try"];
+
 const CAN_CONTINUE: RunStatus[] = ["timed_out", "turn_limit", "capped", "interrupted", "stopped", "failed"];
 
 export class Runs {
@@ -62,6 +68,10 @@ export class Runs {
   readonly evidence: Evidence;
   /** Called when something new was read for an answer. */
   found: (runId: string, source: SourceView) => void = () => {};
+  /** What the trial of a new ability may use. */
+  usesOfTrial: (runId: string) => string[] = () => [];
+  /** Told how each model did. */
+  report: (provider: string) => Report = () => () => {};
   /** Where Pi processes reach the service. Set once it is listening. */
   url = "";
   readonly #live = new Map<string, Live>();
@@ -99,7 +109,7 @@ export class Runs {
       db.insert("runs", {
         id, job_id: input.jobId ?? null, conversation_id: conversationId, kind: input.kind, lane: input.lane ?? (input.kind === "job" ? "schedule" : "owner"), role: role.name, work: input.work,
         prompt: input.prompt, floor: strictest(input.floor ?? role.floor, chat?.floor ?? undefined, ...before), status: "queued", minutes: Math.min(input.minutes ?? limits.minutes, limits.maxMinutes),
-        turn_limit: Math.min(input.turns ?? limits.turns, limits.maxTurns), queued_at: now(), card_id: input.cardId, continues: input.continues, replaces: input.replaces, said: input.said, from_run: input.fromRun,
+        turn_limit: Math.min(input.turns ?? limits.turns, limits.maxTurns), queued_at: now(), card_id: input.cardId, continues: input.continues, replaces: input.replaces, said: input.said, from_run: input.fromRun, about_job: input.aboutJob,
       });
     });
     this.#core.bus.emit("change", { kind: "run", id });
@@ -119,7 +129,7 @@ export class Runs {
     const already = db.get<{ id: string }>("SELECT id FROM runs WHERE continues=?", runId);
     if (already) return already.id;
     if (!CAN_CONTINUE.includes(run.status)) throw new ServiceError(409, "not_stopped", "This run wasn't cut off, so there is nothing to continue.");
-    return this.add({ kind: run.kind === "keep" ? "keep" : "continue", role: run.role, work: run.work, prompt: this.#wasHeard(run) ? CARRY_ON : run.prompt, jobId: run.job_id, conversationId: run.conversation_id, floor: run.floor, minutes: run.minutes, turns: run.turn_limit, continues: runId, fromRun: run.from_run, ...stays(run) });
+    return this.add({ kind: SPECIAL.includes(run.kind) ? run.kind : "continue", role: run.role, work: run.work, prompt: this.#wasHeard(run) ? CARRY_ON : run.prompt, jobId: run.job_id, conversationId: run.conversation_id, floor: run.floor, minutes: run.minutes, turns: run.turn_limit, continues: runId, aboutJob: run.about_job, fromRun: run.from_run, ...stays(run) });
   }
 
   /** Whether this run's message is in the saved conversation. If not, Pi must be told it again. */
@@ -181,16 +191,20 @@ export class Runs {
 
   #start(run: RunRow, routes: ModelDefinition[]): void {
     const { db, now, log } = this.#core;
-    const role = this.#core.roles.get(run.role)!;
+    const made = this.#core.roles.get(run.role)!;
+    const job = run.job_id ? db.get<JobRow>("SELECT * FROM jobs WHERE id=?", run.job_id) : undefined;
+    const uses = run.kind === "try" ? this.usesOfTrial(run.id) : job?.uses ? (JSON.parse(job.uses) as string[]) : null;
+    const role = uses ? limited(made, uses) : made;
+    const only = ONLY[run.kind] ?? null;
     const conversation = db.get<ConversationRow>("SELECT * FROM conversations WHERE id=?", run.conversation_id)!;
     const saved = conversation.session_file;
     const isNew = run.kind === "job" || !db.get("SELECT 1 FROM runs WHERE conversation_id=? AND id!=? AND started_at IS NOT NULL", conversation.id, run.id);
     const reopen = !isNew && saved !== null && existsSync(saved);
-    // The answer of a widget only looks. It has no way to propose anything.
-    const looks = run.job_id !== null && db.get("SELECT 1 FROM widgets WHERE job_id=?", run.job_id) !== undefined;
-    const plain = !looks && run.kind !== "keep" && this.#handedOver(run) === 0;
+    // The answer of a widget only looks, and so does a job the owner set to that. It has no way to propose anything.
+    const looks = job !== undefined && (job.alone === "look" || db.get("SELECT 1 FROM widgets WHERE job_id=?", job.id) !== undefined);
+    const plain = !looks && !uses && !SPECIAL.includes(run.kind) && this.#handedOver(run) === 0;
     const waiting = run.lane === "talk" && plain ? this.#idle(role, run.work, (p) => (isNew ? p.conversation === null : p.conversation === conversation.id)) : undefined;
-    const proc = waiting ?? this.#open(role, run.work, routes, { sessionFile: reopen ? saved : null, plain, only: run.kind === "keep" ? ["job.create"] : null, looks, canHandOver: !looks && this.#handedOver(run) < HANDOVERS });
+    const proc = waiting ?? this.#open(role, run.work, routes, { sessionFile: reopen ? saved : null, plain, only, looks: looks, quiet: looks || run.kind === "try", canHandOver: !looks && !uses && this.#handedOver(run) < HANDOVERS });
     clearTimeout(proc.idle);
     proc.conversation = conversation.id;
     const live: Live = {
@@ -221,7 +235,7 @@ export class Runs {
   }
 
   #idle(role: Role, work: Work, fits: (proc: Proc) => boolean): Proc | undefined {
-    return [...this.#procs].find((p) => p.plain && !p.live && p.child.exitCode === null && !p.child.killed && p.role.name === role.name && p.work === work && Date.now() - p.bornAt < OLDEST_MS && fits(p));
+    return [...this.#procs].find((p) => p.plain && !p.stale && !p.live && p.child.exitCode === null && !p.child.killed && p.role.name === role.name && p.work === work && Date.now() - p.bornAt < OLDEST_MS && fits(p));
   }
 
   /** The owner is about to speak: have a process ready for them. */
@@ -229,26 +243,34 @@ export class Runs {
     const role = this.#core.roles.get(roleName);
     const routes = role && !this.#closed && this.url ? this.#affordable(work) : [];
     if (!role || !routes.length || this.#idle(role, work, (p) => p.conversation === null)) return;
-    this.#rest(this.#open(role, work, routes, { sessionFile: null, plain: true, only: null, looks: false, canHandOver: true }));
+    this.#rest(this.#open(role, work, routes, { sessionFile: null, plain: true, only: null, looks: false, quiet: false, canHandOver: true }));
+  }
+  /** Lets go of the processes that wait, because what a role may do has changed. The next words get a new one. */
+  renew(): void {
+    for (const proc of this.#procs) {
+      proc.stale = true;
+      if (!proc.live) proc.child.kill("SIGKILL");
+    }
   }
   /** Keeps one process waiting for a while, and lets go of any other that waits. */
   #rest(proc: Proc): void {
     for (const other of this.#procs) if (other !== proc && !other.live) other.child.kill("SIGKILL");
     clearTimeout(proc.idle);
+    if (proc.stale) return void proc.child.kill("SIGKILL");
     proc.idle = setTimeout(() => !proc.live && proc.child.kill("SIGKILL"), STAY_MS).unref();
   }
 
-  #open(role: Role, work: Work, routes: ModelDefinition[], how: { sessionFile: string | null; plain: boolean; only: string[] | null; /** Reads and answers, and nothing else. */ looks: boolean; canHandOver: boolean }): Proc {
+  #open(role: Role, work: Work, routes: ModelDefinition[], how: { sessionFile: string | null; plain: boolean; only: { tools: string[]; actions: string[] } | null; /** Reads and answers, and nothing else. */ looks: boolean; /** Leaves the owner's Now screen alone. */ quiet: boolean; canHandOver: boolean }): Proc {
     const { config, now, log } = this.#core;
     const env: NodeJS.ProcessEnv = { HOME: config.agentDir, PI_OFFLINE: "1" };
     for (const name of PASSED_ON) if (process.env[name] !== undefined) env[name] = process.env[name];
     const sessions = join(config.dataDir, "sessions");
-    const specs: ToolSpec[] = (how.only ? [] : role.tools.filter((name) => !how.looks || name !== "show_on_now")).map((name) => {
+    const specs: ToolSpec[] = (how.only ? how.only.tools : role.tools.filter((name) => !how.quiet || name !== "show_on_now")).map((name) => {
       const tool = this.#core.tools.get(name);
       if (!tool) throw new Error(`Role ${role.name} lists the tool ${name}, which does not exist.`);
       return { name, description: tool.description, parameters: jsonSchema(tool.schema) };
     });
-    const actions = how.looks ? [] : (how.only ?? role.actions);
+    const actions = how.looks ? [] : (how.only ? how.only.actions : role.actions);
     if (actions.length) specs.push(this.approvals.toolFor(actions));
     const others = how.only || !how.canHandOver ? [] : (role.handsTo ?? []).map((name) => this.#core.roles.get(name)).filter((other) => other !== undefined);
     if (others.length) specs.push(handOverTool(others));
@@ -344,6 +366,8 @@ export class Runs {
         live.lastStop = event.stop;
         const route = event.route.startsWith(`${LOCAL}:`) && live.local ? `${LOCAL}:${live.local}` : event.route;
         if (event.text) live.text = event.text;
+        const provider = event.route.slice(0, event.route.indexOf(":"));
+        if (provider !== LOCAL && event.stop !== "aborted") this.report(provider)(event.error ? (/(?<!\d)40[13](?!\d)/.test(event.error) ? "key" : "away") : null);
         db.tx(() => {
           db.insert("spending", { run_id: run.id, day: dayOf(now(), config.timeZone), route, cost: event.cost, at: now() });
           db.run("UPDATE runs SET cost=cost+?, cost_unknown=max(cost_unknown,?), route=?, host=? WHERE id=?", event.cost ?? 0, event.cost === null && !event.error ? 1 : 0, route, route === event.route ? event.host : null, run.id);

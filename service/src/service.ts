@@ -4,7 +4,14 @@ import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { Actions, type Action } from "./actions/types.ts";
 import { listAdd, outboxAppend } from "./actions/files.ts";
-import { jobCreate } from "./actions/jobs.ts";
+import { Access, assertAllListed } from "./access.ts";
+import { jobChange, jobCreate, seeJobs } from "./actions/jobs.ts";
+import { Changes, type Moved } from "./changes.ts";
+import { Engine, Health, type Line, nameOfKey } from "./engine.ts";
+import { DRAFT, Grow } from "./grow.ts";
+import { changeSettings, settings } from "./settings.ts";
+import { Skills } from "./skills.ts";
+import { MailWatch } from "./watch.ts";
 import { buildApi } from "./api.ts";
 import { showBlocks } from "./chat/blocks.ts";
 import { Chats } from "./chat/chats.ts";
@@ -19,7 +26,7 @@ import { showWhy } from "./evidence.ts";
 import { Feed } from "./feed.ts";
 import { Phones } from "./phones.ts";
 import { firebaseSender, Push, type Sender } from "./push.ts";
-import { type Role, Roles } from "./roles.ts";
+import { adviceWithout, type Role, Roles } from "./roles.ts";
 import { NEED_FASTMAIL, NEED_HOUSE, NEED_SEARCH, NEED_SERVERS, ROLES } from "./roster.ts";
 import { Brief } from "./brief.ts";
 import { calendarActions } from "./actions/calendar.ts";
@@ -77,6 +84,14 @@ export class Service {
   readonly evenings: Evenings;
   readonly connected: Connected;
   readonly widgets: Widgets;
+  readonly changes: Changes;
+  readonly access: Access;
+  readonly skills: Skills;
+  readonly grow: Grow;
+  readonly engine: Engine;
+  readonly #mails: MailWatch;
+  readonly #health: Health;
+  readonly #zone: string;
   readonly handsOff: () => boolean;
   readonly api: FastifyInstance;
   readonly #tickMs: number;
@@ -86,24 +101,27 @@ export class Service {
   url = "";
 
   constructor(options: Options) {
-    const { config } = options;
+    // The time zone follows the phone, so this one is our own copy.
+    const config: Config = { ...options.config };
+    this.#zone = config.timeZone;
     for (const dir of [config.dataDir, config.agentDir, join(config.dataDir, "sessions")]) mkdirSync(dir, { recursive: true, mode: 0o700 });
     const now = options.now ?? Date.now;
     this.handsOff = options.handsOff ?? (() => false);
     const { fastmail: mailKey } = options.keys ?? {};
-    const fastmail = new Fastmail(mailKey ? new Mcp("Fastmail", config.fastmailUrl, mailKey, this.handsOff) : undefined, config.timeZone);
+    const health = (this.#health = new Health(() => this.core));
+    const mailMcp = mailKey ? new Mcp("Fastmail", config.fastmailUrl, mailKey, this.handsOff, undefined, health.on("mail")) : undefined;
+    const fastmail = new Fastmail(mailMcp, config);
     const searchKey = options.keys?.openrouter;
     const search = config.search && searchKey ? [searchWeb(config.search.url, searchKey, config.search.model)] : [];
     const { homeAssistant, localModels } = config;
-    this.house = new House(homeAssistant?.url, options.keys?.homeassistant, this.handsOff);
-    this.connected = new Connected(() => this.core, new Map(Object.entries(config.servers).map(([name, { url, key }]) => [name, new Mcp(name, url, key ? options.keys?.[key] : undefined, this.handsOff)])));
+    this.house = new House(homeAssistant?.url, options.keys?.homeassistant, this.handsOff, undefined, health.on("house"));
+    this.connected = new Connected(() => this.core, new Map(Object.entries(config.servers).map(([name, { url, key }]) => [name, new Mcp(name, url, key ? options.keys?.[key] : undefined, this.handsOff, undefined, health.on(`server:${name}`))])));
+    this.skills = new Skills(() => this.core, () => this.changes, () => this.jobs, () => this.runs);
     const here = (name: string) => (this.house.connected || !NEED_HOUSE.includes(name)) && (this.connected.any || !NEED_SERVERS.includes(name)) && (fastmail.connected || !NEED_FASTMAIL.includes(name)) && (search.length > 0 || !NEED_SEARCH.includes(name));
     const missing = [...NEED_HOUSE, ...NEED_SERVERS, ...NEED_FASTMAIL, ...NEED_SEARCH].filter((name) => !here(name));
-    /** Advice about something that isn't connected would only lead Pi to try it. */
-    const withoutMissing = (about: string) => about.split("\n").filter((line) => !missing.some((name) => line.includes(name))).join("\n");
-    const roles = (options.roles ?? ROLES).map((role) => ({ ...role, tools: role.tools.filter(here), actions: role.actions.filter(here), about: withoutMissing(role.about) }));
+    const roles = (options.roles ?? ROLES).map((role) => ({ ...role, tools: role.tools.filter(here), actions: role.actions.filter(here), about: adviceWithout(role.about, missing) }));
     this.core = {
-      config, keys: options.keys ?? {}, models: new Models(config.models, localModels?.work), local: localModels ? new Local(localModels) : undefined, actions: new Actions([...(options.actions ?? [outboxAppend, listAdd]), ...mailActions(fastmail), ...calendarActions(fastmail, config.timeZone), houseAction(this.house, { lights: homeAssistant?.lights ?? [], heat: homeAssistant?.heat }), this.connected.action(), jobCreate(() => this.jobs, config.timeZone, roles.map((role) => role.name))]), tools: new Tools([...(options.tools ?? [readPage]), ...search, ...mailTools(fastmail, now, config.timeZone), ...houseTools(this.house), ...this.connected.tools(), showOnNow((role, news) => this.feed.tell(role, news)), showBlocks((run, blocks) => this.chats.show(run, blocks), (block) => this.brief.fill(block)), showWhy(() => this.runs.evidence, () => this.core, (run, why) => this.chats.why(run, why))]),
+      config, keys: options.keys ?? {}, models: new Models(config.models, localModels?.work), local: localModels ? new Local(localModels) : undefined, actions: new Actions([...(options.actions ?? [outboxAppend, listAdd]), ...mailActions(fastmail), ...calendarActions(fastmail, config), houseAction(this.house, { lights: homeAssistant?.lights ?? [], heat: homeAssistant?.heat }), this.connected.action(), jobCreate(() => this.jobs, config, roles.map((role) => role.name)), jobChange(() => this.jobs, () => this.changes, config)]), tools: new Tools([...(options.tools ?? [readPage]), ...search, ...mailTools(fastmail, now, config), ...houseTools(this.house), ...this.connected.tools(), seeJobs(() => this.jobs), this.skills.tool(), { ...DRAFT, run: (args, context) => this.grow.tool().run(args, context) }, showOnNow((role, news) => this.feed.tell(role, news)), showBlocks((run, blocks) => this.chats.show(run, blocks), (block) => this.brief.fill(block)), showWhy(() => this.runs.evidence, () => this.core, (run, why) => this.chats.why(run, why))]),
       roles: new Roles(roles), log: options.log ?? createLog(), bus: newBus(), now, checkProof: options.checkProof ?? ((proof, about) => this.phones.checkProof(proof, about)),
       db: new Db(join(config.dataDir, "launcher.db")),
     };
@@ -116,12 +134,32 @@ export class Service {
     this.runs = new Runs(this.core, options.processFile);
     this.approvals = new Approvals(this.core, ({ from, cardId, prompt }) => this.runs.followUp(from, cardId, prompt));
     this.runs.approvals = this.approvals;
-    this.jobs = new Jobs(this.core, this.runs);
+    this.changes = new Changes(this.core);
+    this.jobs = new Jobs(this.core, this.runs, this.changes);
+    this.jobs.canStart = (schedule) => (schedule.kind === "mail" && !fastmail.connected ? "Mail isn't connected on your Mac, so a mail can't start this." : schedule.kind === "sun" && !settings(this.core).home ? "Pi doesn't know where home is, so it can't tell sunset. Connect Home Assistant on your Mac first." : undefined);
+    this.access = new Access(this.core, this.changes, this.connected, this.skills, here);
+    if (!options.actions) assertAllListed(this.core.actions);
+    this.core.roles.now = (role) => this.access.role(role);
+    this.core.models.backup = () => settings(this.core).backup;
+    this.changes.moved = (tables, rows) => this.#moved(tables, rows);
+    this.#mails = new MailWatch(this.core, this.jobs, fastmail);
+    this.core.config.timeZone = settings(this.core).timeZone ?? this.#zone;
     this.widgets = new Widgets(this.core, this.jobs, this.runs);
-    this.widgets.route = (question) => route(question, (name) => this.core.roles.get(name));
+    this.widgets.route = (question) => route(question, (name) => this.awake(name));
+    this.grow = new Grow({ core: this.core, access: this.access, changes: this.changes, jobs: this.jobs, runs: this.runs, skills: this.skills, widgets: this.widgets });
+    this.runs.usesOfTrial = (run) => this.grow.usesOfTrial(run);
+    this.runs.report = (provider) => (problem) => health.on(`model:${provider}`)(problem === null ? null : problem === "key" ? `${nameOfKey(provider)} no longer accepts the key on the Mac.` : `${nameOfKey(provider)} didn't answer the last time.`, problem === "key");
+    const lines: Line[] = [
+      ...(mailMcp ? [{ id: "mail", title: "Mail and calendar", key: "fastmail", page: "https://app.fastmail.com/settings/security", check: () => mailMcp.tools() }] : []),
+      ...(this.house.connected ? [{ id: "house", title: "Home Assistant", key: "homeassistant", page: homeAssistant!.phoneUrl ? `${homeAssistant!.phoneUrl.replace(/\/$/, "")}/profile/security` : null, check: () => this.house.states() }] : []),
+      ...this.connected.names().map((name) => ({ id: `server:${name}`, title: name, key: config.servers[name]!.key ?? null, page: null, check: () => this.connected.look(name) })),
+    ];
+    this.engine = new Engine({ core: this.core, runs: this.runs, changes: this.changes, health, lines, handsOff: this.handsOff });
+    this.access.problem = (service) => this.engine.problem(service === "calendar" ? "mail" : service);
     this.evenings = new Evenings(this.core, this.house, this.jobs);
     this.phones = new Phones(this.core);
     this.chats = new Chats(this.core, this.runs);
+    this.chats.awake = (name) => this.awake(name);
     this.runs.found = (run, source) => this.chats.found(run, source.n);
     this.feed = new Feed(this.core, this.approvals, this.runs, (chat) => this.chats.watched(chat));
     this.brief = new Brief(this.core, this.jobs, this.runs, this.approvals, fastmail);
@@ -131,6 +169,40 @@ export class Service {
     this.feed.wake = (subject, loud) => push.wake(subject, loud);
     this.api = buildApi(this);
     this.#tickMs = options.tickMs ?? 30_000;
+  }
+
+  /** A role that Pi may pick by itself. One that is switched off still answers when the owner asks it by name. */
+  awake(name: string): Role | undefined {
+    return settings(this.core).rolesOff.includes(name) ? undefined : this.core.roles.get(name);
+  }
+  /** What follows from a change, or from taking one back. */
+  #moved(tables: Set<string>, rows: Moved[]): void {
+    const jobs = rows.filter((r) => r.table === "jobs").map((r) => r.row.id as string);
+    if (jobs.length) {
+      // Other changes leave its rhythm alone.
+      this.jobs.retime(rows.filter((r) => r.table === "jobs" && r.columns.some((c) => ["schedule", "enabled", "deleted_at"].includes(c))).map((r) => r.row.id as string));
+      for (const id of jobs) this.core.bus.emit("change", { kind: "job", id });
+    }
+    if (["access", "levels", "skills", "connected_tools", "meta"].some((table) => tables.has(table))) this.runs.renew();
+    if (tables.has("meta")) queueMicrotask(() => this.runs.pump());
+  }
+  /** Times of day are meant where the phone is. */
+  setZone(timeZone: string): void {
+    if (this.core.config.timeZone === timeZone) return;
+    this.core.config.timeZone = changeSettings(this.core, { timeZone }).timeZone ?? this.#zone;
+    this.jobs.retime();
+  }
+  /** Where home is, for sunset. It hardly ever changes. */
+  async #findHome(): Promise<void> {
+    if (!this.house.connected) return;
+    const zone = (await this.house.state("zone.home").catch(() => undefined))?.attributes;
+    if (this.#stopped) return;
+    if (typeof zone?.latitude !== "number" || typeof zone.longitude !== "number") return;
+    const [lat, lon] = [Math.round(zone.latitude * 100) / 100, Math.round(zone.longitude * 100) / 100];
+    const { home } = settings(this.core);
+    if (home?.lat === lat && home.lon === lon) return;
+    changeSettings(this.core, { home: { lat, lon } });
+    this.jobs.retime();
   }
 
   /** What a phone needs to reach the house by itself, so lights and locks work with this Mac off. */
@@ -150,6 +222,8 @@ export class Service {
     this.url = await this.api.listen({ host: "127.0.0.1", port: this.core.config.port });
     this.runs.url = this.url;
     this.core.log("started", { port: Number(new URL(this.url).port) });
+    this.skills.sync();
+    void this.#findHome();
     this.tick();
     this.#timer = setInterval(() => this.tick(), this.#tickMs);
     return this;
@@ -160,6 +234,7 @@ export class Service {
     this.approvals.expireOld();
     this.approvals.due();
     this.jobs.tick();
+    this.#mails.tick();
     this.runs.pump();
     this.feed.tick();
     this.reading.tick();
@@ -167,6 +242,9 @@ export class Service {
     if (this.core.now() - this.#tidied > 3_600_000) {
       this.#tidied = this.core.now();
       this.runs.tidy();
+      this.skills.sync();
+      void this.#findHome();
+      this.core.db.run("DELETE FROM changes WHERE at<?", this.core.now() - 30 * 86_400_000);
     }
   }
 
@@ -178,10 +256,12 @@ export class Service {
     clearInterval(this.#timer);
     await this.runs.close();
     await this.reading.close();
+    await this.#mails.close();
     await this.approvals.close();
     this.chats.close();
     this.feed.close();
     await this.api.close();
+    this.#health.closed = true;
     this.core.db.close();
     this.core.log("stopped");
   }

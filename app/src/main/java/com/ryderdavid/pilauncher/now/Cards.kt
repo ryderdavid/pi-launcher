@@ -72,7 +72,7 @@ import kotlinx.coroutines.delay
 class NowActions(
     val connect: () -> Unit = {}, val open: (Entry) -> Unit = {}, val yes: (Entry, Choice) -> Unit = { _, _ -> }, val no: (Entry, String?) -> Unit = { _, _ -> }, val takeBack: (Entry) -> Unit = {},
     val undo: (Item) -> Unit = {}, val stop: (Item) -> Unit = {}, val settle: (Item, String) -> Unit = { _, _ -> }, val carryOn: (Entry) -> Unit = {}, val stopRun: (Entry) -> Unit = {},
-    val allDone: () -> Unit = {}, val hush: () -> Unit = {},
+    val allDone: () -> Unit = {}, val hush: () -> Unit = {}, /** Opens a job that Pi keeps doing. */ val job: ((String) -> Unit)? = null,
 )
 
 /** The buttons for something that may or may not have happened. */

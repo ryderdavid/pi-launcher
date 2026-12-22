@@ -25,10 +25,10 @@ const PAGE = 50;
 
 export class Fastmail {
   readonly #mcp: Mcp | undefined;
-  readonly #timeZone: string;
-  constructor(mcp: Mcp | undefined, timeZone: string) {
+  readonly #zone: { timeZone: string };
+  constructor(mcp: Mcp | undefined, zone: { timeZone: string }) {
     this.#mcp = mcp;
-    this.#timeZone = timeZone;
+    this.#zone = zone;
   }
   get connected(): boolean {
     return this.#mcp !== undefined;
@@ -67,13 +67,13 @@ export class Fastmail {
     const own = await this.own();
     const found = new Map<string, Event>();
     // Asked from earlier on, because the server only looks at when something starts.
-    let after = toLocal(from - 14 * DAY, this.#timeZone);
-    const before = toLocal(to, this.#timeZone);
+    let after = toLocal(from - 14 * DAY, this.#zone.timeZone);
+    const before = toLocal(to, this.#zone.timeZone);
     for (let page = 0; page < 20; page++) {
       const raw: any[] = (await this.#line.read("search_events", { after: `${after}:00`, before: `${before}:00`, limit: PAGE }, signal)) ?? [];
       // What the owner said no to is not in their day.
       for (const e of raw) if (!(e.participants ?? []).some((p: any) => p.status === "declined" && own.includes(String(p.email).toLowerCase()))) found.set(e.id, this.#event(e, own));
-      const last = raw.length < PAGE ? undefined : raw.map((e) => toLocal(this.#event(e, own).start, this.#timeZone)).sort().at(-1);
+      const last = raw.length < PAGE ? undefined : raw.map((e) => toLocal(this.#event(e, own).start, this.#zone.timeZone)).sort().at(-1);
       if (!last || last <= after) break;
       after = last;
     }
@@ -82,12 +82,12 @@ export class Fastmail {
   #event(e: any, own: string[]): Event {
     const allDay = e.isAllDay === true;
     // An all-day event has no time zone: it is the owner's own day.
-    const start = fromLocal(allDay ? `${String(e.start).slice(0, 10)}T00:00` : String(e.start).slice(0, 16), allDay ? this.#timeZone : e.timeZone || this.#timeZone);
+    const start = fromLocal(allDay ? `${String(e.start).slice(0, 10)}T00:00` : String(e.start).slice(0, 16), allDay ? this.#zone.timeZone : e.timeZone || this.#zone.timeZone);
     const place = (e.locations ?? [])[0];
     const link = (e.virtualLocations ?? [])[0];
     const long = duration(e.duration);
     return {
-      id: e.id, title: e.title || "(no title)", start, end: allDay ? fromLocal(`${toLocal(start + (long || DAY) + DAY / 4, this.#timeZone).slice(0, 10)}T00:00`, this.#timeZone) : start + long, allDay,
+      id: e.id, title: e.title || "(no title)", start, end: allDay ? fromLocal(`${toLocal(start + (long || DAY) + DAY / 4, this.#zone.timeZone).slice(0, 10)}T00:00`, this.#zone.timeZone) : start + long, allDay,
       where: (typeof place === "string" ? place : place?.name) || null, link: (typeof link === "string" ? link : link?.uri) || null, guests: people(e.participants).filter((p) => !own.includes(p.email.toLowerCase())), note: e.description ?? "",
     };
   }
@@ -111,10 +111,10 @@ export class Fastmail {
   }
   async addEvent(event: { title: string; start: string; minutes: number; allDay: boolean; where?: string | undefined; note?: string | undefined; guests?: Person[] | undefined }): Promise<{ id: string | null }> {
     const { title, start, minutes, allDay, where, note, guests } = event;
-    return { id: idOf(await this.#line.write("create_event", { title, ...times(start, minutes, allDay, this.#timeZone), ...(where ? { location: where } : {}), ...(note ? { description: note } : {}), ...(guests?.length ? { participants: guests } : {}) })) };
+    return { id: idOf(await this.#line.write("create_event", { title, ...times(start, minutes, allDay, this.#zone.timeZone), ...(where ? { location: where } : {}), ...(note ? { description: note } : {}), ...(guests?.length ? { participants: guests } : {}) })) };
   }
   async changeEvent(id: string, change: { title?: string | undefined; start: string; minutes: number; allDay: boolean; where?: string | undefined }): Promise<void> {
-    await this.#line.write("update_event", { id, ...times(change.start, change.minutes, change.allDay, this.#timeZone), ...(change.title ? { title: change.title } : {}), ...(change.where !== undefined ? { location: change.where } : {}) });
+    await this.#line.write("update_event", { id, ...times(change.start, change.minutes, change.allDay, this.#zone.timeZone), ...(change.title ? { title: change.title } : {}), ...(change.where !== undefined ? { location: change.where } : {}) });
   }
   async removeEvent(id: string): Promise<void> {
     await this.#line.write("delete_event", { id });

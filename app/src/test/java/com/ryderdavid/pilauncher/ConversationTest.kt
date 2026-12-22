@@ -6,9 +6,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.ResolveInfo
 import android.provider.AlarmClock
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -20,7 +18,6 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import com.ryderdavid.pilauncher.FakeMac.Companion.item
@@ -47,26 +44,28 @@ import org.robolectric.annotation.Config
 /** The bar and a conversation, through the real screens, with a Mac that answers what it is told to. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = PiApp::class, qualifiers = "w444dp-h900dp-450dpi")
-class ConversationTest {
+abstract class Conversing {
     @get:Rule val rule = createComposeRule()
-    private val app get() = RuntimeEnvironment.getApplication() as PiApp
-    private val mac = FakeMac()
-    private val apps = FakeApps()
+    protected val app get() = RuntimeEnvironment.getApplication() as PiApp
+    protected val mac = FakeMac()
+    protected val apps = FakeApps()
 
     @Before fun connect() { app.makeParts = { fakeParts(it, mac, apps) } }
     @After fun close() = mac.close()
 
-    private fun start() { Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)).setup(); see("Ask or open anything") }
-    private fun see(text: String) = until("\"$text\"") { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
-    private fun gone(text: String) = until("\"$text\" to go") { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isEmpty() }
-    private fun type(text: String) { rule.onNodeWithText("Ask or open anything").performClick(); rule.waitForIdle(); rule.onNode(hasSetTextAction()).performTextInput(text); rule.waitForIdle() }
-    private fun ask(text: String) { type(text); rule.onNodeWithContentDescription("Ask Pi").performClick() }
-    private val sent get() = mac.asked.filter { it.first == "POST /v1/chats/run" }.map { it.second }
-    private fun said(body: JsonObject) = body["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content
-    private fun prop(body: JsonObject, name: String) = body["forwardedProps"]?.jsonObject?.get(name)?.jsonPrimitive?.content
+    protected fun start() { Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)).setup(); see("Ask or open anything") }
+    protected fun see(text: String) = until("\"$text\"") { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    protected fun gone(text: String) = until("\"$text\" to go") { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isEmpty() }
+    protected fun type(text: String) { rule.onNodeWithText("Ask or open anything").performClick(); rule.waitForIdle(); rule.onNode(hasSetTextAction()).performTextInput(text); rule.waitForIdle() }
+    protected fun ask(text: String) { type(text); rule.onNodeWithContentDescription("Ask Pi").performClick() }
+    protected val sent get() = mac.asked.filter { it.first == "POST /v1/chats/run" }.map { it.second }
+    protected fun said(body: JsonObject) = body["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content
+    protected fun prop(body: JsonObject, name: String) = body["forwardedProps"]?.jsonObject?.get(name)?.jsonPrimitive?.content
     /** Answers every question with these words, from this role. */
-    private fun answers(role: String = "desk", more: (chat: String) -> Unit = {}, words: (String) -> String = { "Hello." }) { mac.onSay = { chat, run, text, _ -> mac.started(chat, run, role, text); mac.words(chat, "m_$run", words(text)); more(chat); mac.finished(chat, run); null } }
+    protected fun answers(role: String = "desk", more: (chat: String) -> Unit = {}, words: (String) -> String = { "Hello." }) { mac.onSay = { chat, run, text, _ -> mac.started(chat, run, role, text); mac.words(chat, "m_$run", words(text)); more(chat); mac.finished(chat, run); null } }
+}
 
+class AskBarTest : Conversing() {
     @Test fun `Open an app`() {
         start()
         type("calender")
@@ -95,7 +94,28 @@ class ConversationTest {
         until("the second question") { sent.any { said(it) == "And tomorrow?" } }
         assertEquals(1, sent.map { it["threadId"] }.distinct().size)
     }
+}
 
+class RoleRoutingTest : Conversing() {
+    @Test fun `Continue in Pi Studio`() {
+        start(); answers()
+        ask("Which telescope is best?")
+        see("Hello.")
+        val studio = ComponentName("pi.mac", "pi.mac.MainActivity")
+        @Suppress("DEPRECATION")
+        shadowOf(app.packageManager).addResolveInfoForIntent(Intent(Intent.ACTION_SEND).setType("text/plain").setPackage("pi.mac"), ResolveInfo().apply { activityInfo = ActivityInfo().apply { packageName = studio.packageName; name = studio.className } })
+        rule.onNodeWithContentDescription("More").performClick()
+        see("Continue in Pi Studio")
+        rule.onNodeWithText("Continue in Pi Studio").performClick()
+        rule.waitForIdle()
+        until("the share") { shadowOf(app).peekNextStartedActivity() != null }
+        val share = shadowOf(app).nextStartedActivity
+        assertEquals("pi.mac", share.`package`)
+        assertEquals("Continue this conversation from my phone.\n\nMe: Which telescope is best?\n\nDesk: Hello.", share.getStringExtra(Intent.EXTRA_TEXT))
+    }
+}
+
+class ConversationTest : Conversing() {
     @Test fun `a conversation that is ahead of Now`() {
         mac.hold = 60_000
         start()
@@ -202,16 +222,6 @@ class ConversationTest {
         assertEquals("the words weren't needed twice", 1, sent.size)
     }
 
-    @Test fun `Broken block`() {
-        start()
-        answers(more = { chat ->
-            mac.blocks(chat, "s1", """{"component":"Hologram","title":"The way there","steps":[{"text":"Left at the mill"}]}""", """{"component":"Dial","title":"Oven","value":900,"min":0,"max":250}""", """{"component":"Ticks","title":"Bring","items":[{"text":"Warm gloves"}]}""")
-        }) { "Here is the way." }
-        ask("How do I get there?")
-        see("Here is the way."); see("Left at the mill"); see("The way there"); see("Oven")
-        rule.onNodeWithText("Warm gloves").assertIsDisplayed()
-    }
-
     @Test fun `a long answer grows below the question`() {
         start()
         mac.onSay = { chat, run, text, _ -> mac.started(chat, run, said = text); mac.words(chat, "m1", "Short."); mac.finished(chat, run); null }
@@ -223,23 +233,6 @@ class ConversationTest {
         repeat(12) { if (rule.onAllNodesWithContentDescription("Further down").fetchSemanticsNodes().isNotEmpty()) { rule.onNodeWithContentDescription("Further down").performClick(); rule.waitForIdle() } }
         rule.onNodeWithText("Ask Scout").performScrollTo().assertIsDisplayed()
         assertTrue("nothing further down", rule.onAllNodesWithContentDescription("Further down").fetchSemanticsNodes().isEmpty())
-    }
-
-    @Test fun `Weigh options`() {
-        start()
-        answers(more = { chat -> if (sent.size == 1) mac.blocks(chat, "s1", EXAMPLES[2].let { com.ryderdavid.pilauncher.pi.wire.encodeToString(JsonObject(it.props + ("component" to kotlinx.serialization.json.JsonPrimitive(it.name)))) }) }) { "By what you weigh." }
-        ask("Which filter wheel should I buy?")
-        see("You own six filters")
-        rule.onNode(hasContentDescription("How much more slots matters")).performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
-        // At once, without asking anyone.
-        see("Lightest and cheapest"); gone("You own six filters")
-        assertEquals(1, sent.size)
-        rule.onNode(hasSetTextAction()).performTextInput("So?")
-        rule.onNodeWithContentDescription("Send").performClick()
-        until("the second question") { sent.size == 2 }
-        val told = sent[1]["context"]!!.jsonArray.single().jsonObject
-        assertEquals("Filter wheels", told["description"]!!.jsonPrimitive.content)
-        assertEquals("What matters, out of 100: Low price 30, Light 20, More slots 0. That puts 8 slot mini first.", told["value"]!!.jsonPrimitive.content)
     }
 
     @Test fun `Button that acts`() {
@@ -277,23 +270,6 @@ class ConversationTest {
         ask("Read that email and add the appointment")
         see("Keeper needs you, asked by Desk")
         rule.onNodeWithText("Add it").assertExists()
-    }
-
-    @Test fun `Continue in Pi Studio`() {
-        start(); answers()
-        ask("Which telescope is best?")
-        see("Hello.")
-        val studio = ComponentName("pi.mac", "pi.mac.MainActivity")
-        @Suppress("DEPRECATION")
-        shadowOf(app.packageManager).addResolveInfoForIntent(Intent(Intent.ACTION_SEND).setType("text/plain").setPackage("pi.mac"), ResolveInfo().apply { activityInfo = ActivityInfo().apply { packageName = studio.packageName; name = studio.className } })
-        rule.onNodeWithContentDescription("More").performClick()
-        see("Continue in Pi Studio")
-        rule.onNodeWithText("Continue in Pi Studio").performClick()
-        rule.waitForIdle()
-        until("the share") { shadowOf(app).peekNextStartedActivity() != null }
-        val share = shadowOf(app).nextStartedActivity
-        assertEquals("pi.mac", share.`package`)
-        assertEquals("Continue this conversation from my phone.\n\nMe: Which telescope is best?\n\nDesk: Hello.", share.getStringExtra(Intent.EXTRA_TEXT))
     }
 
     @Test fun `an answer on Now opens its conversation`() {

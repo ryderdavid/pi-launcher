@@ -1,7 +1,7 @@
 // The real service with the scripted model, for trying the app on a device. Nothing here is real:
 // no keys, no network, a temporary folder. Usage: node test/demo.ts [port]
 // It prints a pairing link, and then takes one command on each line: link, card, two, move, door, direct, live, slow, change, revoke, status, quit.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -86,10 +86,23 @@ const answers: Record<string, () => unknown> = {
   page: () => world.model.script(words("In short: this page is an example that anyone may use in documents. There is nothing to buy and nothing to decide.")),
   long: () => world.model.script(words("Once upon a time there was a telescope that nobody had used for years. ".repeat(30), 120)),
   all: () => world.model.script({ tools: [show("Slots", "Pick", "Dial")] }, words("Three to try.")),
+  earlier: async () => {
+    const job = (await world.call("GET", "/v1/jobs")).find((j: any) => j.title === "Parcels");
+    world.model.script({ tools: [propose([{ action: "job.change", args: { job: job.id, when: { kind: "daily", time: "08:30", days: [1, 2, 3, 4, 5, 6, 7] } } }])] }, words("Done."));
+  },
+  teach: () => world.model.script({ delayMs: 900, tools: [use("draft_ability", {
+    title: "Windows at sunset", role: "keeper", about: "Looks at every window at sunset and tells you which are open.", steps: "Look at the house. Name the windows that are open. Put closing them on the list.",
+    when: { kind: "sun", event: "sunset", offset: 0 }, uses: [{ name: "look_at_house", for: "see which windows are open" }, { name: "list.add", for: "remind you to close them" }],
+  })] }, words("There it is.")),
+  teachmore: () => world.model.script({ tools: [use("draft_ability", {
+    title: "Bills in the house", role: "keeper", about: "Turns the porch light on when a bill comes.", steps: "Look for bills.",
+    when: { kind: "request" }, uses: [{ name: "search_mail", for: "find bills" }, { name: "house.do", for: "turn the light on" }],
+  })] }, words("There it is.")),
+  try: () => world.model.script({ delayMs: 900, tools: [use("look_at_house", {})] }, { tools: [propose([list("Close the study window")])] }, words("The window in the study is open.")),
   fail: () => world.model.always({ status: 503, error: "down" }),
   fine: () => world.model.always(words("Everything is fine here.")),
 };
-for (const [name, script] of Object.entries(answers)) answers[name] = () => (world.model.clear(), script(), say("next", name));
+for (const [name, script] of Object.entries(answers)) answers[name] = async () => (world.model.clear(), await script(), say("next", name));
 const commands: Record<string, () => unknown> = {
   link: async () => say((await world.call("POST", "/v1/pair/code", { url: `http://127.0.0.1:${port}` })).link),
   card: () => ask(outbox("Thursday 9 pm works for the switch firmware. I’ll post the rollback plan by noon.")),
@@ -103,6 +116,20 @@ const commands: Record<string, () => unknown> = {
     await world.call("POST", `/v1/approvals/${last}/edit`, { digest: card.digest, item: card.items[0].id, args: { text: "Friday 9 pm is better." } });
     say("changed");
   },
+  jobs: async () => {
+    const add = (job: object) => world.call("POST", "/v1/jobs", job);
+    await add({ title: "Parcels", role: "desk", prompt: "Look for parcels and tell me when one arrives.", schedule: { kind: "daily", time: "09:00", days: [1, 2, 3, 4, 5] } });
+    await add({ title: "Doors and heating at night", role: "keeper", prompt: "Look whether everything is shut.", schedule: { kind: "daily", time: "22:45" }, alone: "look" });
+    await add({ title: "Price of the filter wheel", role: "scout", prompt: "Watch the price.", schedule: { kind: "every", minutes: 360 } });
+    say("jobs", (await world.call("GET", "/v1/jobs")).length);
+  },
+  skill: () => {
+    const folder = join(world.sandbox.data, "skills", "tidy-receipts");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "SKILL.md"), "---\nname: Tidy receipts\ndescription: Lists this month's receipts.\n---\nFind every receipt from this month and list them with the total.");
+    say("a skill was put in the folder");
+  },
+  keydead: () => (world.post.mood = "key", say("the mail key is dead")),
   revoke: async () => {
     for (const phone of await world.call("GET", "/v1/phones")) await world.call("DELETE", `/v1/phones/${phone.id}`);
     say("revoked");

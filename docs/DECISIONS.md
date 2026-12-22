@@ -77,3 +77,16 @@ One line each: what, why, how to change it.
 - **A card for a finger waits on the red screen**, because Android's fingerprint window is white.
 - **What Pi's own loudspeaker says never counts as your answer.** A yes that began while Pi was still sounding is asked for once more. On a real phone, "by noon" had come back through the microphone as "no".
 - **Two light things on the red screen belong to Android, not to Pi.** The first time ever, Android shows a white note about full screen, so open the red screen once in daylight. Samsung Wallet's strip at the bottom goes away in Wallet's settings, under Quick access.
+- **The sliders button opens Pi's own settings:** roles, Engine, Tools, Skills and Widgets. What belongs to this phone is under "This phone".
+- **What Pi may do alone has three settings.** "Look only" can't even suggest. "Ask first" does small things that can be undone and asks for the rest. "Trust it" does everything that Tools lets it do alone. None of them lowers a fingerprint or skips a card that Tools asks for.
+- **A role that is off does no jobs and gets no work passed to it.** It still answers when you name it.
+- **Every change to a job, tool, role or skill can be undone from the strip that appears.** Undo says no when something newer has changed the same thing.
+- **While everything is paused, times that pass aren't caught up afterwards.**
+- **Pi can change a job in your words, and it is done at once with Undo.** Such a run can change only that one job.
+- **The "+" on the day opens "Teach it something new".** A new standing job and a new ability are made the same way: say it, try it once, keep it.
+- **A try uses your real tools to look, and does nothing.** It shows what it would have done, and whether it would have asked. An ability must be tried before it can be kept, and again after its words change.
+- **An ability is words, never code.** It uses only tools and actions that already exist, at its role's levels.
+- **Keys are never shown and can't be typed on the phone.** `pi-launcher key fastmail` on the Mac asks for a new one and checks it.
+- **Only Scout opens the web, and Scout never gets your own things.** Tools shows a lock there instead of a switch.
+- **Switches for other agents, such as Hermes, are left out.** Nothing in this app can stop them, so a switch would only look as if it did.
+- **Your phone tells the Mac its time zone**, so 7 am is 7 am where you are.

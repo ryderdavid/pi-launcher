@@ -16,9 +16,9 @@ type Was = Pick<Event, "id" | "title" | "start" | "end" | "allDay" | "where" | "
 
 type ChangeFacts = Was & { clash: string | null };
 
-export function calendarActions(source: Fastmail, timeZone: string): Action[] {
-  const span = (e: { start: string; minutes: number; allDay: boolean }) => ({ start: fromLocal(e.start, timeZone), end: fromLocal(e.start, timeZone) + e.minutes * MINUTE, allDay: e.allDay });
-  const when = (e: { start: string; minutes: number; allDay: boolean }) => sayWhen(span(e), timeZone);
+export function calendarActions(source: Fastmail, zone: { timeZone: string }): Action[] {
+  const span = (e: { start: string; minutes: number; allDay: boolean }) => ({ start: fromLocal(e.start, zone.timeZone), end: fromLocal(e.start, zone.timeZone) + e.minutes * MINUTE, allDay: e.allDay });
+  const when = (e: { start: string; minutes: number; allDay: boolean }) => sayWhen(span(e), zone.timeZone);
   const inTheWay = async (e: { start: string; minutes: number; allDay: boolean }, not?: string): Promise<string | null> => {
     if (e.allDay) return null;
     const { start, end } = span(e);
@@ -26,7 +26,7 @@ export function calendarActions(source: Fastmail, timeZone: string): Action[] {
   };
   const warn = (title: string | null | undefined) => (title ? [`At the same time as ${title}`] : []);
   const find = async (id: string, was: string): Promise<Event | undefined> => {
-    const at = fromLocal(was, timeZone);
+    const at = fromLocal(was, zone.timeZone);
     const near = (await source.events(at - 86_400_000, at + 2 * 86_400_000)).find((e) => e.id === id);
     // Moved further than a day: look wider before saying that it is gone.
     return near ?? (await source.events(at - 31 * 86_400_000, at + 92 * 86_400_000)).find((e) => e.id === id);
@@ -69,7 +69,7 @@ export function calendarActions(source: Fastmail, timeZone: string): Action[] {
         const moved = span(next).start !== was.start || span(next).end !== was.end;
         return {
           title: `${moved ? "Move" : "Change"} ${was.title}`, verb: moved ? "Move" : "Change", warn: warn(was.clash),
-          lines: [...(moved ? [`From ${sayWhen(was, timeZone)}`, `To ${when(next)}`] : [when(next)]), ...(c.title ? [`New title: ${c.title}`] : []), ...(c.where !== undefined ? [`Where: ${c.where || "nowhere"}`] : []), ...(was.guests.length ? [`They will be told: ${was.guests.map(sayPerson).join(", ")}`] : [])],
+          lines: [...(moved ? [`From ${sayWhen(was, zone.timeZone)}`, `To ${when(next)}`] : [when(next)]), ...(c.title ? [`New title: ${c.title}`] : []), ...(c.where !== undefined ? [`Where: ${c.where || "nowhere"}`] : []), ...(was.guests.length ? [`They will be told: ${was.guests.map(sayPerson).join(", ")}`] : [])],
         };
       },
       place: (c, was: ChangeFacts | null) => (was ? { title: c.title ?? was.title, ...span(to(c, was)), moves: was.id } : null),
@@ -77,7 +77,7 @@ export function calendarActions(source: Fastmail, timeZone: string): Action[] {
         const was = facts as Was;
         const present = await find(c.event, c.was);
         if (!present) return "This event is no longer in your calendar, so nothing was changed.";
-        if (!same(present, was)) return `This event was changed in the meantime. It is now ${present.title}, ${sayWhen(present, timeZone)}. Nothing was changed.`;
+        if (!same(present, was)) return `This event was changed in the meantime. It is now ${present.title}, ${sayWhen(present, zone.timeZone)}. Nothing was changed.`;
         // Someone who joined since would be told without having been on the card.
         if (present.guests.some((g) => !was.guests.some((w) => w.email === g.email))) return `Someone joined ${present.title} since you were asked, and would be told about this. Nothing was changed.`;
         return undefined;
@@ -98,6 +98,6 @@ export function calendarActions(source: Fastmail, timeZone: string): Action[] {
 
   /** The event as it will be: what isn't named stays as it was. */
   function to(c: { start?: string | undefined; minutes?: number | undefined }, was: Pick<Was, "start" | "end" | "allDay">) {
-    return { start: c.start ?? toLocal(was.start, timeZone), minutes: c.minutes ?? Math.round((was.end - was.start) / MINUTE), allDay: was.allDay };
+    return { start: c.start ?? toLocal(was.start, zone.timeZone), minutes: c.minutes ?? Math.round((was.end - was.start) / MINUTE), allDay: was.allDay };
   }
 }

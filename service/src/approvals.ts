@@ -5,7 +5,7 @@ import type { Core } from "./core.ts";
 import { jsonSchema } from "./tools/types.ts";
 import type { ToolAnswer, ToolSpec } from "./pi/protocol.ts";
 import { PROPOSE } from "./pi/protocol.ts";
-import { followUp } from "./prompts.ts";
+import { followUp, trialNote } from "./prompts.ts";
 import type { Role } from "./roles.ts";
 import { type CardRow, type ItemRow, type ItemStatus, type RunRow, settled } from "./store.ts";
 import { canonical, message, newId, ServiceError, sha256 } from "./util.ts";
@@ -111,13 +111,15 @@ export class Approvals {
     const misfit = (why: string) => ({ text: `Nothing was done. ${why} Correct it and call ${PROPOSE} once more.`, failed: true, misfit: true });
     const parsed = Proposal.safeParse(input);
     if (!parsed.success) return misfit(`The call doesn't fit: ${firstIssue(parsed.error)}.`);
-    const may = run.kind === "keep" ? ["job.create"] : role.actions;
+    const may = run.kind === "keep" ? ["job.create"] : run.kind === "change" ? ["job.change"] : role.actions;
     const checked: { action: Action; args: unknown; facts: unknown }[] = [];
     for (const [i, item] of parsed.data.items.entries()) {
       const action = may.includes(item.action) ? this.#core.actions.get(item.action) : undefined;
       if (!action) return misfit(`Item ${i + 1}: "${item.action.slice(0, 60)}" is not an action you can propose. You can propose: ${may.join(", ") || "none"}.`);
       const args = action.schema.safeParse(item.args);
       if (!args.success) return misfit(`Item ${i + 1} (${action.name}): ${firstIssue(args.error)}.`);
+      if (action.mayUse && !action.mayUse(args.data, role.name)) return misfit(`Item ${i + 1}: you can't use that. Look at what you have first.`);
+      if (run.kind === "change" && (args.data as { job: string }).job !== run.about_job) return misfit(`Item ${i + 1}: only the job the owner is looking at can be changed here.`);
       checked.push({ action, args: args.data, facts: null });
     }
     // Looked up by the service, never taken from Pi.
@@ -128,12 +130,23 @@ export class Approvals {
         return { text: `Nothing was done. Item ${i + 1} (${item.action.name}): ${message(error)}`, failed: true };
       }
 
+    // A trial only writes down what it would do. There is no item, so nothing can ever carry it out.
+    if (run.kind === "try") {
+      db.tx(() => {
+        let position = db.get<{ n: number }>("SELECT count(*) n FROM trials WHERE run_id=?", run.id)!.n;
+        for (const { action, args, facts } of checked) db.insert("trials", { run_id: run.id, position: position++, action: action.name, level: this.levelOf(action, args, facts, run.floor, true), shown: JSON.stringify(action.show(args, facts)) });
+        db.insert("proposals", { run_id: run.id, call_id: callId, answer: JSON.stringify({ text: trialNote }) });
+      });
+      return { text: trialNote };
+    }
+
+    const trusted = run.job_id !== null && db.get("SELECT 1 FROM jobs WHERE id=? AND alone='trust'", run.job_id) !== undefined;
     const saved = db.tx(() => {
       let direct = db.get<{ n: number }>("SELECT count(*) n FROM items WHERE run_id=? AND card_id IS NULL", run.id)!.n;
       let position = db.get<{ n: number }>("SELECT count(*) n FROM items WHERE run_id=?", run.id)!.n;
       const items = checked.map(({ action, args, facts }) => {
-        // The owner's tap on "Keep doing it" was the yes for one job, made from their words alone.
-        let level = run.kind === "keep" && position === 0 ? "direct" : this.levelOf(action, args, facts, run.floor, unattended(run));
+        // The owner's tap on "Keep doing it", or their words on a job's own page, were the yes for that one job, made from their words alone.
+        let level = (run.kind === "keep" || run.kind === "change") && position === 0 ? "direct" : this.levelOf(action, args, facts, run.floor, unattended(run) && !trusted);
         if (level === "direct" && ++direct > config.limits.directPerRun) level = "ask";
         const id = newId("it");
         const delay = delayOf(action, args, facts);

@@ -47,6 +47,8 @@ export class Chats {
   readonly #runs: Runs;
   readonly #followers = new Set<Follower>();
   readonly #writing = new Map<string, Writing>();
+  /** A role that may be picked without the owner naming it. */
+  awake: (name: string) => { work: RunRow["work"] } | undefined = (name) => this.#core.roles.get(name);
   /** Called when the first screen starts to follow a chat, and when the last one stops. */
   watchedChanged: (chatId: string) => void = () => {};
 
@@ -80,7 +82,7 @@ export class Chats {
     const role = db.tx(() => {
       const chat = db.get<ChatRow>("SELECT * FROM chats WHERE id=?", input.threadId);
       const { page } = input.forwardedProps;
-      const found = route(said, (name) => roles.get(name));
+      const found = route(said, this.awake);
       // The page is already here, so nobody has to go and find it.
       const guess = page && found.role === "scout" && roles.get("desk") ? { role: "desk", work: "quick" as const } : found;
       const name = wanted ?? chat?.role ?? guess.role;

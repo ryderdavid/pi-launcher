@@ -43,6 +43,7 @@ export class HouseServer {
     "automation.night_check": { state: "on", attributes: { friendly_name: "Heating down for the night", id: "a2" } },
     "automation.warm_kitchen": { state: "on", attributes: { friendly_name: "Kitchen light before you’re awake", id: "a3" } },
     "automation.switched_off": { state: "off", attributes: { friendly_name: "Never runs", id: "a4" } },
+    "zone.home": { state: "2", attributes: { friendly_name: "Home", latitude: 51.5, longitude: -0.12 } },
     "sun.sun": { state: "above_horizon", attributes: { next_setting: "", next_rising: "" } },
   } satisfies Record<string, Thing>));
   readonly automations: Record<string, any> = {

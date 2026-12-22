@@ -68,6 +68,7 @@ export function houseAction(house: House, rules: HouseRules): Action {
     name: "house.do", label: "Change something in the house",
     description: "Switch, dim, lock, unlock, open, close, heat, or run a scene in the owner's house. One thing at a time, by the id look_at_house gives. Lights and locking happen at once. Unlocking and opening need the owner's fingerprint.",
     schema: Args, level: "direct", min: "direct", safeWithoutUndo: "Everything direct has its earlier state as undo, except locking, which is the safe direction.",
+    fixed: [{ title: "Open or unlock doors and the garage", detail: "Always your fingerprint", level: "fingerprint" }, { title: "Plain switches, scripts, and closing a garage", detail: "Always asks", level: "ask" }],
     levelFor: (args: Args, facts: HouseFacts | null) => levelOfHouse(args, facts),
     async prepare(args): Promise<HouseFacts> {
       const state = await known(args.thing);

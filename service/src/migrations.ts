@@ -131,4 +131,33 @@ CREATE TABLE connected_tools (
 CREATE TABLE widgets (id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id), run_id TEXT, at INTEGER, seen_at INTEGER NOT NULL, created_at INTEGER NOT NULL) STRICT;
 CREATE UNIQUE INDEX widgets_job ON widgets(job_id);
 `,
+  `
+-- What a job may do with nobody there, whether it keeps quiet hours, from when on mail counts for it, and the only tools it may use.
+ALTER TABLE jobs ADD COLUMN alone TEXT NOT NULL DEFAULT 'ask';
+ALTER TABLE jobs ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE jobs ADD COLUMN since INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE jobs ADD COLUMN uses TEXT;
+-- The job that the owner's words are about.
+ALTER TABLE runs ADD COLUMN about_job TEXT;
+-- What has started a job already, so nothing starts it twice.
+CREATE TABLE job_events (job_id TEXT NOT NULL REFERENCES jobs(id), key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (job_id, key)) STRICT, WITHOUT ROWID;
+-- Every change the owner makes to what Pi does, with the rows as they were and as they became, for undo.
+CREATE TABLE changes (id TEXT PRIMARY KEY, at INTEGER NOT NULL, title TEXT NOT NULL, lines TEXT NOT NULL, rows TEXT NOT NULL, undone_at INTEGER) STRICT;
+-- What the owner gave a role or took from it. '*' is every role.
+CREATE TABLE access (role TEXT NOT NULL, name TEXT NOT NULL, allowed INTEGER NOT NULL, PRIMARY KEY (role, name)) STRICT, WITHOUT ROWID;
+-- Skills: words that Pi follows. One from a file counts only in the shape the owner has opened.
+CREATE TABLE skills (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, about TEXT NOT NULL, text TEXT NOT NULL, role TEXT, made_by TEXT NOT NULL, file TEXT, shape TEXT NOT NULL, opened TEXT,
+  enabled INTEGER NOT NULL DEFAULT 0, job_id TEXT REFERENCES jobs(id), used INTEGER NOT NULL DEFAULT 0, used_at INTEGER, created_at INTEGER NOT NULL, deleted_at INTEGER
+) STRICT;
+-- New abilities: the owner's words, what Pi made of them, what they unticked, and what was made when they kept it.
+CREATE TABLE abilities (
+  id TEXT PRIMARY KEY, request TEXT NOT NULL, status TEXT NOT NULL, draft TEXT, off TEXT NOT NULL DEFAULT '[]', run_id TEXT, trial_id TEXT, tried_at INTEGER,
+  job_id TEXT, skill_id TEXT, widget_id TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+) STRICT;
+-- What a trial would have done. Nothing carries these out.
+CREATE TABLE trials (run_id TEXT NOT NULL REFERENCES runs(id), position INTEGER NOT NULL, action TEXT NOT NULL, level TEXT NOT NULL, shown TEXT NOT NULL, PRIMARY KEY (run_id, position)) STRICT, WITHOUT ROWID;
+-- How each connection and model did last.
+CREATE TABLE health (name TEXT PRIMARY KEY, ok_at INTEGER, bad_at INTEGER, why TEXT, expired INTEGER NOT NULL DEFAULT 0) STRICT, WITHOUT ROWID;
+`,
 ];

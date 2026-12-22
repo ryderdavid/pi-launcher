@@ -1,5 +1,34 @@
 package com.ryderdavid.pilauncher
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import com.ryderdavid.pilauncher.control.AlwaysActions
+import com.ryderdavid.pilauncher.control.AlwaysPage
+import com.ryderdavid.pilauncher.control.EngineActions
+import com.ryderdavid.pilauncher.control.EnginePage
+import com.ryderdavid.pilauncher.control.GrowActions
+import com.ryderdavid.pilauncher.control.GrowPage
+import com.ryderdavid.pilauncher.control.JobActions
+import com.ryderdavid.pilauncher.control.JobPage
+import com.ryderdavid.pilauncher.control.RolesActions
+import com.ryderdavid.pilauncher.control.RolesPage
+import com.ryderdavid.pilauncher.control.ServiceActions
+import com.ryderdavid.pilauncher.control.ServicePage
+import com.ryderdavid.pilauncher.control.SkillActions
+import com.ryderdavid.pilauncher.control.SkillsPage
+import com.ryderdavid.pilauncher.control.TeachPage
+import com.ryderdavid.pilauncher.control.ToolsActions
+import com.ryderdavid.pilauncher.control.ToolsPage
+import com.ryderdavid.pilauncher.control.WhenList
+import com.ryderdavid.pilauncher.pi.Ability
+import com.ryderdavid.pilauncher.pi.Always
+import com.ryderdavid.pilauncher.pi.Plan
+import com.ryderdavid.pilauncher.pi.Quiet
+import com.ryderdavid.pilauncher.pi.Ran
+import com.ryderdavid.pilauncher.pi.Told
+import java.time.ZoneId
 import com.ryderdavid.pilauncher.ui.Posture
 import com.ryderdavid.pilauncher.pi.Sky
 import com.ryderdavid.pilauncher.stand.TalkScreen
@@ -377,6 +406,27 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
             "connect" to { ConnectPage(null, false, "This code was used before or is older than five minutes. Make a new one on your Mac and scan it.", {}, {}, {}) },
             "connect-link" to { ConnectPage("mac.example.ts.net", false, null, {}, {}, {}) },
             "settings" to { SettingsPage("mac.example.ts.net", now, Settings(), listOf(Level("list.add", "Add to a list", "direct", "direct", "direct"), Level("mail.send", "Send mail")), false, false, "0.2.2", NOW, SettingsActions()) {} },
+            "always" to { AlwaysPage(sampleAlways(NOW), false, NOW, ZoneId.of("UTC"), hourOf, AlwaysActions(), {}) },
+            "always-paused" to { AlwaysPage(sampleAlways(NOW).copy(paused = NOW), false, NOW, ZoneId.of("UTC"), hourOf, AlwaysActions(), {}) },
+            "always-empty" to { AlwaysPage(Always(NOW, NOW + 24 * HOUR), false, NOW, ZoneId.of("UTC"), hourOf, AlwaysActions(), {}) },
+            "always-away" to { AlwaysPage(null, true, NOW, ZoneId.of("UTC"), hourOf, AlwaysActions(), {}) },
+            "job" to { JobPage(sampleAlways(NOW).jobs[0].copy(runs = listOf(Ran("r", "job", "done", "Three things today, the first at nine.", queuedAt = NOW - HOUR))), false, false, needs("w", things[1], at = NOW), Quiet(true), Told("job-brief", "half an hour earlier", Ran("x", "change", "done", items = listOf(item("i", "", "job.change").copy(status = "done", canUndo = true, lines = listOf("Before: Weekdays at 7:00 am", "Now: Weekdays at 6:30 am"))))), NOW, hourOf, JobActions()) {} },
+            "job-off" to { JobPage(sampleAlways(NOW).jobs[2], false, false, null, Quiet(true), Told("job-price", "purple", trouble = "Pi didn't understand that. Say it another way."), NOW, hourOf, JobActions()) {} },
+            "job-when" to { Box(Modifier.fillMaxSize().background(com.ryderdavid.pilauncher.ui.Pi.colors.card)) { WhenList(Plan("daily", time = "07:10", days = listOf(1, 2, 3, 4, 5)), {}) } },
+            "job-when-sun" to { Box(Modifier.fillMaxSize().background(com.ryderdavid.pilauncher.ui.Pi.colors.card)) { WhenList(Plan("sun", offset = 45), {}) } },
+            "roles" to { RolesPage(sampleRoles, sampleAlways(NOW), listOf(sampleDraft, sampleTried.copy(id = "k", status = "kept", missing = listOf("Keeper no longer has House"))), false, NOW, hourOf, {}, RolesActions()) {} },
+            "tools" to { ToolsPage(sampleServices, false, {}, ToolsActions()) {} },
+            "tool-mail" to { ServicePage(sampleServices[0], false, ServiceActions()) {} },
+            "tool-house" to { ServicePage(sampleServices[1], false, ServiceActions()) {} },
+            "skills" to { SkillsPage(sampleSkills, false, {}, SkillActions(), at = "skill-sky") {} },
+            "skills-unread" to { SkillsPage(sampleSkills, false, {}, SkillActions(), at = "skill-found") {} },
+            "engine" to { EnginePage(sampleEngine(NOW), false, NOW, {}, EngineActions()) {} },
+            "engine-away" to { EnginePage(sampleEngine(NOW).copy(handsOff = true), true, NOW, {}, EngineActions()) {} },
+            "grow-teach" to { TeachPage(GrowActions()) {} },
+            "grow" to { GrowPage(sampleDraft, false, hourOf, GrowActions()) {} },
+            "grow-tried" to { GrowPage(sampleTried, false, hourOf, GrowActions()) {} },
+            "grow-needs" to { GrowPage(sampleNeeds, false, hourOf, GrowActions()) {} },
+            "grow-drafting" to { GrowPage(Ability("a", "Tell me when the space station goes over in a clear sky"), false, hourOf, GrowActions()) {} },
             "apps" to { AppsScreen(apps, {}, {}, {}, {}) },
             "ask" to ask(Talk("c", "keeper", listOf(Part.Mine("m", "Is tonight worth setting up for?"), looked, worth, Part.Blocks("b", listOf(EXAMPLES[0], EXAMPLES[8]))))),
             "ask-busy" to ask(Talk("c", "scout", listOf(Part.Mine("m", "Which filter wheel should I buy?"), Part.Passed("p", "desk", "scout"), looked.copy(tools = looked.tools.take(1) + Check("9", "Reading 41 owner posts"))), setOf("r"))),
@@ -389,6 +439,7 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
             "bar" to { BarScreen(BarState(last = chats[0], found = apps.take(8)), NOW, BarActions()) },
             "bar-app" to { BarScreen(BarState("ca", apps.filter { it.name.startsWith("Ca") }, Likely.Open(apps[2])), NOW, BarActions()) },
             "bar-ask" to { BarScreen(BarState("is tonight worth setting up for?", emptyList(), Likely.Ask, Role.Scout), NOW, BarActions()) },
+            "bar-short" to { Box(Modifier.height(300.dp)) { BarScreen(BarState("ca", apps.filter { it.name.startsWith("Ca") }, Likely.Open(apps[2])), NOW, BarActions()) } },
             "bar-timer" to { BarScreen(BarState("timer 10 minutes", emptyList(), Likely.Do(Command.Timer(600, null))), NOW, BarActions()) },
             "bar-keep" to { BarScreen(BarState(keep = true, found = apps.take(3)), NOW, BarActions()) },
             "bar-nothing" to { BarScreen(BarState("zzz", emptyList(), Likely.Nothing, connected = false), NOW, BarActions()) },

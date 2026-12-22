@@ -8,7 +8,10 @@ import { RunInput } from "./chat/chats.ts";
 import { Pairing } from "./phones.ts";
 import { MarkInput } from "./reading.ts";
 import type { Service } from "./service.ts";
-import { changeSettings, Settings, settings } from "./settings.ts";
+import { PRESETS } from "./access.ts";
+import { JobChange } from "./jobs.ts";
+import { tellJob } from "./prompts.ts";
+import { changeSettings, isQuiet, Plain, settings, Zone } from "./settings.ts";
 import { HandsOff, Unreachable } from "./sources/mcp.ts";
 import { NO_MODEL } from "./local.ts";
 import { ServiceError, VERSION } from "./util.ts";
@@ -164,10 +167,24 @@ export function buildApi(service: Service): FastifyInstance {
       if (!chat) runs.warm("desk", "quick");
       return reply.code(202).send({});
     });
-    scope.get("/v1/roles", () => core.roles.all().map(({ name, title, about }) => ({ name, title, about })));
+    scope.get("/v1/roles", () => {
+      const { rolesOff } = settings(core);
+      const all = jobs.list();
+      return core.roles.all().map(({ name, title, says }) => ({ name, title, about: says ?? "", on: !rolesOff.includes(name), jobs: all.filter((job) => job.role === name && job.enabled).length }));
+    });
+    scope.patch<{ Params: { name: string } }>("/v1/roles/:name", (request) => {
+      const { on } = check(z.strictObject({ on: z.boolean() }), request.body);
+      const role = core.roles.made(request.params.name);
+      if (!role) throw new ServiceError(404, "no_role", "There is no such role.");
+      return service.changes.make(`${role.title} is ${on ? "on" : "off"}`, [["meta", "key='settings'"]], () => {
+        changeSettings(core, { rolesOff: [...settings(core).rolesOff.filter((name) => name !== role.name), ...(on ? [] : [role.name])] });
+        return null;
+      }, () => ({ after: on ? "Its jobs start again at their next time." : "Its jobs rest, and nobody passes it work." }));
+    });
+    scope.post<Id>("/v1/changes/:id/undo", (request) => service.changes.undo(request.params.id));
 
     scope.get("/v1/settings", () => settings(core));
-    scope.patch("/v1/settings", (request) => changeSettings(core, check(Settings.partial(), request.body)));
+    scope.patch("/v1/settings", (request) => changeSettings(core, check(Plain, request.body)));
 
     scope.get("/v1/status", () => ({
       ok: true, version: VERSION, handsOff: service.handsOff(), spentToday: runs.spentToday(), dailyCap: core.config.dailyCapUsd, models: core.models.describe(),
@@ -218,11 +235,66 @@ export function buildApi(service: Service): FastifyInstance {
     scope.get("/v1/jobs", () => jobs.list());
     scope.post("/v1/jobs", (request, reply) => reply.code(201).send(once(service, request, () => jobs.create(request.body))));
     scope.get<Id>("/v1/jobs/:id", (request) => ({ ...jobs.view(request.params.id), runs: runs.list({ job: request.params.id }) }));
-    scope.patch<Id>("/v1/jobs/:id", (request) => jobs.setEnabled(request.params.id, check(z.strictObject({ enabled: z.boolean() }), request.body).enabled));
-    scope.delete<Id>("/v1/jobs/:id", (request, reply) => {
-      jobs.remove(request.params.id);
+    scope.patch<Id>("/v1/jobs/:id", (request) => {
+      const { result, change } = jobs.change(request.params.id, check(JobChange, request.body));
+      return { ...result, change };
+    });
+    scope.delete<Id>("/v1/jobs/:id", (request) => jobs.drop(request.params.id));
+    // In the owner's own words. The run can change this one job and nothing else, and what it changed is on it with a way back.
+    scope.post<Id>("/v1/jobs/:id/tell", (request, reply) => {
+      const { text } = check(z.strictObject({ text: z.string().trim().min(1).max(2000) }), request.body);
+      const job = jobs.view(request.params.id);
+      return reply.code(202).send(once(service, request, () => runs.view(runs.add({ kind: "change", role: job.role, work: "quick", prompt: tellJob(job, text), title: text, aboutJob: job.id }))));
+    });
+
+    // Everything that starts by itself, over the next day.
+    scope.get("/v1/always", () => {
+      const now = core.now(), to = now + 86_400_000;
+      const { quiet, paused, rolesOff } = settings(core);
+      const widgets = new Set(core.db.all<{ job_id: string }>("SELECT job_id FROM widgets").map((row) => row.job_id));
+      const running = new Set(core.db.all<{ job_id: string }>("SELECT job_id FROM runs WHERE job_id IS NOT NULL AND status IN ('queued','running')").map((row) => row.job_id));
+      return {
+        at: now, to, timeZone: core.config.timeZone, paused, quiet, quietNow: isQuiet(core),
+        jobs: jobs.list().map((job) => ({ ...job, widget: widgets.has(job.id), running: running.has(job.id), resting: paused !== null || rolesOff.includes(job.role), times: jobs.times(job, to) })),
+      };
+    });
+    scope.put("/v1/always/paused", (request) => jobs.pause(check(z.strictObject({ paused: z.boolean() }), request.body).paused));
+    scope.put("/v1/me/zone", (request, reply) => {
+      const { timeZone } = check(Zone, request.body);
+      service.setZone(timeZone);
       return reply.code(204).send();
     });
+
+    // Who may use what.
+    const { access, skills, grow, engine } = service;
+    scope.get("/v1/access", async () => (await service.connected.view(), access.list()));
+    scope.get<Id>("/v1/access/:id", (request) => access.view(request.params.id));
+    scope.put<Id>("/v1/access/:id", (request) => access.preset(request.params.id, check(z.strictObject({ preset: z.enum(PRESETS) }), request.body).preset));
+    scope.put<{ Params: { id: string; role: string } }>("/v1/access/:id/roles/:role", (request) => access.give(request.params.id, request.params.role, check(z.strictObject({ on: z.boolean() }), request.body).on));
+    scope.put<{ Params: { id: string; name: string } }>("/v1/access/:id/parts/:name", (request) => access.set(request.params.id, request.params.name, check(z.strictObject({ set: z.enum(["yes", "ask", "off"]) }), request.body).set));
+
+    scope.get("/v1/skills", () => skills.list());
+    scope.post<Id>("/v1/skills/:id/open", (request) => skills.open(request.params.id));
+    scope.patch<Id>("/v1/skills/:id", (request) => skills.set(request.params.id, check(z.strictObject({ on: z.boolean() }), request.body).on));
+    scope.post<Id>("/v1/skills/:id/run", (request, reply) => reply.code(202).send(once(service, request, () => {
+      const run = skills.use(request.params.id);
+      return { ...runs.view(run), chat: core.db.get<{ chat_id: string }>("SELECT c.chat_id FROM runs r JOIN conversations c ON c.id=r.conversation_id WHERE r.id=?", run)!.chat_id };
+    })));
+
+    // New abilities. A draft can only be tried, and a trial changes nothing.
+    const Words = z.strictObject({ text: z.string().trim().min(1).max(4000) });
+    scope.get("/v1/abilities", () => grow.list());
+    scope.put<Id>("/v1/abilities/:id", (request) => grow.start(check(z.string().regex(/^[\w-]{8,64}$/), request.params.id), check(Words, request.body).text));
+    scope.get<Id>("/v1/abilities/:id", (request) => grow.view(request.params.id));
+    scope.patch<Id>("/v1/abilities/:id", (request) => grow.touch(request.params.id, check(z.strictObject({ off: z.array(z.string()).max(40) }), request.body).off));
+    scope.post<Id>("/v1/abilities/:id/tell", (request, reply) => reply.code(202).send(grow.tell(request.params.id, check(Words, request.body).text)));
+    scope.post<Id>("/v1/abilities/:id/try", (request, reply) => reply.code(202).send(grow.try(request.params.id)));
+    scope.post<Id>("/v1/abilities/:id/keep", (request) => grow.keep(request.params.id));
+    scope.delete<Id>("/v1/abilities/:id", (request) => grow.drop(request.params.id));
+
+    scope.get("/v1/engine", () => engine.view());
+    scope.post("/v1/engine/check", async () => (await engine.check(), engine.view()));
+    scope.put("/v1/engine/backup", (request) => engine.setBackup(check(z.strictObject({ on: z.boolean() }), request.body).on));
     scope.post<Id>("/v1/jobs/:id/run", (request, reply) => {
       check(z.strictObject({}), request.body);
       return reply.code(202).send(once(service, request, () => runs.view(jobs.runNow(request.params.id))));
