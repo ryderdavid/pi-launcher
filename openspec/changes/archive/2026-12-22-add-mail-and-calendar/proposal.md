@@ -9,6 +9,7 @@ The canvas is built around mail, meetings and errands, but the handover never ga
 ## What Changes
 
 - Read mail, calendar and contacts through the service.
+- After private reading, open only web addresses that were already there.
 - Add actions: send, archive, draft, add or move an event, each with its level and undo.
 - Give a sent message a short delay in which it can be stopped.
 - Add Brief and Slots, and prefilled text messages.

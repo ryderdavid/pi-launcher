@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines widgets on the home screen.
+Defines widgets on the home screen: adding, sizing, moving and removing them.
 
 ## ADDED Requirements
 

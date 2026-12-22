@@ -8,7 +8,10 @@ sealed interface Command {
     data class Timer(val seconds: Int, val about: String?) : Command { override val title get() = "Start a timer for ${length(seconds)}" }
     data class Alarm(val hour: Int, val minute: Int) : Command { override val title get() = "Set an alarm" }
 
+    data object Day : Command { override val title get() = "Open your day" }
+
     companion object {
+        private val DAY = Regex("""^(?:(?:show|open) )?(?:me )?(?:(?:my |the )?(?:morning )?(?:brief|briefing)|my (?:day|morning))$""")
         private const val UNIT = "(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)"
         private val TIMER = Regex("""^(?:please )?(?:set |start )?(?:a |an )?(?:timer (?:for |of )?(.+)|(.+?)[ -]timer)$""")
         private val PART = Regex("""(\d{1,4}|an?|half an?|one|two|three|four|five|ten|fifteen|twenty|thirty|forty five|forty|fifty)[ -]?$UNIT""")
@@ -18,6 +21,7 @@ sealed interface Command {
         /** Only what is certainly meant this way. Anything unclear is Pi's to work out. */
         fun of(typed: String): Command? {
             val said = Search.plain(typed).trimEnd('.', '!').replace(Regex("\\s+"), " ")
+            if (DAY.matches(said)) return Day
             TIMER.matchEntire(said)?.let { found -> return timer((found.groupValues[1] + found.groupValues[2]).trim()) }
             ALARM.matchEntire(said)?.let { found ->
                 val (h, m, half) = found.destructured

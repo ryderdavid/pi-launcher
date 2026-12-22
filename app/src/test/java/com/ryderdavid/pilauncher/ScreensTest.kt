@@ -16,6 +16,8 @@ import com.ryderdavid.pilauncher.home.AppsScreen
 import com.ryderdavid.pilauncher.home.MainActions
 import com.ryderdavid.pilauncher.home.MainScreen
 import com.ryderdavid.pilauncher.home.MainState
+import com.ryderdavid.pilauncher.now.BriefActions
+import com.ryderdavid.pilauncher.now.BriefPage
 import com.ryderdavid.pilauncher.now.ConnectPage
 import com.ryderdavid.pilauncher.now.DonePage
 import com.ryderdavid.pilauncher.now.EntryPage
@@ -25,11 +27,17 @@ import com.ryderdavid.pilauncher.now.NowCards
 import com.ryderdavid.pilauncher.now.SettingsActions
 import com.ryderdavid.pilauncher.now.SettingsPage
 import com.ryderdavid.pilauncher.pi.Block
+import com.ryderdavid.pilauncher.pi.Brief
 import com.ryderdavid.pilauncher.pi.ChatLine
 import com.ryderdavid.pilauncher.pi.Check
 import com.ryderdavid.pilauncher.pi.Contact
+import com.ryderdavid.pilauncher.pi.DayEvent
 import com.ryderdavid.pilauncher.pi.Entry
+import com.ryderdavid.pilauncher.pi.Every
+import com.ryderdavid.pilauncher.pi.Gap
 import com.ryderdavid.pilauncher.pi.Level
+import com.ryderdavid.pilauncher.pi.Looked
+import com.ryderdavid.pilauncher.pi.Missing
 import com.ryderdavid.pilauncher.pi.Notice
 import com.ryderdavid.pilauncher.pi.Now
 import com.ryderdavid.pilauncher.pi.Part
@@ -44,6 +52,7 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.ZoneOffset
 
 /** Every screen, in every shape. Pictures: ./gradlew :app:testDebugUnitTest --tests '*ScreensTest*' -Ppictures=true */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -62,7 +71,7 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
     companion object {
         /** App names, and the text of a card on Main, which is one tap away from being shown in full. */
         fun mayShorten(text: String) = text in FakeApps.NAMES || shortened.any { text.contains(it) }
-        private val shortened = listOf("Thursday 9 pm works", "• ", "Priya asked", "Thursday now clashes", "ago · ", "Yesterday · ")
+        private val shortened = listOf("Thursday 9 pm works", "• ", "Priya asked", "Thursday now clashes", "Could you send the quote", "ago · ", "Yesterday · ")
         private val apps = FakeApps.NAMES.map(FakeApps::app)
         private val dock = listOf("Phone", "Messages", "Camera", "Browser", "Calendar").map(FakeApps::app)
         private const val NOW = 1_800_000_000_000
@@ -75,6 +84,24 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
             Entry("job:d", section = "done", kind = "run", role = "scout", title = "Compare three filter wheels", detail = "It reached its limit of 10 minutes.", at = NOW - 7_200_000, run = Run("r1", "timed_out", true)),
             Entry("job:e", section = "done", kind = "run", role = "pi", title = "Pick tomorrow’s reading", detail = "Three short pieces, about 25 minutes in all.", at = NOW - 90_000_000, run = Run("r2", "done")),
         ).associateBy { it.subject })
+
+        private const val HOUR = 3_600_000L
+        /** Friday 15 January 2027, 8 am in UTC. */
+        private const val EIGHT = 1_800_000_000_000
+        private fun event(name: String, from: Double, long: Double, about: String) = DayEvent(name, name, (EIGHT + from * HOUR).toLong(), (EIGHT + (from + long) * HOUR).toLong(), about = about)
+        private val things = listOf(
+            item("b1", "Thursday 9 pm works for the switch firmware. I’ll post the rollback plan by noon.", title = "Reply to Priya"), item("b2", "Morning. Could you send the quote before our 1 pm call?", title = "Reply to the vendor").copy(warn = listOf("sales@vendor.test isn't in this conversation")),
+            item("b3", "Newsletter: Winter sale", "mail.archive", "Archive 1 mail", "Archive").copy(fields = emptyList(), canAlways = true),
+        )
+        private val briefCard = needs("brief", *things.toTypedArray(), why = "The quote was promised for Monday.", at = NOW).copy(brief = true, title = "3 small things to clear")
+        private val day = Brief(
+            "2027-01-15", NOW, "3 things today, the first at 9 am. Free after 2 pm.", EIGHT, EIGHT + 10 * HOUR,
+            listOf(event("Change review", 1.0, 1.5, "Change review, 9 am to 10:30 am."), event("Lunch", 4.0, 1.0, "Lunch, 12 pm to 1 pm, at Corner Café. With Sam."), event("Vendor", 4.5, 1.5, "Vendor, 12:30 pm to 2 pm."), DayEvent("Birthday", "Ada’s birthday", EIGHT - 8 * HOUR, EIGHT + 16 * HOUR, true)),
+            listOf(Gap(EIGHT + 6 * HOUR, EIGHT + 10 * HOUR)), 12, looked = Looked("r", "waiting", NOW - 60_000), card = briefCard.card, every = Every("j", true, "Every day at 7:00 am"),
+        )
+        private val withBrief = now.copy(entries = mapOf(briefCard.subject to briefCard), notice = null)
+        private val cleared = briefCard.copy(section = "done", card = briefCard.card!!.copy(status = "decided", items = listOf(things[0].copy(status = "approved", canStopUntil = NOW + 8000), things[1].copy(status = "skipped"), things[2].copy(status = "failed", reason = "Fastmail isn't working right now."))))
+        private fun brief(brief: Brief?, now: Now = withBrief, time: Long = NOW): @Composable () -> Unit = { BriefPage(brief, now, time, ZoneOffset.UTC, NowActions(), BriefActions()) {} }
 
         private val chats = listOf(ChatLine("c2", "Compare three filter wheels", "scout", updatedAt = NOW - 4_000_000), ChatLine("c3", "Watch for my parcel", "keeper", "run", NOW - 60_000))
         private val looked = Part.Looked("l", "", listOf(Check("1", "Weather: hourly cloud", Check.State.Done), Check("2", "Read moon.example", Check.State.Failed, "It didn't answer"), Check("3", "Your target list", Check.State.Done)), 0, 2000)
@@ -90,6 +117,14 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
             "card" to { EntryPage(now.entries.getValue("card:a"), now.copy(hints = mapOf("card:a" to "This changed after you saw it. Before, it said: \"Wednesday 9 pm\"")), NOW, NowActions()) {} },
             "card-several" to { EntryPage(now.entries.getValue("card:b"), now, NOW, NowActions()) {} },
             "card-done" to { EntryPage(now.entries.getValue("item:c"), now, NOW, NowActions()) {} },
+            "main-brief" to { MainScreen(MainState("6:42", "Tuesday 19 January", dock, apps), MainActions(day = {})) { NowCards(withBrief, NOW, NowActions(), it) } },
+            "card-warn" to { EntryPage(needs("w", things[1], at = NOW), now, NOW, NowActions()) {} },
+            "brief" to brief(day),
+            "brief-cleared" to brief(day, withBrief.copy(entries = mapOf(cleared.subject to cleared))),
+            "brief-quiet" to brief(Brief("2027-01-15", NOW, "Nothing is planned today.", EIGHT, EIGHT + 10 * HOUR, free = listOf(Gap(EIGHT, EIGHT + 10 * HOUR)), unread = 0, looked = Looked("r", "done", NOW, "Nothing needs you this morning."), every = Every("j"))),
+            "brief-missing" to brief(Brief("2027-01-15", NOW, "Your calendar couldn't be read.", EIGHT, EIGHT + 10 * HOUR, unread = 0, missing = listOf(Missing("Calendar", "Fastmail isn't working right now.")), looked = Looked("r", "running", NOW), every = Every("j")), now.copy(notice = null)),
+            "brief-old" to brief(day, withBrief.copy(contact = Contact.Away), NOW + 26 * HOUR),
+            "brief-new" to brief(null, Now()),
             "done" to { DonePage(now, NOW, NowActions()) {} },
             "connect" to { ConnectPage(null, false, "This code was used before or is older than five minutes. Make a new one on your Mac and scan it.", {}, {}, {}) },
             "connect-link" to { ConnectPage("mac.example.ts.net", false, null, {}, {}, {}) },

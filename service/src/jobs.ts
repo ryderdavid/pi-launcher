@@ -49,11 +49,12 @@ export class Jobs {
     return this.view(id);
   }
 
-  runNow(id: string): string {
-    return this.#queue(this.#job(id), "owner");
+  /** `alone` keeps the rules for when nobody asked: the owner wanted a look, not what comes of it. */
+  runNow(id: string, how: { alone?: boolean } = {}): string {
+    return this.#queue(this.#job(id), "owner", how.alone);
   }
-  #queue(job: JobRow, lane: "owner" | "schedule"): string {
-    return this.#runs.add({ kind: lane === "owner" ? "owner" : "job", role: job.role, work: job.work, prompt: job.prompt, jobId: job.id, minutes: job.minutes, turns: job.turns, title: job.title });
+  #queue(job: JobRow, lane: "owner" | "schedule", alone = lane === "schedule"): string {
+    return this.#runs.add({ kind: alone ? "job" : "owner", lane, role: job.role, work: job.work, prompt: job.prompt, jobId: job.id, minutes: job.minutes, turns: job.turns, title: job.title });
   }
 
   setEnabled(id: string, enabled: boolean): JobView {

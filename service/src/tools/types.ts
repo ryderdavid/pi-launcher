@@ -7,8 +7,12 @@ export type ToolContext = { runId: string; role: string; signal: AbortSignal };
 export type Tool = { name: string; description: string; schema: z.ZodType; run: (args: any, context: ToolContext) => Promise<string>;
   /** What the owner sees it doing: "Read example.com". Empty when the result shows for itself. */
   label?: (args: any) => string;
+  /** Reads something of the owner's own. From then on the conversation can't open addresses that Pi made up. */
+  private?: boolean;
+  /** The web address it would open, which could carry text out. */
+  opens?: (args: any) => string;
 };
-export const tool = <S extends z.ZodType>(definition: { name: string; description: string; schema: S; run: (args: z.infer<S>, context: ToolContext) => Promise<string>; label?: (args: z.infer<S>) => string }): Tool =>
+export const tool = <S extends z.ZodType>(definition: { name: string; description: string; schema: S; run: (args: z.infer<S>, context: ToolContext) => Promise<string>; label?: (args: z.infer<S>) => string; private?: boolean; opens?: (args: z.infer<S>) => string }): Tool =>
   definition as unknown as Tool;
 
 export class Tools {

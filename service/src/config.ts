@@ -18,6 +18,8 @@ export const Config = z.strictObject({
   publicUrl: z.url().optional(),
   /** Lets the service wake phones through Firebase. Without it they catch up when opened. */
   firebaseFile: Path.optional(),
+  /** Where Fastmail answers. The key named "fastmail" in the keys file turns mail and calendar on. */
+  fastmailUrl: z.url().default("https://api.fastmail.com/mcp"),
   timeZone: z.string().default(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
   /** Pi processes at once. One place is kept for the owner. */
   workers: z.number().int().min(1).max(4).default(2),
@@ -91,4 +93,6 @@ export function loadKeys(file: string | undefined): Keys {
   return z.record(z.string(), z.string()).parse(JSON.parse(readFileSync(file, "utf8")));
 }
 
+/** While this file is there, nothing outside this Mac is changed. A file of its own, so every version can read the config. */
+export const handsOffFile = (): string => join(dirname(defaultConfigFile()), "hands-off");
 export const defaultConfigFile = (): string => process.env.PI_LAUNCHER_CONFIG ?? join(homedir(), ".config", "pi-launcher", "config.json");

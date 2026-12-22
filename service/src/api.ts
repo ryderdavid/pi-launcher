@@ -149,9 +149,12 @@ export function buildApi(service: Service): FastifyInstance {
     scope.patch("/v1/settings", (request) => changeSettings(core, check(Settings.partial(), request.body)));
 
     scope.get("/v1/status", () => ({
-      ok: true, version: VERSION, spentToday: runs.spentToday(), dailyCap: core.config.dailyCapUsd, models: core.models.describe(),
+      ok: true, version: VERSION, handsOff: service.handsOff(), spentToday: runs.spentToday(), dailyCap: core.config.dailyCapUsd, models: core.models.describe(),
       waiting: approvals.list("pending").length, unknown: approvals.list("unknown").length,
     }));
+
+    scope.get("/v1/brief", () => service.brief.view());
+    scope.post("/v1/brief/look", (_request, reply) => reply.code(202).send({ run: service.brief.look() }));
 
     scope.get("/v1/jobs", () => jobs.list());
     scope.post("/v1/jobs", (request, reply) => reply.code(201).send(once(service, request, () => jobs.create(request.body))));

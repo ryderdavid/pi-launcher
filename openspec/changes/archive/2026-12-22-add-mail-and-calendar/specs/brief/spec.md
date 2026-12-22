@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the morning brief.
+Defines the morning brief: the shape of the day, and small tasks that can be cleared with one tap.
 
 ## ADDED Requirements
 

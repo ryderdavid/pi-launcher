@@ -212,7 +212,7 @@ export class Chats {
   }
   /** Things done without asking, each with its way back. */
   #doneAlone(run: RunRow): void {
-    for (const item of this.#core.db.all<ItemRow>("SELECT * FROM items WHERE run_id=? AND card_id IS NULL AND status NOT IN ('approved','executing') ORDER BY position", run.id)) this.#activity(run, item.id, "pi.item", { item: item.id });
+    for (const item of this.#core.db.all<ItemRow>("SELECT * FROM items WHERE run_id=? AND card_id IS NULL AND (status NOT IN ('approved','executing') OR not_before IS NOT NULL) ORDER BY position", run.id)) this.#activity(run, item.id, "pi.item", { item: item.id });
   }
   /** Called by the blocks tool, once the blocks are checked. */
   show(runId: string, blocks: Block[]): void {

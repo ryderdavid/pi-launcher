@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines how new abilities are added.
+Defines how new abilities are added, tried out safely, and only then used.
 
 ## ADDED Requirements
 

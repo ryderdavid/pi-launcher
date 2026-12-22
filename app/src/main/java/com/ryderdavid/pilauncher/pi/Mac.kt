@@ -62,6 +62,9 @@ class Mac(
         Now(if (link != null) Contact.Good else if (store["revoked"] != null) Contact.Revoked else Contact.NotPaired, store["seen"]?.toLongOrNull(), store.entries().associateBy { it.subject }, store.replies().associateBy { it.subject }),
     )
     val now: StateFlow<Now> = state
+    private val day = MutableStateFlow(store["brief"]?.let { runCatching { wire.decodeFromString<Brief>(it) }.getOrNull() })
+    /** The brief as it last was, so it opens at once. */
+    val brief: StateFlow<Brief?> = day
     val paired: Link? get() = link
     /** The phone's address for pushes. Sent whenever it or the pairing changes. */
     var pushAddress: String? = null
@@ -70,6 +73,8 @@ class Mac(
     var onChange: (Now) -> Unit = {}
     /** Told when everything the Mac said has to go. */
     var onForget: () -> Unit = {}
+
+    private fun forgotten() { day.value = null; onForget() }
 
     private fun change(how: (Now) -> Now) { state.update(how); onChange(state.value) }
 
@@ -88,7 +93,7 @@ class Mac(
             is Answer.Ok -> {
                 val got = answer.read<Paired>()
                 val next = Link(url, got.token, got.phone, key?.name)
-                withContext(io) { links.save(next); fingerprint.forgetAllBut(key?.name); if (store["feed"] != got.feed) { store.clear(); true } else false }.let { if (it) onForget() }
+                withContext(io) { links.save(next); fingerprint.forgetAllBut(key?.name); if (store["feed"] != got.feed) { store.clear(); true } else false }.let { if (it) forgotten() }
                 link = next
                 change { Now(Contact.Good, time(), store.entries().associateBy { it.subject }) }
                 look()
@@ -107,7 +112,7 @@ class Mac(
         val old = link
         link = null
         sending.values.forEach { it.cancel() }; sending.clear()
-        links.forget(); store.clear(); onForget()
+        links.forget(); store.clear(); forgotten()
         change { Now() }
         if (old != null) scope.launch { client.call(old, "DELETE", "/v1/phones/${old.phone}") }
     }
@@ -177,7 +182,7 @@ class Mac(
         links.forget()
         // A phone the Mac no longer trusts keeps nothing it was told.
         sending.values.forEach { it.cancel() }; sending.clear()
-        store.clear(); onForget()
+        store.clear(); forgotten()
         store["revoked"] = "yes"
         change { Now(Contact.Revoked) }
     }
@@ -375,6 +380,19 @@ class Mac(
     }
     /** A line that stays open. */
     fun line(path: String): Flow<Line>? = link?.let { to -> client.events(to, path).onEach { if (it is Line.Ended && it.status == 401) revoked(to) } }
+
+    suspend fun lookAtDay() {
+        val to = link ?: return
+        val answer = client.call(to, "GET", "/v1/brief")
+        if (to !== link) return
+        when (answer) {
+            is Answer.Ok -> { day.value = answer.read<Brief>(); withContext(io) { store["brief"] = answer.text } }
+            is Answer.Refused -> if (answer.status == 401) revoked(to)
+            Answer.Unreachable -> away()
+        }
+    }
+    /** Has Desk look through the mail now. */
+    fun lookThroughMail() { act("POST", "/v1/brief/look").invokeOnCompletion { scope.launch { lookAtDay() } } }
 
     suspend fun settings(): Settings? = ask("GET", "/v1/settings")
     suspend fun change(settings: Settings): Settings? = ask("PATCH", "/v1/settings", wire.encodeToJsonElement(settings) as JsonObject)

@@ -59,6 +59,8 @@ import com.ryderdavid.pilauncher.home.AppsScreen
 import com.ryderdavid.pilauncher.home.MainActions
 import com.ryderdavid.pilauncher.home.MainScreen
 import com.ryderdavid.pilauncher.home.MainState
+import com.ryderdavid.pilauncher.now.BriefActions
+import com.ryderdavid.pilauncher.now.BriefPage
 import com.ryderdavid.pilauncher.now.ConnectPage
 import com.ryderdavid.pilauncher.now.DonePage
 import com.ryderdavid.pilauncher.now.EntryPage
@@ -145,6 +147,8 @@ private const val SEARCH = "search"
 private const val DONE = "done"
 private const val SETTINGS = "settings"
 private const val CONNECT = "connect"
+/** The day at a glance. */
+private const val BRIEF = "brief"
 private const val ENTRY = "entry:"
 private const val CHAT = "chat:"
 
@@ -179,7 +183,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val mac = parts.mac
     val act = remember(parts) {
         NowActions(
-            connect = { go(CONNECT) }, open = { go(placeOf(it.subject)) },
+            connect = { go(CONNECT) }, open = { go(if (it.brief) BRIEF else placeOf(it.subject)) },
             yes = { entry, choice -> parts.scope.launch { if (mac.approve(entry, choice) && path.last() == ENTRY + entry.subject) back() } },
             no = mac::decline, takeBack = { mac.takeBack(it.subject) }, undo = { mac.undo(it.id) }, stop = { mac.stop(it.id) },
             settle = { item, answer -> parts.scope.launch { mac.settle(item, answer) } },
@@ -190,17 +194,18 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     BarIcons(light = place == MAIN || place == APPS || isSystemInDarkTheme())
     when {
         place == APPS -> AppsScreen(apps, open, { held = it }, { go(SEARCH) }, back, settings = { go(SETTINGS) })
-        place == SEARCH -> Bar(parts, typed, apps, now, minute.time, { typed = it }, open, { held = it }, { chat -> typed = ""; path = listOf(MAIN, CHAT + chat) }, { typed = ""; path = listOf(MAIN) }, { typed = ""; back() })
+        place == SEARCH -> Bar(parts, typed, apps, now, minute.time, { typed = it }, open, { held = it }, { chat -> typed = ""; path = listOf(MAIN, CHAT + chat) }, { typed = ""; path = listOf(MAIN) }, { typed = ""; path = listOf(MAIN, BRIEF) }, { typed = ""; back() })
         place.startsWith(CHAT) -> Ask(parts, place.removePrefix(CHAT), now, minute.time, act, { chat -> path = path.dropLast(1) + (CHAT + chat) }, { path = listOf(MAIN, SEARCH) }, back)
+        place == BRIEF -> Day(parts, now, minute.time, act, { words -> path = listOf(MAIN, CHAT + parts.chats.say(words, role = Role.Desk.id)) }, { go(CONNECT) }, back)
         place == DONE -> DonePage(now, minute.time, act, back)
         place == SETTINGS -> Settings(parts, now, minute.time, { go(CONNECT) }, back)
         place.startsWith(CONNECT) -> Connect(parts, place.substringAfter("$CONNECT:", "").ifEmpty { null }, back)
         place.startsWith(ENTRY) -> {
             val entry = now.entries[place.removePrefix(ENTRY)]
-            if (entry == null) LaunchedEffect(place) { back() } else EntryPage(entry, now, minute.time, act, back)
+            if (entry == null) LaunchedEffect(place) { back() } else if (entry.brief) LaunchedEffect(place) { path = path.dropLast(1) + BRIEF } else EntryPage(entry, now, minute.time, act, back)
         }
         else -> MainScreen(
-            MainState(clock.first, clock.second, dock, apps, homePresses), MainActions(open, { held = it }, { go(APPS) }, { go(SEARCH) }, { go(SETTINGS) }),
+            MainState(clock.first, clock.second, dock, apps, homePresses), MainActions(open, { held = it }, { go(APPS) }, { go(SEARCH) }, { go(SETTINGS) }, { go(BRIEF) }.takeIf { mac.paired != null }),
             strip = { modifier -> now.notice?.let { NoticeStrip(it, act.hush, modifier) } },
         ) { roomy -> NowCards(now, minute.time, act, roomy) }
     }
@@ -215,7 +220,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
 }
 
 @Composable
-private fun Bar(parts: Parts, typed: String, apps: List<AppEntry>, now: Now, time: Long, type: (String) -> Unit, open: (AppEntry) -> Unit, hold: (AppEntry) -> Unit, openChat: (String) -> Unit, done: () -> Unit, close: () -> Unit) {
+private fun Bar(parts: Parts, typed: String, apps: List<AppEntry>, now: Now, time: Long, type: (String) -> Unit, open: (AppEntry) -> Unit, hold: (AppEntry) -> Unit, openChat: (String) -> Unit, done: () -> Unit, day: () -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     val connected = now.contact == Contact.Good || now.contact == Contact.Away
     var role by rememberSaveable { mutableStateOf(Role.Pi) }
@@ -226,11 +231,11 @@ private fun Bar(parts: Parts, typed: String, apps: List<AppEntry>, now: Now, tim
     val next = when {
         typed.isBlank() -> Likely.Nothing
         connected && (keep || role != Role.Pi) -> Likely.Ask
-        else -> likely(typed, found) { it.name }.let { if (it == Likely.Ask && !connected) Likely.Nothing else it }
+        else -> likely(typed, found) { it.name }.let { if (it == Likely.Ask && !connected || it == Likely.Do(Command.Day) && parts.mac.paired == null) Likely.Nothing else it }
     }
     BarScreen(
         BarState(typed, found, next, role, keep, earlier.firstOrNull()?.takeIf { time - it.updatedAt < 2 * 3_600_000 }, connected), time,
-        BarActions(type, open, hold, { if (context.run(it)) done() else parts.mac.notice(Notice("This phone has no clock app that can do that.")) }, { openChat(parts.chats.say(typed, role = role.id.takeIf { role != Role.Pi }, keep = keep)) }, { role = it }, { keep = it }, openChat, {}, close),
+        BarActions(type, open, hold, { if (it == Command.Day) day() else if (context.run(it)) done() else parts.mac.notice(Notice("This phone has no clock app that can do that.")) }, { openChat(parts.chats.say(typed, role = role.id.takeIf { role != Role.Pi }, keep = keep)) }, { role = it }, { keep = it }, openChat, {}, close),
     )
 }
 
@@ -239,6 +244,7 @@ private fun android.content.Context.run(command: Command): Boolean = runCatching
     startActivity(when (command) {
         is Command.Timer -> Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, command.seconds).putExtra(AlarmClock.EXTRA_SKIP_UI, true).apply { command.about?.let { putExtra(AlarmClock.EXTRA_MESSAGE, it) } }
         // The clock shows the alarm, because "at 7" may mean the morning or the evening.
+        Command.Day -> return false
         is Command.Alarm -> Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, command.hour).putExtra(AlarmClock.EXTRA_MINUTES, command.minute)
     }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }.isSuccess
@@ -257,7 +263,7 @@ private fun Ask(parts: Parts, id: String, now: Now, time: Long, cards: NowAction
     val act = remember(id) {
         AskActions(
             say = { chats.say(it, id) }, stop = chats::stop, giveTo = { chats.giveTo(it.id) }, again = chats::again, takeBack = chats::takeBack, carryOn = chats::carryOn, set = chats::put, fresh = fresh, openChat = openChat,
-            studio = { chats.open.value?.let { context.shareWithStudio(summary(it)) } }, lookEarlier = chats::refresh, look = { parts.mac.look() },
+            studio = { chats.open.value?.let { context.shareWithStudio(summary(it)) } }, lookEarlier = chats::refresh, look = { parts.mac.look() }, text = { phone, words -> if (!context.text(phone, words)) parts.mac.notice(Notice("This phone has no app for text messages.")) },
         )
     }
     AskScreen(shown, blocks, now, earlier, time, act, cards, close, strip = { modifier -> now.notice?.let { NoticeStrip(it, cards.hush, modifier) } })
@@ -268,6 +274,23 @@ private const val STUDIO = "pi.mac"
 private fun android.content.Context.shareWithStudio(text: String) {
     val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     if (runCatching { startActivity(Intent(share).setPackage(STUDIO).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) startActivity(Intent.createChooser(share, "Continue in").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+/** Opens the phone's messages with the words filled in. Only the owner can send them there. */
+private fun android.content.Context.text(phone: String, words: String): Boolean = runCatching {
+    startActivity(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", phone, null)).putExtra("sms_body", words).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}.isSuccess
+
+@Composable
+private fun Day(parts: Parts, now: Now, time: Long, act: NowActions, ask: (String) -> Unit, connect: () -> Unit, close: () -> Unit) {
+    val mac = parts.mac
+    val brief by mac.brief.collectAsStateWithLifecycle()
+    var looks by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { looks++; onPauseOrDispose {} }
+    // Read again when it is opened, when the Mac is back, and when anything in it moved on.
+    val news = now.entries.values.filter { it.brief }.sumOf { it.version }
+    LaunchedEffect(looks, news, now.contact == Contact.Good) { mac.lookAtDay() }
+    BriefPage(brief, now, time, java.time.ZoneId.systemDefault(), act, BriefActions(mac::lookThroughMail, ask, connect), close)
 }
 
 @Composable

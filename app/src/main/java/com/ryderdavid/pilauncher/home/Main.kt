@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.ryderdavid.pilauncher.apps.AppEntry
 import com.ryderdavid.pilauncher.ui.AppTile
 import com.ryderdavid.pilauncher.ui.IconTap
+import com.ryderdavid.pilauncher.ui.Glyph
 import com.ryderdavid.pilauncher.ui.Ink
 import com.ryderdavid.pilauncher.ui.Night
 import com.ryderdavid.pilauncher.ui.OnNight
@@ -62,7 +64,7 @@ val WIDE = 600.dp
 data class MainState(val time: String, val date: String, val dock: List<AppEntry> = emptyList(), val apps: List<AppEntry> = emptyList(), /** Goes up each time Home is pressed. */ val homePresses: Int = 0)
 
 @Immutable
-class MainActions(val open: (AppEntry) -> Unit = {}, val hold: (AppEntry) -> Unit = {}, val allApps: () -> Unit = {}, val search: () -> Unit = {}, val settings: () -> Unit = {})
+class MainActions(val open: (AppEntry) -> Unit = {}, val hold: (AppEntry) -> Unit = {}, val allApps: () -> Unit = {}, val search: () -> Unit = {}, val settings: () -> Unit = {}, /** Opens the brief. Null when no Mac is connected. */ val day: (() -> Unit)? = null)
 
 @Composable
 fun MainScreen(state: MainState, act: MainActions, modifier: Modifier = Modifier, strip: @Composable (Modifier) -> Unit = {}, cards: @Composable ColumnScope.(roomy: Boolean) -> Unit = {}) = OnNight {
@@ -75,7 +77,7 @@ fun MainScreen(state: MainState, act: MainActions, modifier: Modifier = Modifier
         Night(Modifier.fillMaxSize().swipeUp(act.allApps).pointerInput(Unit) { detectTapGestures(onLongPress = { act.settings() }) }, wide) {
             if (wide) Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    Column(Modifier.weight(1f).verticalScroll(scroll)) { Clock(state, small = true); Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(9.dp)) { cards(true) } }
+                    Column(Modifier.weight(1f).verticalScroll(scroll)) { Clock(state, act, small = true); Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(9.dp)) { cards(true) } }
                     strip(Modifier.padding(top = 8.dp))
                     SearchBar(act, Modifier.padding(vertical = 11.dp))
                 }
@@ -90,7 +92,7 @@ fun MainScreen(state: MainState, act: MainActions, modifier: Modifier = Modifier
                 BoxWithConstraints(Modifier.weight(1f)) {
                     val room = maxHeight
                     Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = room), Arrangement.SpaceBetween) {
-                        Clock(state, small = false)
+                        Clock(state, act, small = false)
                         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 9.dp), Arrangement.spacedBy(9.dp)) { cards(false) }
                     }
                 }
@@ -103,9 +105,14 @@ fun MainScreen(state: MainState, act: MainActions, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun Clock(state: MainState, small: Boolean) = Column(Modifier.padding(start = if (small) 8.dp else 22.dp, end = 22.dp, top = if (small) 12.dp else 18.dp)) {
+private fun Clock(state: MainState, act: MainActions, small: Boolean) = Column(Modifier.padding(start = if (small) 8.dp else 22.dp, end = 22.dp, top = if (small) 12.dp else 18.dp)) {
     Text(state.time, style = if (small) Type.clock.copy(fontSize = Type.clock.fontSize * .7f) else Type.clock, modifier = Modifier.semantics { heading() })
-    Text(state.date, style = Type.body, modifier = Modifier.padding(top = 3.dp))
+    val day = act.day
+    if (day == null) Text(state.date, style = Type.body, modifier = Modifier.padding(top = 3.dp))
+    else Row(
+        Modifier.offset(x = (-10).dp).clip(RoundedCornerShape(24.dp)).clickable(onClickLabel = "Open your day", role = SemanticRole.Button, onClick = day).heightIn(min = 48.dp).padding(horizontal = 10.dp),
+        Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+    ) { Text(state.date, style = Type.body, modifier = Modifier.weight(1f, fill = false)); Glyph(Paths.chevron, 16.dp, Color.White) }
 }
 
 @Composable

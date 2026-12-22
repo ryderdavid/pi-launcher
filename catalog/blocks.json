@@ -171,7 +171,7 @@
    }
   },
   "Slots": {
-   "about": "Times to choose from.",
+   "about": "Times to choose from. Write them as 2026-12-22T09:00 with the length in minutes, and the owner sees them over their own calendar. With a message, {choice} in it becomes the time they pick; with a phone number too, it opens as a text on their phone.",
    "schema": {
     "type": "object",
     "properties": {
@@ -189,6 +189,29 @@
        "minLength": 1,
        "maxLength": 30
       }
+     },
+     "minutes": {
+      "description": "How long it takes",
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 1440
+     },
+     "message": {
+      "description": "Words to send, with {choice} where the time goes",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+     },
+     "to": {
+      "description": "Who the message is for",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "phone": {
+      "description": "Their phone number, if this goes as a text message",
+      "type": "string",
+      "pattern": "^\\+?[\\d ().-]{5,24}$"
      },
      "button": {
       "type": "object",
@@ -210,6 +233,62 @@
        "say"
       ],
       "additionalProperties": false
+     },
+     "days": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "day": {
+         "type": "string"
+        },
+        "busy": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "title": {
+            "type": "string"
+           },
+           "start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d$",
+            "description": "Local time, like 2026-12-22T21:40"
+           },
+           "end": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d$",
+            "description": "Local time, like 2026-12-22T21:40"
+           }
+          },
+          "required": [
+           "title",
+           "start",
+           "end"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "clashes": {
+         "type": "object",
+         "propertyNames": {
+          "type": "string"
+         },
+         "additionalProperties": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "day",
+        "busy",
+        "clashes"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "unchecked": {
+      "type": "string"
      }
     },
     "required": [
@@ -509,6 +588,11 @@
       "minLength": 1,
       "maxLength": 80
      },
+     "phone": {
+      "description": "Their phone number, if this goes as a text message",
+      "type": "string",
+      "pattern": "^\\+?[\\d ().-]{5,24}$"
+     },
      "text": {
       "type": "string",
       "minLength": 1,
@@ -786,6 +870,73 @@
     "label": "Ask for this time",
     "say": "Ask the dentist for {choice}"
    }
+  },
+  {
+   "component": "Slots",
+   "title": "New time for the dentist",
+   "slots": [
+    "2026-01-21T11:00",
+    "2026-01-21T15:30",
+    "2026-01-23T08:30",
+    "2026-01-23T14:30",
+    "2026-01-26T10:30"
+   ],
+   "minutes": 45,
+   "message": "Hi, could we move Thursday to {choice} instead? Thank you.",
+   "to": "the clinic",
+   "phone": "+1 555 0100",
+   "days": [
+    {
+     "day": "2026-01-21",
+     "busy": [
+      {
+       "title": "Stand-up",
+       "start": "2026-01-21T09:00",
+       "end": "2026-01-21T10:30"
+      },
+      {
+       "title": "Planning",
+       "start": "2026-01-21T13:00",
+       "end": "2026-01-21T15:00"
+      }
+     ],
+     "clashes": {}
+    },
+    {
+     "day": "2026-01-23",
+     "busy": [
+      {
+       "title": "One to one",
+       "start": "2026-01-23T11:00",
+       "end": "2026-01-23T12:30"
+      },
+      {
+       "title": "Demo",
+       "start": "2026-01-23T14:00",
+       "end": "2026-01-23T15:00"
+      }
+     ],
+     "clashes": {
+      "2026-01-23T14:30": "Demo"
+     }
+    },
+    {
+     "day": "2026-01-26",
+     "busy": [
+      {
+       "title": "Rollout",
+       "start": "2026-01-26T08:15",
+       "end": "2026-01-26T10:15"
+      },
+      {
+       "title": "Vendor call",
+       "start": "2026-01-26T12:30",
+       "end": "2026-01-26T14:45"
+      }
+     ],
+     "clashes": {}
+    }
+   ]
   },
   {
    "component": "Ticks",

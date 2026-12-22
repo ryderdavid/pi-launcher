@@ -89,7 +89,7 @@ fun BarScreen(state: BarState, time: Long, act: BarActions, modifier: Modifier =
             // With "Keep doing it" the words are always for Pi.
             if (state.keep) { if (!typed) item("how") { Text("Say what, and when if it matters. For example: every weekday morning, tell me if my train is late.", style = Type.body, color = Pi.colors.soft, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) } }
             else {
-                (state.likely as? Likely.Do)?.let { item("do") { Hit(true) { TapRow(it.command.title, { act.run(it.command) }, Modifier.animateItem(), start = { Disc(if (it.command is Command.Timer) Paths.timer else Paths.clock) }, end = { Verb("Start") }) } } }
+                (state.likely as? Likely.Do)?.let { item("do") { Hit(true) { TapRow(it.command.title, { act.run(it.command) }, Modifier.animateItem(), start = { Disc(when (it.command) { is Command.Timer -> Paths.timer; is Command.Alarm -> Paths.clock; Command.Day -> Paths.calendar }) }, end = { Verb(if (it.command == Command.Day) "Open" else "Start") }) } } }
                 if (!typed && state.last != null) item("last") { Hit(false) { ChatRow(state.last, time, Modifier.animateItem(), "Carry on: ${state.last.title}", 42.dp) { act.openChat(state.last.id) } } }
                 if (typed && state.found.isEmpty() && state.likely == Likely.Nothing) item("nothing") { Text("Nothing by that name", style = Type.row, color = Pi.colors.soft, modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp)) }
                 items(state.found, key = { it.id }) { app ->

@@ -35,3 +35,12 @@ One line each: what, why, how to change it.
 - **Gemini Helium answers quick questions**, with little thinking time. It was right 39 times in 40 trials, and about two seconds faster than Hydrogen. Results: the live chat design, D6.
 - **A regular check answers yes or no in a field, not in words.** In trials that was right 60 times in 60; a closing word was not.
 - **The service starts with the Mac and keeps running**, as a background item for your account. `scripts/install-service.sh back` returns to the version before, and `remove` takes it off. Your data stays either way.
+- **Archiving waits a minute instead of offering Undo**, because Fastmail lets this app take mail out of the inbox but not put it back. Tap Stop within the minute.
+- **When nobody is there, archiving and marking mail ask first.** Tick "Always do this" on such a card to change that.
+- **A stopped message is kept in your drafts.**
+- **After Pi has read your mail or calendar, it can only open web addresses that were in them or that you gave.** This stops a hostile mail from having your words sent out inside an address. In a new conversation it can look anything up again.
+- **The morning brief is made at seven, every day**, by Desk. Remove it or change it like any other job.
+- **"Look only" is on while this is being built.** The installed service reads your mail and calendar but refuses to change them, even after a yes. `pi-launcher hands-off off` on the Mac lifts it.
+- **A card on Main with more than three things opens in full** instead of offering "Do all", so you never approve something you couldn't see.
+- **In the brief, anything with a warning starts unticked.**
+- **A text message opens in your phone's own messages, filled in.** You press send there.
