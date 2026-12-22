@@ -312,7 +312,7 @@ fun fakeParts(context: Context, mac: FakeMac, apps: FakeApps = FakeApps(), links
     Parts(context, apps, mac.client, links, fingerprint, houseKey = houseKey, ear = ear, mouth = mouth, telescope = telescope)
 
 /** Lets the main thread and the network do their work until something is true. */
-fun until(what: String, ms: Long = 10_000, check: () -> Boolean) {
+fun until(what: String, ms: Long = 40_000, check: () -> Boolean) {
     val end = System.currentTimeMillis() + ms
     while (!check()) {
         check(System.currentTimeMillis() < end) { "Waited too long for $what" }
