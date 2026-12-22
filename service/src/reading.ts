@@ -26,6 +26,8 @@ const PER_MINUTE = 230;
 /** Fewer words than this is a cookie notice or a sign-in page, not an article. */
 const FEWEST = 120;
 const PICTURES = 12;
+/** All pictures of one article together. */
+const HEAVY = 12_000_000;
 const NO_TEXT = "This page has no text that can be shown here. You can read the page itself.";
 const KIND = { png: "image/png", jpg: "image/jpeg", gif: "image/gif", webp: "image/webp" } as const;
 
@@ -46,6 +48,8 @@ export class Reading {
   #problem: string | null = null;
   #looked = 0;
   #work: Promise<void> | undefined;
+  /** Marks are kept and dropped one after another, so an undo can't overtake what it undoes. */
+  #turn: Promise<unknown> = Promise.resolve();
 
   constructor(core: Core, vault: Vault | undefined, web: Web = REAL) {
     this.#core = core;
@@ -138,13 +142,14 @@ export class Reading {
     const out: object[] = [];
     let n = 0;
     let asked = 0;
+    let heavy = 0;
     for (const block of blocks) {
       if (block.k !== "img") { out.push(block); continue; }
       if (asked++ >= PICTURES || this.#stop.signal.aborted) continue;
       try {
         const { type, bytes } = await this.#web.picture(block.url, this.#stop.signal);
         const end = Object.entries(KIND).find(([, kind]) => type.toLowerCase().startsWith(kind))?.[0];
-        if (!end || bytes.length < 2000) continue;
+        if (!end || bytes.length < 2000 || (heavy += bytes.length) > HEAVY) continue;
         mkdirSync(folder, { recursive: true, mode: 0o700 });
         writeFileSync(join(folder, `${n}.${end}`), bytes, { mode: 0o600 });
         out.push({ k: "img", n: n++, t: block.t });
@@ -196,8 +201,13 @@ export class Reading {
     return { type: KIND[file.split(".")[1] as keyof typeof KIND], bytes: readFileSync(join(folder, file)) };
   }
 
+  #next<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.#turn.then(work, work);
+    this.#turn = next.catch(() => {});
+    return next;
+  }
   #open(): Vault {
-    if (!this.#vault?.there) throw new ServiceError(503, "vault_away", "Your Obsidian vault can't be reached on the Mac.");
+    if (!this.#vault?.there) throw new ServiceError(409, "vault_away", "Your Obsidian vault can't be reached on the Mac.");
     return this.#vault;
   }
   async setRead(id: string, read: boolean): Promise<{ id: string; done: boolean }> {
@@ -206,7 +216,10 @@ export class Reading {
     return { id, done: read };
   }
   /** Sent again after a lost line, it is there once: the note itself carries the mark's name. */
-  async keep(id: string, mark: string, input: z.infer<typeof MarkInput>): Promise<MarkView> {
+  keep(id: string, mark: string, input: z.infer<typeof MarkInput>): Promise<MarkView> {
+    return this.#next(() => this.#keep(id, mark, input));
+  }
+  async #keep(id: string, mark: string, input: z.infer<typeof MarkInput>): Promise<MarkView> {
     const { db, now } = this.#core;
     const before = db.get<MarkRow>("SELECT * FROM marks WHERE id=?", mark);
     if (before) return { id: mark, kind: before.kind, text: before.text, block: before.block, at: before.at };
@@ -216,7 +229,10 @@ export class Reading {
     db.run("INSERT OR IGNORE INTO marks (id, item, title, kind, text, block, at) VALUES (?,?,?,?,?,?,?)", mark, id, title, said.kind, said.text, said.block, said.at);
     return said;
   }
-  async drop(mark: string): Promise<void> {
+  drop(mark: string): Promise<void> {
+    return this.#next(() => this.#drop(mark));
+  }
+  async #drop(mark: string): Promise<void> {
     const row = this.#core.db.get<MarkRow>("SELECT * FROM marks WHERE id=?", mark);
     if (!row) return;
     await this.#open().unmark(row);

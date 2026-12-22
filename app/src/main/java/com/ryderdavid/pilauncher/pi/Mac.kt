@@ -75,10 +75,11 @@ class Mac(
         set(value) { field = value; if (value != null) scope.launch { sendPushAddress() } }
     /** Told after every change, so notifications can follow. */
     var onChange: (Now) -> Unit = {}
+    private val forgetting = mutableListOf<() -> Unit>()
     /** Told when everything the Mac said has to go. */
-    var onForget: () -> Unit = {}
+    fun onForget(then: () -> Unit) { forgetting += then }
 
-    private fun forgotten() { day.value = null; three.value = null; onForget() }
+    private fun forgotten() { day.value = null; three.value = null; forgetting.forEach { it() } }
 
     private fun change(how: (Now) -> Now) { state.update(how); onChange(state.value) }
 
@@ -382,6 +383,8 @@ class Mac(
         if (answer is Answer.Refused && answer.status == 401) revoked(to) else if (answer is Answer.Unreachable) away()
         return answer
     }
+    /** A file from the Mac, written to [to]. False when it didn't come. */
+    suspend fun fetch(path: String, to: java.io.File): Boolean = link?.let { client.fetch(it, path, to) } ?: false
     /** A line that stays open. */
     fun line(path: String): Flow<Line>? = link?.let { to -> client.events(to, path).onEach { if (it is Line.Ended && it.status == 401) revoked(to) } }
 

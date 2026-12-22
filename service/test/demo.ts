@@ -1,14 +1,18 @@
 // The real service with the scripted model, for trying the app on a device. Nothing here is real:
 // no keys, no network, a temporary folder. Usage: node test/demo.ts [port]
 // It prints a pairing link, and then takes one command on each line: link, card, two, move, door, direct, live, slow, change, revoke, status, quit.
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { crc32, deflateSync } from "node:zlib";
 import { z } from "zod";
 import { listAdd, outboxAppend } from "../src/actions/files.ts";
 import { action } from "../src/actions/types.ts";
 import { defaultConfigFile, loadConfig } from "../src/config.ts";
 import { ROLES } from "../src/roster.ts";
 import { firebaseSender } from "../src/push.ts";
+import { FakeWeb, Library } from "./library.ts";
 import { MailWorld, PRIYA, use } from "./mail-world.ts";
 import { Search } from "./search-server.ts";
 import { list, outbox, propose } from "./world.ts";
@@ -26,7 +30,23 @@ search.pages = [
   { url: "https://example.com/", title: "Seven slot wheel: two years on", content: "I have had mine since the first batch.\n\nMine is quiet. I could not hear it over the fan, even at two in the morning.\n\n" + "The belt needed one adjustment in the first winter, which took ten minutes. ".repeat(12) },
   { url: "https://example.org/", title: "The 7 slot wheel", content: "Carries seven 2 inch filters. Weighs 1.1 kg.\n\nLoud and proud, 45 dB. Best price today." },
 ];
-const world = await MailWorld.open({ port, search: { url: search.url, model: "quick" }, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }, { roles, actions: [outboxAppend, listAdd, door], tickMs: 1000, push });
+// An invented vault with a few articles, one that has a real picture, and one that no page can be made of.
+const vault = mkdtempSync(join(tmpdir(), "pi-demo-vault-"));
+const story = (title: string, about: string, parts: number) => `<html><body><article><h1>${title}</h1>${Array.from({ length: parts }, (_, i) => `${i % 5 === 4 ? `<h2>Part ${(i + 1) / 5 + 1}</h2>` : ""}<p>${about} This is paragraph ${i + 1}, and it takes its time. ${"Most of it is patience, some of it is luck, and the rest is written down so that nobody has to find it out twice. ".repeat(1 + (i % 3))}</p>`).join("")}</article></body></html>`;
+const web = new FakeWeb();
+web.pages.set("https://lab.test/threats", story("Threat modelling a home network", "Start with what you would miss most.", 90)).set("https://agents.test/tools", story("Tool permissions that people actually read", "A permission nobody reads protects nobody.", 24));
+const png = (w: number, h: number) => {
+  const chunk = (type: string, data: Buffer) => { const body = Buffer.concat([Buffer.from(type), data]), size = Buffer.alloc(4), sum = Buffer.alloc(4); size.writeUInt32BE(data.length); sum.writeUInt32BE(crc32(body)); return Buffer.concat([size, body, sum]); };
+  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head.set([8, 2, 0, 0, 0], 8);
+  const rows = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) rows.set([20 + (180 * x) / w, 40 + (60 * y) / h, 90 + (120 * y) / h], y * (w * 3 + 1) + 1 + x * 3);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
+};
+web.picture = async () => ({ type: "image/png", bytes: png(900, 500) });
+const shelf = new Library(vault);
+shelf.write("Resources/Reading List.md", shelf.read().replace("### 2026-10\n", "- [ ] [Threat modelling a home network](https://lab.test/threats) — *Home Lab Weekly*, n.d. · added 2026-11-01\n- [ ] [Tool permissions that people actually read](https://agents.test/tools) — *Agents*, n.d. · added 2026-10-30\n### 2026-10\n"));
+let handsOff = false;
+const world = await MailWorld.open({ port, vault: { dir: vault }, search: { url: search.url, model: "quick" }, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }, { roles, actions: [outboxAppend, listAdd, door], tickMs: 1000, push, web, handsOff: () => handsOff });
 await world.call("PATCH", "/v1/settings", { quiet: { on: false, from: "22:30", to: "07:00" } });
 const say = (...words: unknown[]) => console.log(...words);
 let last = "";
@@ -96,10 +116,14 @@ const commands: Record<string, () => unknown> = {
   sent: () => say(JSON.stringify({ sent: world.post.sent.map((m) => m.text), drafts: world.post.drafts.map((m) => m.text), events: world.post.events.map((e) => e.title), inbox: world.post.mails.filter((m) => m.labels.includes("Inbox")).length })),
   maildown: () => (world.post.mood = "down", say("mail is down")),
   mailup: () => (world.post.mood = "well", say("mail is up")),
+  list: () => say(shelf.read()),
+  marks: () => { try { say(shelf.marks()); } catch { say("no highlights yet"); } },
+  emptylist: () => (shelf.write("Resources/Reading List.md", "# Reading List\n"), say("the list is empty")),
+  handsoff: () => (handsOff = !handsOff, say("hands off", handsOff)),
   outbox: () => say(JSON.stringify(world.outbox())),
   status: async () => say(JSON.stringify((await world.call("GET", "/v1/feed")).entries.map((e: any) => [e.section, e.title, e.detail, e.alert]))),
   ...answers,
-  quit: async () => (await world.close(), await search.stop(), process.exit(0)),
+  quit: async () => (await world.close(), await search.stop(), rmSync(vault, { recursive: true, force: true }), process.exit(0)),
 };
 say(`ready on ${port}`);
 await commands.link!();

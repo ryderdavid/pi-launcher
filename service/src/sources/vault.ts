@@ -162,7 +162,7 @@ export class Vault {
       if (this.#handsOff()) throw new HandsOff();
       const path = this.#path(file);
       if (!existsSync(path)) {
-        if (fresh === undefined || !existsSync(dirname(path))) throw new ServiceError(503, "vault_away", "Your Obsidian vault can't be reached on the Mac.");
+        if (fresh === undefined || !existsSync(dirname(path))) throw new ServiceError(409, "vault_away", "Your Obsidian vault can't be reached on the Mac.");
         try { writeFileSync(path, fresh, { flag: "wx", mode: 0o644 }); } catch (error: any) { if (error.code !== "EEXIST") throw error; }
       }
       // Through a link, the note itself is changed and the link stays a link.
@@ -189,7 +189,7 @@ export class Vault {
         const now = readFileSync(real, "utf8");
         if (now === after || edit(now) === now) return;
       }
-      throw new ServiceError(503, "vault_busy", "This note keeps changing in Obsidian. Try again in a moment.");
+      throw new ServiceError(409, "vault_busy", "This note keeps changing in Obsidian. Try again in a moment.");
     };
     const next = this.#turn.then(work, work);
     this.#turn = next.catch(() => {});

@@ -79,7 +79,7 @@ describe("reading", () => {
     // When it never stops changing, nothing is written and the owner is told.
     world.service.reading.vault!.meanwhile = (file) => library.write(file.slice(library.dir.length + 1), `${library.read(file.slice(library.dir.length + 1))}.`);
     const busy = await world.raw("PUT", `/v1/reading/${STARS}/read`, { read: true });
-    assert.deepEqual([busy.status, busy.body.code], [503, "vault_busy"]);
+    assert.deepEqual([busy.status, busy.body.code], [409, "vault_busy"]);
     assert.ok(library.read().includes("- [ ] [Stretch"));
   });
 
@@ -201,7 +201,7 @@ Try this on the Veil ^pi-cccccccc2
     assert.ok(lstatSync(file).isSymbolicLink());
     assert.ok(library.read("Real.md").includes("- [x] [Stretch"));
     renameSync(library.dir, `${library.dir}-away`);
-    assert.deepEqual(await world.raw("PUT", `/v1/reading/${STARS}/read`, { read: false }).then((a) => [a.status, a.body.code]), [503, "vault_away"]);
+    assert.deepEqual(await world.raw("PUT", `/v1/reading/${STARS}/read`, { read: false }).then((a) => [a.status, a.body.code]), [409, "vault_away"]);
     assert.deepEqual(await view().then((v) => [v.connected, v.items]), [false, []]);
     assert.ok(!existsSync(library.dir), "no vault is made up in its place");
     renameSync(`${library.dir}-away`, library.dir);

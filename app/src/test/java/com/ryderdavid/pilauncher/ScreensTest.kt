@@ -1,5 +1,26 @@
 package com.ryderdavid.pilauncher
 
+import androidx.compose.foundation.layout.padding
+import com.ryderdavid.pilauncher.home.SearchBar
+import com.ryderdavid.pilauncher.home.Tab
+import com.ryderdavid.pilauncher.home.Tabs
+import com.ryderdavid.pilauncher.pi.Article
+import com.ryderdavid.pilauncher.pi.Kept
+import com.ryderdavid.pilauncher.pi.Mark
+import com.ryderdavid.pilauncher.pi.Opened
+import com.ryderdavid.pilauncher.pi.OwnNote
+import com.ryderdavid.pilauncher.pi.Piece
+import com.ryderdavid.pilauncher.pi.Saved
+import com.ryderdavid.pilauncher.pi.Shelf
+import com.ryderdavid.pilauncher.pi.Stop
+import com.ryderdavid.pilauncher.read.ArticleActions
+import com.ryderdavid.pilauncher.read.ArticlePage
+import com.ryderdavid.pilauncher.read.MarginPage
+import com.ryderdavid.pilauncher.read.ReadingActions
+import com.ryderdavid.pilauncher.read.ReadingPage
+import com.ryderdavid.pilauncher.read.inShort
+import com.ryderdavid.pilauncher.ui.Pi
+import java.io.File
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.ryderdavid.pilauncher.FakeMac.Companion.item
@@ -162,7 +183,48 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
             Open({ AskScreen(talk, emptyMap(), now, chats, NOW, AskActions(), NowActions(), {}, picked = picked ?: 1, texts = texts) }, { SourcePage(talk, picked, texts, NOW, WhyActions(), earlier = chats) }) { AskScreen(talk, emptyMap(), now, chats, NOW, AskActions(), NowActions(), {}, texts = texts) }
         }
 
+        private val saved = listOf(
+            Saved("read_a", "Stretch narrowband without crushing the stars", "https://sky.example/a", "Sky Notes", "Ada Moor", "2027-01-12", state = "ready", minutes = 14, note = OwnNote("Narrowband", "Why the signal hides in the darkest few percent, and how to lift it.")),
+            Saved("read_b", "Threat modelling a home network", "https://lab.example/b", "Home Lab Weekly", added = "2027-01-03", state = "ready", minutes = 24),
+            Saved("read_c", "Tool permissions that people actually read", "https://agents.example/c", "Agents", added = "2026-12", state = "ready", minutes = 6, note = OwnNote("Agents", "Permissions.")),
+            Saved("read_d", "Four flats are enough", "https://sky.example/d", "Sky Notes", added = "2026-11-02", state = "ready", minutes = 4),
+            Saved("read_e", "A thread about keyboards", "https://x.example/e", "X", added = "2026-10", state = "none"),
+            Saved("read_f", "A long history of the home server", "https://old.example/f", "Old Times", added = "2026-09-02", done = true, state = "ready", minutes = 40),
+        )
+        private val article = Article("read_a", "https://sky.example/a", 14, listOf(
+            Piece("p", "Narrowband data looks empty when it first arrives. The nebula is there, sitting in the darkest few percent of the image."), Piece("p", "Take the stars out before you stretch. They are already bright, and every push you give the nebula bloats them."),
+            Piece("h", "Small steps"), Piece("p", "Then stretch in small steps. Five gentle passes keep more structure than one heroic one."), Piece("li", "• Bring the stars back last, at about half their original strength, and stop there."), Piece("q", "The background is part of the picture."), Piece("code", "stretch --gentle --times 5 --protect-highlights 0.8 --keep-the-background-dark yes"),
+        ) + (1..12).map { Piece("p", "Everything after this is a matter of taste, and taste changes. Save each version you like, and look at them again tomorrow.") })
+        private val kept = listOf(Mark("m1", "keep", article.blocks[1].t, 1, NOW), Mark("m2", "note", "Try this on the Veil data from May", null, NOW + 1, waits = true))
+        private val shelf = Shelf(NOW, true, null, saved, mapOf("read_a" to kept), listOf(Kept("A backup you haven’t restored is a rumour.", "Backups", NOW - 240 * 24 * HOUR)))
+        private val halfway = mapOf("read_b" to Stop(4, .5f, .62f, NOW))
+        private fun reading(shelf: Shelf?, stops: Map<String, Stop> = halfway, now: Now = this.now, notice: Notice? = null): @Composable () -> Unit = {
+            val state = MainState("6:42", "Friday 15 January", dock, apps)
+            val act = MainActions(day = {}, tab = {})
+            Open({ NowSide(state, act, tab = Tab.Reading) { NowCards(now, NOW, NowActions(), true) } }, { ReadingPage(shelf, stops, three, now, NOW, ZoneOffset.UTC, ReadingActions()) }) {
+                ReadingPage(shelf, stops, three, now, NOW, ZoneOffset.UTC, ReadingActions(), head = { Tabs(Tab.Reading, {}, {}) }) { notice?.let { NoticeStrip(it, {}, Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) }; SearchBar(act, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Pi.colors.tile, Pi.colors.text, Pi.colors.soft) }
+            }
+        }
+        private fun book(opened: Opened = Opened.Here(article), item: Saved = saved[0], half: Boolean = false, stop: Stop? = null): @Composable () -> Unit {
+            val typed = mutableStateOf("")
+            return {
+            val act = ArticleActions(ask = {}, margin = {})
+            Open({ ArticlePage(item, opened, kept, stop, { File("none") }, 0, ArticleActions(ask = {})) }, { MarginPage(item, kept, null, typed, act) }, half) { ArticlePage(item, opened, kept, stop, { File("none") }, 0, act) { NoticeStrip(Notice("Kept: ${inShort(article.blocks[1].t)}", "Undo") {}, {}) } }
+            }
+        }
+
         val screens: Map<String, @Composable () -> Unit> = mapOf(
+            "main-tabs" to { Main(MainState("6:42", "Friday 15 January", dock, apps), MainActions(day = {}, tab = {}), days = three, now = offers) { NowCards(offers, NOW, NowActions(), it) } },
+            "reading" to reading(shelf, notice = Notice("Read: Four flats are enough", "Undo") {}),
+            "reading-away" to reading(shelf.copy(problem = "Your reading list can't be read on the Mac.", at = NOW - 3 * HOUR), emptyMap(), now.copy(contact = Contact.Away, seen = NOW - 3 * HOUR)),
+            "reading-empty" to reading(Shelf(NOW, true)),
+            "reading-first" to reading(null, now = now.copy(contact = Contact.Away)),
+            "reading-none-fits" to reading(shelf.copy(items = saved.filter { it.id == "read_f" }.map { it.copy(done = false, minutes = 90) }, kept = emptyList()), emptyMap()),
+            "article" to book(),
+            "article-half" to book(half = true, stop = Stop(3, .3f, .2f)),
+            "article-none" to book(Opened.None("This page has no text that can be shown here. You can read the page itself."), saved[4]),
+            "article-away" to book(Opened.Away),
+            "margin" to { MarginPage(saved[0], kept, "Nothing was changed. This Mac is set to look only. Run \"pi-launcher hands-off off\" on it when you are ready.", mutableStateOf(""), ArticleActions(ask = {}), close = {}) },
             "main-days" to { Main(MainState("6:42", "Friday 15 January", dock, apps), MainActions(day = {}), days = three, now = offers) { NowCards(offers, NOW, NowActions(), it) } },
             "main-days-half" to { Main(MainState("6:42", "Friday 15 January", dock, apps), MainActions(day = {}), days = three, now = offers, half = true) { NowCards(offers, NOW, NowActions(), it) } },
             "why" to withWhy(reasoned),

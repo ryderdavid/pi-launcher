@@ -71,6 +71,13 @@ class FakeMac {
     @Volatile var brief: com.ryderdavid.pilauncher.pi.Brief? = null
     @Volatile var chatList = "[]"
     @Volatile var days = com.ryderdavid.pilauncher.pi.Days()
+    /** The reading list as the service would give it, and the words of its articles. */
+    @Volatile var shelf = com.ryderdavid.pilauncher.pi.Shelf(connected = true)
+    val articles = java.util.concurrent.ConcurrentHashMap<String, com.ryderdavid.pilauncher.pi.Article>()
+    /** What a change in the vault is refused with, if anything. */
+    @Volatile var vaultSays: Pair<String, String>? = null
+    /** Does what it is asked and then loses the answer, as a line that drops does. */
+    @Volatile var loseAnswers = 0
     /** The texts of sources by number. One that isn't here is gone. */
     val sources = java.util.concurrent.ConcurrentHashMap<Int, String>()
     @Volatile private var closed = false
@@ -184,6 +191,8 @@ class FakeMac {
             path == "/v1/chats" -> json(chatList)
             path == "/v1/days" -> json(wire.encodeToString(days))
             "/sources/" in path -> path.substringAfterLast('/').toInt().let { n -> sources[n]?.let { json(wire.encodeToString(com.ryderdavid.pilauncher.pi.Source(n, "", text = it))) } ?: refusal(410, "source_gone", "This is no longer kept on your Mac, so it can't be checked.") }
+            path == "/v1/reading" -> json(wire.encodeToString(shelf.copy(at = System.currentTimeMillis())))
+            path.startsWith("/v1/reading/") -> reading(request, path.split("/"))
             path == "/v1/settings" -> { if (request.method == "PATCH") settings = wire.decodeFromString(asked.last().second.toString()); json(wire.encodeToString(settings)) }
             path == "/v1/levels" -> json("""[{"action":"list.add","label":"Add to a list","level":"direct","usual":"direct","min":"direct"},{"action":"mail.send","label":"Send mail","level":"ask","usual":"ask","min":"ask"}]""")
             path.endsWith("/decide") -> decide(entries.values.first { it.card?.id == path.split("/")[3] })
@@ -194,6 +203,24 @@ class FakeMac {
         }
     }
     private fun body(request: RecordedRequest) = (request.body?.utf8()?.ifEmpty { null }?.let { wire.parseToJsonElement(it) } as? JsonObject) ?: JsonObject(emptyMap())
+
+    private fun reading(request: RecordedRequest, path: List<String>): MockResponse {
+        val id = path[3]
+        if (request.method == "GET") return when {
+            path.size > 4 -> MockResponse.Builder().addHeader("content-type", "image/png").body(okio.Buffer().write(PNG)).build()
+            else -> articles[id]?.let { json(wire.encodeToString(it)) } ?: refusal(409, "not_yet", "Your Mac is still fetching this one.")
+        }
+        vaultSays?.let { (code, why) -> return refusal(409, code, why) }
+        val body = asked.last().second
+        val marks = shelf.marks[id].orEmpty()
+        when {
+            path[4] == "read" -> shelf = shelf.copy(items = shelf.items.map { if (it.id == id) it.copy(done = body["read"].toString() == "true") else it })
+            request.method == "DELETE" -> shelf = shelf.copy(marks = shelf.marks + (id to marks.filter { it.id != path[5] }))
+            marks.none { it.id == path[5] } -> shelf = shelf.copy(marks = shelf.marks + (id to marks + com.ryderdavid.pilauncher.pi.Mark(path[5], body["kind"]!!.jsonPrimitive.content, body["text"]!!.jsonPrimitive.content, body["block"]!!.jsonPrimitive.content.toIntOrNull(), 1)))
+        }
+        if (loseAnswers > 0) { loseAnswers--; return MockResponse.Builder().onResponseStart(SocketEffect.ShutdownConnection).build() }
+        return json("{}")
+    }
 
     private fun decide(entry: Entry): MockResponse {
         val body = asked.last().second
@@ -218,6 +245,8 @@ class FakeMac {
     }
 
     companion object {
+        /** A real picture of one pixel. */
+        val PNG: ByteArray = java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
         fun item(id: String, text: String, action: String = "mail.send", title: String = "Send this reply to Priya?", verb: String = "Send", level: String = "ask") =
             Item(id, action, JsonObject(mapOf("text" to JsonPrimitive(text))), level, title = title, lines = listOf(text), verb = verb, fields = listOf(Field("text", "Text", true, text)), canAlways = action == "list.add")
         fun needs(name: String, vararg items: Item, why: String? = null, alert: String = "sent", at: Long = System.currentTimeMillis(), role: String = "desk") = Entry(

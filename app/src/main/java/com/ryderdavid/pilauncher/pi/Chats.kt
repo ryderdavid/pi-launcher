@@ -245,7 +245,7 @@ class Chats(private val scope: CoroutineScope, private val store: Store, private
 
     // Last, once everything above exists.
     init {
-        mac.onForget = ::forget
+        mac.onForget(::forget)
         scope.launch {
             mac.now.map { it.contact }.distinctUntilChanged().collect { contact ->
                 // Words from just now go out by themselves. Older ones wait for the owner, who may no longer mean them.

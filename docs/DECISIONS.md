@@ -52,3 +52,5 @@ One line each: what, why, how to change it.
 - **What you keep from articles goes into one note, `Resources/Reading Highlights.md`**, with a heading for each article. `vault.marks` in the config moves it. It is made the first time you keep something.
 - **An article you read is ticked where it stands.** It isn't moved to "Done", so only its own line changes.
 - **Your Mac fetches the unread articles on your list, once each**, with their pictures. The phone never asks another site itself. Pages behind a sign-in open as the page. `vault: null` in the config turns reading off.
+- **"Tonight" goes by your calendar:** the longest free stretch between 6 and 11 in the evening, up to an hour. When the calendar isn't known it takes 30 minutes. "Deep" means 20 minutes or more.
+- **Reading and Now are pages side by side.** The Home button always goes to Now.

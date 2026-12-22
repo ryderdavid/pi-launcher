@@ -8,9 +8,9 @@ Order between groups is on the Beads board.
 
 ## 2. Reading
 
-- [ ] 2.1 Picks and lists. Tests: Ten minutes, Empty list.
-- [ ] 2.2 Article view. Tests: Read offline, Page can't be cleaned, Written offline.
+- [x] 2.1 Picks and lists. Tests: Ten minutes, Empty list.
+- [x] 2.2 Article view. Tests: Read offline, Page can't be cleaned, Written offline.
 
 ## 3. OpenBook
 
-- [ ] 3.1 Book layout and margin. Test: Keep a paragraph.
+- [x] 3.1 Book layout and margin. Test: Keep a paragraph.

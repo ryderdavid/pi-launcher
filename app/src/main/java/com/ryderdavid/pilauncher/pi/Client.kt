@@ -1,11 +1,13 @@
 package com.ryderdavid.pilauncher.pi
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import okhttp3.Call
 import okhttp3.Callback
@@ -17,6 +19,7 @@ import okhttp3.Response
 import okhttp3.sse.EventSource
 import okhttp3.sse.EventSourceListener
 import okhttp3.sse.EventSources
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -49,6 +52,18 @@ class Client(private val http: OkHttpClient = OkHttpClient.Builder().connectTime
         if (link.token.isNotEmpty()) request.header("Authorization", "Bearer ${link.token}")
         if (key != null) request.header("Idempotency-Key", key)
         return http.newCall(request.build()).answer()
+    }
+
+    /** Saves an answer as a file. It appears whole or not at all. */
+    suspend fun fetch(link: Link, path: String, to: File): Boolean = withContext(Dispatchers.IO) {
+        val part = File(to.path + ".part")
+        try {
+            http.newCall(Request.Builder().url(link.url.trimEnd('/') + path).header("Authorization", "Bearer ${link.token}").build()).execute().use { response ->
+                if (!response.isSuccessful) return@withContext false
+                part.outputStream().use { response.body.byteStream().copyTo(it) }
+            }
+            part.renameTo(to)
+        } catch (_: IOException) { false } finally { part.delete() }
     }
 
     /** Follows a stream of numbered events until it ends or breaks. The last thing sent says why. */

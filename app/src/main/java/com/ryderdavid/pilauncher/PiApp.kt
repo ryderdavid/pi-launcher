@@ -3,6 +3,7 @@ package com.ryderdavid.pilauncher
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Process
 import android.util.Log
@@ -17,6 +18,7 @@ import com.ryderdavid.pilauncher.pi.KeystoreLinks
 import com.ryderdavid.pilauncher.pi.Links
 import com.ryderdavid.pilauncher.pi.Mac
 import com.ryderdavid.pilauncher.pi.PhoneFingerprint
+import com.ryderdavid.pilauncher.pi.Reading
 import com.ryderdavid.pilauncher.pi.Store
 import com.ryderdavid.pilauncher.safe.CrashGuard
 import com.ryderdavid.pilauncher.safe.SafeActivity
@@ -75,6 +77,7 @@ class Parts(context: Context, apps: Apps? = null, client: Client = Client(), lin
     private val store = Store(context)
     val mac = Mac(scope, store, links ?: KeystoreLinks(context.getSharedPreferences("link", Context.MODE_PRIVATE)), client, fingerprint ?: PhoneFingerprint { screen }, Build.MODEL, io)
     val chats = Chats(scope, store, mac, io)
+    val reading = Reading(scope, store, mac, File(context.noBackupFilesDir, "reading"), io, free = { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false })
     val alerts = Alerts(context, mac).also { alerts -> mac.onChange = alerts::follow }
 
     fun healthyAfter(guard: CrashGuard) = scope.launch { delay(CrashGuard.HEALTHY); guard.healthy() }
