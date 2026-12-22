@@ -1,0 +1,42 @@
+Always on
+<div style="position: relative; width: 392px; height: 619px; overflow: hidden; display: flex; flex-direction: column; background: #fff; font-family: Onest, system-ui, sans-serif; color: #10212e">
+[[head|Always on|Main|<button type="button" aria-pressed="{{paused}}" onClick="{{pause}}" style="min-height: 44px; border: 0; padding: 0 16px 0 11px; border-radius: 22px; background: {{pbg}}; color: #10212e; font: 600 15px Onest, sans-serif; display: flex; align-items: center; gap: 6px">[[id|pic|19]]{{ptext}}</button>]]
+<div style="flex: 1; min-height: 0; overflow-y: auto">
+<section aria-label="The next 24 hours" style="margin: 14px 16px 0; height: 306px; border-radius: 30px; background: #14304a; position: relative; overflow: hidden">
+<svg role="img" aria-label="A 24 hour clock showing when each job runs, with quiet hours from 10 pm to 7 am" width="380" height="306" viewBox="0 0 380 306" style="position: absolute; inset: 0">
+<path d="M0 226c70-26 130 6 200-10s120-28 180-12v102H0z" fill="#1d4263"></path>
+<circle cx="190" cy="153" r="136" fill="#fff"></circle>
+<path d="M190 153L122 35.200A136 136 0 0 1 190 17A136 136 0 0 1 321.400 188.200z" fill="#cfd9e0" transform="{{quiet}}"></path>
+<circle cx="190" cy="153" r="78" fill="#fff"></circle>
+<g fill="none" stroke-width="7" stroke-linecap="round"><path d="{{hd}}" stroke="#1560e8"></path><path d="{{pd}}" stroke="#0b6f6a"></path><path d="{{cd}}" stroke="#bb2f28"></path></g>
+<path d="{{now}}" stroke="#10212e" stroke-width="2.500" stroke-linecap="round" fill="none"></path>
+</svg>
+<div style="position: absolute; left: 120px; right: 120px; top: 112px; text-align: center"><span style="display: block; font-size: 14px; color: #4a5c69">Next up</span><span style="display: block; font-size: 30px; font-weight: 700; letter-spacing: -.03em; line-height: 1.15">{{nt}}</span><span style="display: block; font-size: 14px; font-weight: 600; line-height: 1.25">{{nn}}</span></div>
+<span style="position: absolute; left: 16px; top: 14px; color: #fff; font-size: 14px; line-height: 1.35">Quiet<br>10 to 7</span><a href="Bar.dc.html" aria-label="Add a standing job" style="position: absolute; right: 14px; bottom: 14px; width: 48px; height: 48px; border-radius: 50%; background: #fff; color: #10212e; display: grid; place-items: center">[[i|plus|23]]</a>
+</section>
+<main style="padding: 8px 20px 0"><sc-for list="{{jobs}}" as="j" hint-placeholder-count="6"><div style="display: flex; align-items: center; gap: 13px; min-height: 65px; border-bottom: 1px solid #e3e6e4">[[gd|j.a|32]]<a href="{{j.href}}" style="flex: 1; color: #10212e; text-decoration: none; min-height: 48px; display: flex; flex-direction: column; justify-content: center"><span style="font-size: 16px; font-weight: 600">{{j.n}}</span><span style="font-size: 14px; color: #4a5c69; margin-top: 1px">{{j.s}}</span></a>[[sw|j]]</div></sc-for></main>
+<div style="height: 88px"></div></div>
+[[fade]]
+[[bar|#ecefed]]
+</div>
+===
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { on: [1, 1, 1, 1, 1, 1], paused: false }; }
+  renderVals() {
+    const S = this.state;
+    const J = [
+      ['hermes', 'Morning brief', 'Every day at 7', [7], 'Brief'], ['hermes', 'Sweep the inbox', 'Four times a day, drafts only', [9, 12, 15, 18], 'Brief'], ['claw', 'Watch the parcel', 'When a delivery message arrives', [19.25, 20], 'Always'],
+      ['pi', 'Fares to Tucson', 'Every 3 hours, under $220', [7.6, 10, 13, 16, 19, 21.7], 'Job'], ['claw', 'Lock-up check', 'At 10:30, even in quiet hours', [22.5], 'House'], ['pi', 'Pick tomorrow’s reading', 'Overnight, no alert', [2], 'Reading']
+    ];
+    const on = i => S.on[i] && !S.paused, pt = (h, r) => { const a = h / 24 * 2 * Math.PI; return (190 + r * Math.sin(a)).toFixed(1) + ' ' + (153 - r * Math.cos(a)).toFixed(1); };
+    const path = k => J.map((j, i) => j[0] === k && on(i) ? j[3].map(h => 'M' + pt(h, 95) + 'L' + pt(h, 119)).join('') : '').join('') || 'M0 0';
+    const T = 18.7, all = J.flatMap((j, i) => on(i) ? j[3].map(h => ({ h, n: j[1], w: (h - T + 24) % 24 })) : []).sort((a, b) => a.w - b.w)[0];
+    const fmt = h => { const H = Math.floor(h), m = Math.round((h - H) * 60); return ((H + 11) % 12 + 1) + ':' + String(m).padStart(2, '0') + (H < 12 ? ' am' : ' pm'); };
+    return {
+      paused: S.paused, pause: () => this.setState({ paused: !S.paused }), pic: S.paused ? IC.chev : IC.pause, ptext: S.paused ? 'Resume' : 'Pause all', pbg: S.paused ? '#ffcf33' : '#ecefed',
+      quiet: 'rotate(0 190 153)', hd: path('hermes'), pd: path('pi'), cd: path('claw'), now: 'M' + pt(T, 80) + 'L' + pt(T, 134),
+      nt: all ? fmt(all.h) : 'Nothing', nn: all ? all.n : 'All jobs are off',
+      jobs: J.map(([k, n, s, h, to], i) => ({ a: AG[k], n, s, href: to + '.dc.html', ...sw(!!on(i)), flip: () => this.setState({ paused: false, on: S.on.map((x, y) => y === i ? (x ? 0 : 1) : x) }) }))
+    };
+  }
+}

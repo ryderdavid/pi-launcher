@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Standing up: talk it through</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1f4e78}a:hover{color:#10212e}
+button{cursor:pointer}
+main>*{flex-shrink:0}
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #1560e8;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</helmet>
+<div style="position: relative; width: 571px; height: 756px; overflow: hidden; font-family: Onest, system-ui, sans-serif; background: #14304a; color: #fff">
+<main style="position: absolute; left: 0; top: 0; width: 571px; height: 378px; box-sizing: border-box; padding: 22px 28px 20px; background: {{ground}}; transition: background .3s; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 12px; font-size: 16px"><span style="border: 2px solid #fff; border-radius: 50%"><span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 50%; background: {{a.c}}; display: grid; place-items: center; flex: none"><svg width="24" height="24" viewBox="0 0 24 24" fill="#fff" fill-rule="evenodd"><path d="{{a.d}}"></path></svg></span></span><span style="flex: 1">Pi is talking</span><span>{{step}}</span></div>
+<h1 style="margin: 20px 0 0; font-size: 37px; line-height: 1.1; font-weight: 600; letter-spacing: -.03em">{{say}}</h1>
+<span style="flex: 1"></span>
+<div style="position: relative; height: 100px"><sc-for list="{{bits}}" as="b" hint-placeholder-count="4"><span style="position: absolute; bottom: 0; left: {{b.x}}; width: {{b.w}}; height: {{b.h}}; border-radius: 18px; background: {{b.bg}}; color: {{b.ink}}; box-sizing: border-box; padding: 12px 14px; font-size: 17px; font-weight: 600; line-height: 1.2; transition: height .25s">{{b.n}}</span></sc-for></div>
+</main>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 378px; height: 22px; background: linear-gradient(#aab4b8, #ecefed)"></div>
+<section aria-label="Your side" style="position: absolute; left: 0; right: 0; top: 400px; bottom: 0; background: #ecefed; color: #10212e; padding: 4px 20px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 16px; min-height: 76px"><span aria-hidden="true" style="display: flex; align-items: center; gap: 5px; height: 56px"><sc-for list="{{wave}}" as="w" hint-placeholder-count="9"><span style="width: 7px; height: {{w}}; border-radius: 4px; background: #10212e"></span></sc-for></span><span style="flex: 1; font-size: 19px; line-height: 1.35">{{heard}}</span></div>
+<div style="flex: 1; display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 12px"><button type="button" onClick="{{yes}}" style="border: 0; border-radius: 36px; background: #ffcf33; color: #10212e; font: 700 34px Onest, sans-serif; letter-spacing: -.02em">{{yt}}</button><button type="button" onClick="{{no}}" style="border: 0; border-radius: 36px; background: #fff; color: #10212e; font: 600 23px Onest, sans-serif">{{nt}}</button><button type="button" onClick="{{again}}" style="border: 0; border-radius: 36px; background: #fff; color: #10212e; font: 600 23px Onest, sans-serif">Say again</button></div>
+<div style="display: flex; justify-content: space-between; align-items: center; font-size: 16px; color: #3f505c; min-height: 44px"><span>Just talk. The buttons are for wet hands.</span><a href="StandScope.dc.html" style="min-height: 44px; display: flex; align-items: center; color: #10212e; font-weight: 600">At the telescope</a></div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":571,"height":756}}'>
+const AG={"hermes": {"n": "Desk", "c": "#1560e8", "d": "M4 5.500h16v3.200H4z M4 10.400h11.500v3.200H4z M4 15.300h7.500v3.200H4z"}, "pi": {"n": "Scout", "c": "#0b6f6a", "d": "M12 5.500C7 5.500 3.500 9.500 2.300 12c1.200 2.500 4.700 6.500 9.700 6.500s8.500-4 9.700-6.500c-1.200-2.500-4.700-6.500-9.700-6.500z M12 8.300a3.700 3.700 0 1 1 0 7.400a3.700 3.700 0 0 1 0-7.400z"}, "claw": {"n": "Keeper", "c": "#bb2f28", "d": "M12 3.800L3 11.500h2.600V19.500h4.600v-5.200h3.600v5.200h4.600v-8H21z"}, "all": {"n": "Pi", "c": "#10212e", "d": "M4.500 6.500h15v3h-2.800V18h-3V9.500h-3.400V18h-3V9.500H4.500z"}};
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { i: 0, heard: '', n: 0 }; }
+  renderVals() {
+    const S = this.state;
+    const Q = [
+      ['hermes', 'Your review at 9 is missing a rollback plan. Shall I draft one?', 'Yes', 'No', [['Review', 0, 24, 100, 1], ['Lunch', 40, 16, 62], ['Vendor', 57, 16, 62], ['Free', 75, 25, 62]]],
+      ['claw', 'It’s a 12 minute walk to lunch. Want a nudge at 11:45?', 'Yes', 'No', [['Review', 0, 24, 62], ['Lunch', 40, 16, 100, 1], ['Vendor', 57, 16, 62], ['Free', 75, 25, 62]]],
+      ['pi', 'You’re free from 2 to 6. Shall I keep it that way?', 'Yes', 'No', [['Review', 0, 24, 62], ['Lunch', 40, 16, 62], ['Vendor', 57, 16, 62], ['Free', 75, 25, 100, 1]]],
+      ['hermes', 'That’s your day. Bring a coat, it drops to 28° by six.', 'Thanks', 'Start over', [['Review', 0, 24, 62], ['Lunch', 40, 16, 62], ['Vendor', 57, 16, 62], ['Free', 75, 25, 62]]]
+    ];
+    const q = Q[S.i], g = { hermes: '#1560e8', pi: '#0b6f6a', claw: '#bb2f28' }[q[0]], go = h => () => this.setState({ i: (S.i + 1) % 4, heard: h, n: S.n + 1 });
+    return {
+      a: AG[q[0]], ground: g, say: q[1], step: (S.i + 1) + ' of 4', yt: q[2], nt: q[3], yes: go('Heard “' + q[2].toLowerCase() + '”. Doing it.'), no: go('Heard “no”. Leaving it.'), again: () => this.setState({ heard: 'Saying it again', n: S.n + 1 }),
+      heard: S.heard || 'Listening. Stand it anywhere and talk from across the room.', wave: [18, 34, 52, 26, 44, 56, 30, 40, 16].map((h, i) => ((h + S.n * 11 * (i + 1)) % 44 + 12) + 'px'),
+      bits: q[4].map(([n, x, w, h, on]) => ({ n, x: x + '%', w: w + '%', h: h + 'px', bg: on ? '#fff' : 'rgba(0,0,0,.22)', ink: on ? '#10212e' : '#fff' }))
+    };
+  }
+}
+</script>
+</body>
+</html>

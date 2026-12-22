@@ -1,0 +1,30 @@
+Reading, held like a book
+<div style="position: relative; width: 756px; height: 571px; overflow: hidden; background: #fff; font-family: Onest, system-ui, sans-serif; color: #10212e; display: grid; grid-template-columns: 378px 378px">
+<main style="padding: 14px 30px 0 28px; height: 571px; box-sizing: border-box; background: linear-gradient(90deg, #fff 82%, #dfe4e3)">
+<div style="display: flex; align-items: center; font-size: 14px; color: #4a5c69; margin-left: -10px"><a href="Reading.dc.html" aria-label="Back to Reading" style="width: 44px; height: 44px; display: grid; place-items: center; color: #10212e">[[i|back|23]]</a><span style="flex: 1">14 minutes, 3 of 9</span></div>
+<h1 style="margin: 2px 0 8px; font: 600 23px/1.14 Literata, Georgia, serif; letter-spacing: -.01em">Stretch narrowband without crushing the stars</h1>
+<sc-for list="{{paras}}" as="p" hint-placeholder-count="4"><button type="button" aria-pressed="{{p.on}}" onClick="{{p.mark}}" style="display: block; width: calc(100% + 16px); margin: 0 -8px 3px; border: 0; border-radius: 8px; padding: 4px 8px; background: {{p.bg}}; color: #10212e; font: 400 16px/1.48 Literata, Georgia, serif; text-align: left">{{p.t}}</button></sc-for>
+</main>
+<aside aria-label="Margin" style="padding: 14px 18px 0 32px; height: 571px; box-sizing: border-box; background: linear-gradient(90deg, #cfd6d5, #f3f5f4 14%); display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; min-height: 44px"><h2 style="margin: 0; font-size: 18px; font-weight: 700; flex: 1">In the margin</h2><span style="font-size: 14px; color: #4a5c69">{{count}}</span></div>
+<div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 10px"><sc-for list="{{notes}}" as="n" hint-placeholder-count="3"><section style="flex-shrink: 0; background: {{n.bg}}; border-radius: 22px; padding: 12px 14px"><div style="display: flex; align-items: center; gap: 9px; font-size: 14px; color: #3f505c">[[gd|n.a|24]]{{n.from}}</div><p style="margin: 6px 0 0; font-size: 15px; line-height: 1.42">{{n.t}}</p><sc-if value="{{n.act}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{n.go}}" style="margin-top: 10px; min-height: 44px; border: 0; border-radius: 22px; padding: 0 18px; background: {{n.bb}}; color: {{n.bi}}; font: 600 15px Onest, sans-serif">{{n.act}}</button></sc-if></section></sc-for></div>
+<div style="display: flex; align-items: center; height: 54px; flex: none; margin: 10px 0 12px; border-radius: 28px; background: #fff; padding: 0 5px 0 20px"><label for="mg" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Write in the margin</label><input id="mg" placeholder="Write in the margin" style="flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: 16px Onest, sans-serif; color: #10212e"><button type="button" aria-label="Speak a note" style="width: 46px; height: 46px; border: 0; padding: 0; border-radius: 50%; background: #10212e; color: #fff; display: grid; place-items: center">[[i|mic|20]]</button></div>
+</aside>
+</div>
+===
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { m: [0, 1, 0, 0], plan: false }; }
+  renderVals() {
+    const S = this.state;
+    const T = ['Narrowband data looks empty when it first arrives. The nebula is there, sitting in the darkest few percent of the image.', 'Take the stars out before you stretch. They are already bright, and every push you give the nebula bloats them.', 'Then stretch in small steps. Five gentle passes keep more structure than one heroic one.', 'Bring the stars back last, at about half their original strength, and stop there.'];
+    const N = ['Kept: the signal hides in the darkest few percent.', 'Kept: remove stars first, stretch after.', 'Kept: five gentle passes beat one big one.', 'Kept: stars return last, at half strength.'];
+    const k = S.m.filter(Boolean).length;
+    return {
+      paras: T.map((t, i) => ({ t, on: !!S.m[i], bg: S.m[i] ? '#cfe6e4' : 'transparent', mark: () => this.setState({ m: S.m.map((x, j) => j === i ? (x ? 0 : 1) : x) }) })),
+      count: k ? k + ' saved to Obsidian' : 'Tap a paragraph to keep it',
+      notes: [...N.map((t, i) => S.m[i] && { a: AG.pi, from: 'Your highlight', t, bg: '#cfe6e4', act: '', go: () => {}, bb: '', bi: '' }).filter(Boolean),
+        { a: AG.hermes, from: 'Desk remembers', t: 'In May you wrote that your Veil image had “stars like snowballs”. This is the fix.', bg: '#fff', act: '', go: () => {}, bb: '', bi: '' },
+        { a: AG.hermes, from: 'Desk suggests', t: 'You’re shooting hydrogen tonight. I can put these steps on tomorrow’s list for that data.', bg: '#fff', act: S.plan ? 'On tomorrow’s list' : 'Add for tomorrow', bb: S.plan ? '#a5dcd6' : '#1560e8', bi: S.plan ? '#10212e' : '#fff', go: () => this.setState({ plan: !S.plan }) }]
+    };
+  }
+}

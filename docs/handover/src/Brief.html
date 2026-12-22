@@ -1,0 +1,30 @@
+A brief you can clear
+<div style="position: relative; width: 392px; height: 619px; overflow: hidden; display: flex; flex-direction: column; background: #fff; font-family: Onest, system-ui, sans-serif; color: #10212e">
+[[head|Desk|Main]]
+<div style="flex: 1; min-height: 0; overflow-y: auto">
+<main style="padding: 14px 16px 0; display: flex; flex-direction: column; gap: 13px">
+[[did|hermes|Morning brief, 7:00]]
+<p style="margin: 0 4px; font-size: 21px; line-height: 1.32; font-weight: 600; letter-spacing: -.01em">Your afternoon is free after 2. Four things can go before breakfast.</p>
+<section aria-label="Shape of the day" style="background: #14304a; color: #fff; border-radius: 28px; padding: 15px 16px 13px"><div style="position: relative; height: 56px"><sc-for list="{{day}}" as="d" hint-placeholder-count="4"><button type="button" aria-pressed="{{d.on}}" aria-label="{{d.l}}" onClick="{{d.pick}}" style="position: absolute; top: 0; height: 56px; left: {{d.x}}; width: {{d.w}}; border: 0; border-radius: 13px; background: {{d.bg}}; color: {{d.ink}}; font: 600 13px/1.2 Onest, sans-serif; padding: 0; overflow: hidden">{{d.t}}</button></sc-for></div><div style="display: flex; justify-content: space-between; font-size: 13px; color: #b9c8d3; margin-top: 7px"><span>8 am</span><span>10</span><span>12</span><span>2</span><span>4</span><span>6</span></div><p style="margin: 9px 0 0; font-size: 15px; line-height: 1.4; min-height: 42px">{{about}}</p></section>
+<section aria-label="Things to clear" style="background: #e4ecfb; border-radius: 28px; padding: 6px 8px 14px"><sc-for list="{{todo}}" as="t" hint-placeholder-count="4"><div style="border-bottom: 1px solid #c8d6f0; padding: 0 6px"><div style="display: flex; align-items: center; min-height: 62px"><button type="button" role="checkbox" aria-checked="{{t.on}}" aria-label="{{t.n}}" onClick="{{t.flip}}" style="width: 44px; height: 48px; border: 0; background: none; padding: 0; display: grid; place-items: center; margin-right: 6px"><span style="width: 28px; height: 28px; border-radius: 10px; box-sizing: border-box; border: 2px solid {{t.bd}}; background: {{t.bg}}; color: #fff; display: grid; place-items: center"><sc-if value="{{t.on}}" hint-placeholder-val="{{ true }}">[[i|check|18|2.6]]</sc-if></span></button><button type="button" aria-expanded="{{t.open}}" onClick="{{t.peek}}" style="flex: 1; min-height: 56px; border: 0; background: none; padding: 0; text-align: left; font-family: Onest, sans-serif; color: #10212e; display: flex; align-items: center; gap: 8px"><span style="flex: 1"><span style="display: block; font-size: 16px; font-weight: 600">{{t.n}}</span><span style="display: block; font-size: 14px; color: #3f505c; margin-top: 1px">{{t.s}}</span></span><span style="transform: {{t.turn}}">[[i|chev|17]]</span></button></div><sc-if value="{{t.open}}" hint-placeholder-val="{{ false }}"><p style="margin: 0 0 12px 50px; font-size: 15px; line-height: 1.42; background: #fff; border-radius: 6px 18px 18px 18px; padding: 10px 13px">{{t.d}}</p></sc-if></div></sc-for>
+<button type="button" onClick="{{go}}" style="width: calc(100% - 12px); margin: 14px 6px 0; min-height: 50px; border: 0; border-radius: 25px; background: {{gobg}}; color: {{goink}}; font: 600 16px Onest, sans-serif">{{gotext}}</button></section>
+</main>
+<div style="height: 88px"></div></div>
+[[fade]]
+[[bar|#ecefed]]
+</div>
+===
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { on: [1, 1, 0, 1], open: 0, d: 0, done: false }; }
+  renderVals() {
+    const S = this.state;
+    const D = [['Review', 1, 1.5, 'Change review at 9. Two approvals are in and the rollback plan is still missing.'], ['Lunch', 4, 1, 'Lunch with Sam at 12. It’s a 12 minute walk, so leave at 11:45.'], ['Vendor', 5, 1, 'Vendor call at 1. Last time they promised a quote. It hasn’t come.'], ['Free', 6.1, 3.9, 'Nothing from 2 to 6. Want me to protect it?']];
+    const T = [['Reply to Priya', 'Confirms Thursday 9 pm', 'Thursday 9 pm works for the switch firmware. I’ll post the rollback plan by noon.'], ['Nudge the vendor', 'Asks for the late quote', 'Morning. Could you send the quote before our 1 pm call? I’d like to go through it together.'], ['Decline the Friday webinar', 'Clashes with the dentist', 'Thanks for the invite. I can’t make Friday, but please send the recording.'], ['File three receipts', 'Into January expenses', 'Hosting $18, parking $12 and filters $64.']];
+    const n = S.on.filter(Boolean).length;
+    return {
+      day: D.map(([n, x, w], i) => ({ l: n, t: w > 1 ? n : '', x: x * 10 + '%', w: w * 10 - 1 + '%', on: S.d === i, bg: S.d === i ? '#ffffff' : i === 3 ? '#2f8d92' : '#3b5a75', ink: S.d === i ? '#10212e' : i === 3 ? '#0d2235' : '#fff', pick: () => this.setState({ d: i }) })), about: D[S.d][3],
+      todo: T.map(([n, s, d], i) => ({ n, s: S.done && S.on[i] ? 'Done' : s, d, on: !!S.on[i], bg: S.on[i] ? '#1560e8' : '#fff', bd: S.on[i] ? '#1560e8' : '#6b7a84', open: S.open === i, turn: S.open === i ? 'rotate(90deg)' : 'rotate(0deg)', flip: () => this.setState({ done: false, on: S.on.map((x, j) => j === i ? (x ? 0 : 1) : x) }), peek: () => this.setState({ open: S.open === i ? -1 : i }) })),
+      go: () => n && this.setState({ done: !S.done, open: -1 }), gobg: S.done ? '#a5dcd6' : n ? '#1560e8' : '#c3ccd1', goink: S.done || !n ? '#10212e' : '#fff', gotext: S.done ? 'All done. Undo' : n ? 'Do ' + (n === 1 ? 'this one' : 'these ' + n) : 'Tick something first',
+    };
+  }
+}

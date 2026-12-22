@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Skills</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1f4e78}a:hover{color:#10212e}
+button{cursor:pointer}
+main>*{flex-shrink:0}
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #1560e8;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</helmet>
+<div style="position: relative; width: 392px; height: 619px; overflow: hidden; background: #fff; font-family: Onest, system-ui, sans-serif; color: #10212e; display: flex; flex-direction: column">
+<header style="padding: 22px 20px 0; display: flex; align-items: center; gap: 4px; flex: none"><a href="Main.dc.html" aria-label="Back" style="width: 44px; height: 44px; margin-left: -12px; display: grid; place-items: center; color: #10212e"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="M15 5l-7 7 7 7"></path></svg></a><h1 style="margin: 0; font-size: 27px; font-weight: 700; letter-spacing: -.02em; flex: 1; line-height: 1.1">Skills</h1><button type="button" aria-label="Add a skill" style="width: 48px; height: 48px; border: 0; border-radius: 50%; background: #10212e; color: #fff; display: grid; place-items: center; padding: 0"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="M12 5v14 M5 12h14"></path></svg></button></header>
+<nav aria-label="Settings sections" style="display: flex; justify-content: space-between; padding: 12px 14px 0; flex: none"><a href="Connections.dc.html" style="min-height: 44px; display: flex; align-items: center; padding: 0 13px; border-radius: 22px; text-decoration: none; font-size: 15px; font-weight: 600; color: #10212e; background: transparent">Pi</a><a href="Engine.dc.html" style="min-height: 44px; display: flex; align-items: center; padding: 0 13px; border-radius: 22px; text-decoration: none; font-size: 15px; font-weight: 600; color: #10212e; background: transparent">Engine</a><a href="Tools.dc.html" style="min-height: 44px; display: flex; align-items: center; padding: 0 13px; border-radius: 22px; text-decoration: none; font-size: 15px; font-weight: 600; color: #10212e; background: transparent">Tools</a><a href="Skills.dc.html" style="min-height: 44px; display: flex; align-items: center; padding: 0 13px; border-radius: 22px; text-decoration: none; font-size: 15px; font-weight: 600; color: #fff; background: #10212e">Skills</a><a href="Widgets.dc.html" style="min-height: 44px; display: flex; align-items: center; padding: 0 13px; border-radius: 22px; text-decoration: none; font-size: 15px; font-weight: 600; color: #10212e; background: transparent">Widgets</a></nav>
+<main style="flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{list}}" as="k" hint-placeholder-count="6"><section aria-label="{{k.n}}" style="border-radius: 26px; background: {{k.card}}; color: {{k.ink}}; padding: 8px 14px 8px 16px">
+<div style="display: flex; align-items: center; gap: 13px; min-height: 58px"><button type="button" aria-expanded="{{k.open}}" onClick="{{k.tap}}" style="flex: 1; min-height: 52px; border: 0; background: none; padding: 0; text-align: left; color: inherit; font-family: Onest, sans-serif; display: flex; align-items: center; gap: 13px"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="{{k.ic}}"></path></svg><span><span style="display: block; font-size: 17px; font-weight: 600">{{k.n}}</span><span style="display: block; font-size: 14px; margin-top: 1px">{{k.when}}</span></span></button><button type="button" role="switch" aria-checked="{{k.on}}" aria-label="{{k.n}}" onClick="{{k.flip}}" style="border: 0; background: none; width: 52px; height: 44px; padding: 7px 0; flex: none"><span style="display: block; width: 52px; height: 30px; border-radius: 15px; padding: 3px; box-sizing: border-box; background: {{k.bg}}"><span style="display: block; width: 24px; height: 24px; border-radius: 50%; background: #fff; transform: {{k.x}}; transition: transform .18s"></span></span></button></div>
+<sc-if value="{{k.open}}" hint-placeholder-val="{{ false }}"><div style="padding: 4px 0 8px"><p style="margin: 0; font-size: 15px; line-height: 1.45">{{k.does}}</p>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0"><sc-for list="{{k.uses}}" as="u" hint-placeholder-count="3"><span style="font-size: 14px; border-radius: 15px; padding: 5px 12px; background: #085551; color: #fff">{{u}}</span></sc-for></div>
+<div style="display: flex; gap: 8px"><a href="Ask.dc.html" style="flex: 1; min-height: 48px; border-radius: 24px; background: #fff; color: #10212e; text-decoration: none; font-size: 15px; font-weight: 600; display: grid; place-items: center">Run it now</a><button type="button" onClick="{{k.cycle}}" style="flex: 1; min-height: 48px; border: 1.500px solid #fff; border-radius: 24px; background: none; color: #fff; font: 600 15px Onest, sans-serif">Change when</button></div></div></sc-if>
+</section></sc-for>
+<div style="display: flex; align-items: center; gap: 13px; padding: 8px 4px 0"><span style="color: #4a5c69"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="M4 5h16v11H4z M9 20h6 M12 16v4"></path></svg></span><span style="flex: 1; font-size: 14px; line-height: 1.4; color: #4a5c69">Kept on the Mac Studio and shared by every role. Read any skill you didn’t write before turning it on.</span></div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":392,"height":619}}'>
+const IC={"note": "M6 4h9l4 4v12H6z M9 12h7 M9 16h5", "scope": "M4 13l11-6 2 4-11 5.500z M16 6.500l2-1 2.500 5-2 1 M11 14.500L8 21 M12 14l3.500 7", "lock": "M6 11h12v9H6z M8.500 11V8a3.500 3.500 0 0 1 7 0v3", "sliders": "M4 8h8 M18 8h2 M4 16h2 M12 16h8 M15 5.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 0 0 0-5z M9 13.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 0 0 0-5z", "book": "M12 7c-2-1.500-4.500-2-8-2v13c3.500 0 6 .5 8 2c2-1.500 4.500-2 8-2V5c-3.500 0-6 .5-8 2z M12 7v13", "box": "M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8"};
+const sw=(on)=>({on,bg:on?'#10212e':'#8d999f',x:on?'translateX(22px)':'translateX(0)'});
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { on: [1, 1, 1, 0, 1, 1], open: 0, w: [0, 0, 0, 0, 0, 0] }; }
+  renderVals() {
+    const S = this.state;
+    const K = [
+      ['Plan the night', IC.scope, ['At sunset, if it will be clear', 'Only when I ask', 'Every day at 4 pm'], 'Reads the forecast and your target list, picks filters by moonlight, and offers a schedule for the heater and lights.', ['Weather', 'Home Assistant', 'Obsidian']],
+      ['Change window prep', IC.sliders, ['The day before a change', 'Only when I ask'], 'Collects the ticket, rollback steps and who to tell, then drafts the announcement.', ['Calendar', 'Mail', 'Network']],
+      ['Sort my reading', IC.book, ['Overnight', 'Only when I ask'], 'Reads what you saved to Obsidian and sorts it by length, mood and what is on your calendar.', ['Obsidian', 'Calendar']],
+      ['Chase a late parcel', IC.box, ['Pi wrote this. Read it first', 'When a delivery slips'], 'Finds the order, checks the tracking page and drafts a message to the seller.', ['Mail', 'Web browser']],
+      ['Meeting prep', IC.note, ['30 minutes before', 'Only when I ask'], 'Pulls the last thread, open questions and who will be there.', ['Calendar', 'Mail']],
+      ['Goodnight check', IC.lock, ['When I plug in to charge', 'Only when I ask'], 'Lists open doors and lights left on, and offers to fix them.', ['Home Assistant']]
+    ];
+    return { list: K.map(([n, ic, w, does, uses], i) => {
+      const open = S.open === i;
+      return { n, ic, when: w[S.w[i] % w.length], does, uses, open, card: open ? '#0b6f6a' : '#ecefed', ink: open ? '#fff' : '#10212e', ...sw(!!S.on[i]),
+        tap: () => this.setState({ open: open ? -1 : i }), flip: () => this.setState({ on: S.on.map((x, y) => y === i ? (x ? 0 : 1) : x) }), cycle: () => this.setState({ w: S.w.map((x, y) => y === i ? x + 1 : x) }) };
+    }) };
+  }
+}
+</script>
+</body>
+</html>

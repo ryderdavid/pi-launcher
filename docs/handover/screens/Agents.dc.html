@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What everyone did today</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1f4e78}a:hover{color:#10212e}
+button{cursor:pointer}
+main>*{flex-shrink:0}
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #1560e8;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</helmet>
+<div style="position: relative; width: 392px; height: 619px; overflow: hidden; display: flex; flex-direction: column; background: #fff; font-family: Onest, system-ui, sans-serif; color: #10212e">
+<header style="padding: 22px 20px 0; display: flex; align-items: center; gap: 4px; flex: none"><a href="Main.dc.html" aria-label="Back" style="width: 44px; height: 44px; margin-left: -12px; display: grid; place-items: center; color: #10212e"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="M15 5l-7 7 7 7"></path></svg></a><h1 style="margin: 0; font-size: 27px; font-weight: 700; letter-spacing: -.02em; flex: 1; line-height: 1.1">Today</h1><a href="Always.dc.html" style="min-height: 44px; display: flex; align-items: center; padding: 0 15px; border-radius: 22px; background: #ecefed; color: #10212e; font-size: 15px; font-weight: 600; text-decoration: none">Always on</a></header>
+<div style="flex: 1; min-height: 0; overflow-y: auto">
+<section aria-label="Pi through the day" style="padding: 12px 16px 0">
+<sc-for list="{{lanes}}" as="l" hint-placeholder-count="3"><button type="button" aria-pressed="{{l.on}}" onClick="{{l.pick}}" style="width: 100%; border: 0; border-radius: 22px; background: {{l.bg}}; min-height: 52px; padding: 0 8px; display: flex; align-items: center; gap: 9px; font: 600 15px Onest, sans-serif; color: #10212e; text-align: left"><span aria-hidden="true" style="width: 30px; height: 30px; border-radius: 50%; background: {{l.a.c}}; display: grid; place-items: center; flex: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" fill-rule="evenodd"><path d="{{l.a.d}}"></path></svg></span><span style="width: 74px">{{l.a.n}}</span><span style="flex: 1; position: relative; height: 22px; border-radius: 6px; background: #ecefed; overflow: hidden"><sc-for list="{{l.bars}}" as="b" hint-placeholder-count="4"><span style="position: absolute; top: 0; height: 22px; border-radius: 5px; left: {{b.x}}; width: {{b.w}}; background: {{l.a.c}}"></span></sc-for></span></button></sc-for>
+<div style="display: flex; justify-content: space-between; font-size: 13px; color: #4a5c69; padding: 5px 8px 0 130px"><span>7 am</span><span>10</span><span>1 pm</span><span>4</span><span>7</span></div>
+</section>
+<main style="padding: 16px 16px 0">
+<h2 style="margin: 0 4px 6px; font-size: 20px; font-weight: 700; letter-spacing: -.01em">{{title}}</h2>
+<sc-for list="{{items}}" as="t" hint-placeholder-count="7"><a href="{{t.href}}" style="display: flex; align-items: center; gap: 13px; min-height: 68px; padding: 0 12px; margin-bottom: 4px; border-radius: 22px; background: {{t.bg}}; color: #10212e; text-decoration: none"><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 50%; background: {{t.a.c}}; display: grid; place-items: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" fill-rule="evenodd"><path d="{{t.a.d}}"></path></svg></span><span style="flex: 1"><span style="display: block; font-size: 16px; font-weight: 600; line-height: 1.25">{{t.n}}</span><span style="display: block; font-size: 14px; color: {{t.sub}}; margin-top: 2px">{{t.s}}</span></span><span style="font-size: 14px; font-weight: 600">{{t.r}}</span></a></sc-for>
+</main>
+<div style="height: 88px"></div></div>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 92px; background: linear-gradient(transparent, #fff 45%); pointer-events: none"></div>
+<div style="position: absolute; left: 16px; right: 16px; bottom: 14px; height: 58px; border-radius: 29px; background: #ecefed; display: flex; align-items: center; padding: 0 7px; box-shadow: 0 6px 22px rgba(8,22,34,.22)"><a href="Apps.dc.html" aria-label="All apps" style="width: 48px; height: 48px; display: grid; place-items: center; color: #10212e"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="M5 5h5v5H5z M14 5h5v5h-5z M5 14h5v5H5z M14 14h5v5h-5z"></path></svg></a><a href="Bar.dc.html" style="flex: 1; height: 48px; display: flex; align-items: center; color: #4a5c69; text-decoration: none; font-size: 17px">Ask or open anything</a><a href="Bar.dc.html" aria-label="Speak" style="width: 48px; height: 48px; border-radius: 50%; background: #10212e; color: #fff; display: grid; place-items: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="M12 4a2.500 2.500 0 0 1 2.500 2.500v5a2.500 2.500 0 0 1-5 0v-5A2.500 2.500 0 0 1 12 4z M6.500 11.500a5.500 5.500 0 0 0 11 0 M12 17v3"></path></svg></a></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":392,"height":619}}'>
+const AG={"hermes": {"n": "Desk", "c": "#1560e8", "d": "M4 5.500h16v3.200H4z M4 10.400h11.500v3.200H4z M4 15.300h7.500v3.200H4z"}, "pi": {"n": "Scout", "c": "#0b6f6a", "d": "M12 5.500C7 5.500 3.500 9.500 2.300 12c1.200 2.500 4.700 6.500 9.700 6.500s8.500-4 9.700-6.500c-1.200-2.500-4.700-6.500-9.700-6.500z M12 8.300a3.700 3.700 0 1 1 0 7.400a3.700 3.700 0 0 1 0-7.400z"}, "claw": {"n": "Keeper", "c": "#bb2f28", "d": "M12 3.800L3 11.500h2.600V19.500h4.600v-5.200h3.600v5.200h4.600v-8H21z"}, "all": {"n": "Pi", "c": "#10212e", "d": "M4.500 6.500h15v3h-2.800V18h-3V9.500h-3.400V18h-3V9.500H4.500z"}};
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { f: '' }; }
+  renderVals() {
+    const f = this.state.f;
+    const T = [
+      ['hermes', 'Reply to Priya', 'Draft ready', 'Review', 1, 'Main'], ['claw', 'Move the dentist', 'Friday 8:30 am is open', 'Decide', 1, 'Slots'], ['pi', 'Hold the $214 fare', 'Lowest price in three weeks', 'Decide', 1, 'Job'],
+      ['claw', 'Watching the parcel', 'Two stops away', 'Now', 0, 'Always'], ['hermes', 'Compared three filter wheels', 'Saved to your Obsidian inbox', '5:58', 0, 'Compare'], ['claw', 'Planned tonight', 'Clear from 9:40', '5:10', 0, 'Ask'], ['claw', 'Silenced a spam call', 'Third this week from that number', '2:40', 0, 'Always'],
+      ['pi', 'Sorted 12 saved articles', 'Into Tonight, Quick and Deep', '1:00', 0, 'Reading'], ['pi', 'Checked fares', 'Four times, down $18', '4:00', 0, 'Job'], ['hermes', 'Morning brief', 'Six things, two were yours', '7:00', 0, 'Brief']
+    ];
+    const B = { hermes: [[0, 7], [17, 3], [42, 3], [78, 14]], pi: [[0, 2], [25, 2], [49, 6], [74, 2], [91, 4]], claw: [[12, 3], [33, 3], [62, 4], [84, 13]] };
+    const L = T.filter(t => !f || t[0] === f).slice(0, 7);
+    return {
+      lanes: ['hermes', 'pi', 'claw'].map(k => ({ a: AG[k], on: f === k, bg: f === k ? '#dfe4e3' : 'transparent', bars: B[k].map(([x, w]) => ({ x: x + '%', w: w + '%' })), pick: () => this.setState({ f: f === k ? '' : k }) })),
+      title: f ? 'Only ' + AG[f].n : 'Three need you',
+      items: L.map(t => ({ a: AG[t[0]], n: t[1], s: t[2], r: t[3], bg: t[4] ? '#ffcf33' : 'transparent', sub: t[4] ? '#10212e' : '#4a5c69', href: t[5] + '.dc.html' }))
+    };
+  }
+}
+</script>
+</body>
+</html>

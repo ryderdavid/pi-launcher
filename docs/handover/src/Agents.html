@@ -1,0 +1,35 @@
+What everyone did today
+<div style="position: relative; width: 392px; height: 619px; overflow: hidden; display: flex; flex-direction: column; background: #fff; font-family: Onest, system-ui, sans-serif; color: #10212e">
+[[head|Today|Main|<a href="Always.dc.html" style="min-height: 44px; display: flex; align-items: center; padding: 0 15px; border-radius: 22px; background: #ecefed; color: #10212e; font-size: 15px; font-weight: 600; text-decoration: none">Always on</a>]]
+<div style="flex: 1; min-height: 0; overflow-y: auto">
+<section aria-label="Pi through the day" style="padding: 12px 16px 0">
+<sc-for list="{{lanes}}" as="l" hint-placeholder-count="3"><button type="button" aria-pressed="{{l.on}}" onClick="{{l.pick}}" style="width: 100%; border: 0; border-radius: 22px; background: {{l.bg}}; min-height: 52px; padding: 0 8px; display: flex; align-items: center; gap: 9px; font: 600 15px Onest, sans-serif; color: #10212e; text-align: left">[[gd|l.a|30]]<span style="width: 74px">{{l.a.n}}</span><span style="flex: 1; position: relative; height: 22px; border-radius: 6px; background: #ecefed; overflow: hidden"><sc-for list="{{l.bars}}" as="b" hint-placeholder-count="4"><span style="position: absolute; top: 0; height: 22px; border-radius: 5px; left: {{b.x}}; width: {{b.w}}; background: {{l.a.c}}"></span></sc-for></span></button></sc-for>
+<div style="display: flex; justify-content: space-between; font-size: 13px; color: #4a5c69; padding: 5px 8px 0 130px"><span>7 am</span><span>10</span><span>1 pm</span><span>4</span><span>7</span></div>
+</section>
+<main style="padding: 16px 16px 0">
+<h2 style="margin: 0 4px 6px; font-size: 20px; font-weight: 700; letter-spacing: -.01em">{{title}}</h2>
+<sc-for list="{{items}}" as="t" hint-placeholder-count="7"><a href="{{t.href}}" style="display: flex; align-items: center; gap: 13px; min-height: 68px; padding: 0 12px; margin-bottom: 4px; border-radius: 22px; background: {{t.bg}}; color: #10212e; text-decoration: none">[[gd|t.a|32]]<span style="flex: 1"><span style="display: block; font-size: 16px; font-weight: 600; line-height: 1.25">{{t.n}}</span><span style="display: block; font-size: 14px; color: {{t.sub}}; margin-top: 2px">{{t.s}}</span></span><span style="font-size: 14px; font-weight: 600">{{t.r}}</span></a></sc-for>
+</main>
+<div style="height: 88px"></div></div>
+[[fade]]
+[[bar|#ecefed]]
+</div>
+===
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { f: '' }; }
+  renderVals() {
+    const f = this.state.f;
+    const T = [
+      ['hermes', 'Reply to Priya', 'Draft ready', 'Review', 1, 'Main'], ['claw', 'Move the dentist', 'Friday 8:30 am is open', 'Decide', 1, 'Slots'], ['pi', 'Hold the $214 fare', 'Lowest price in three weeks', 'Decide', 1, 'Job'],
+      ['claw', 'Watching the parcel', 'Two stops away', 'Now', 0, 'Always'], ['hermes', 'Compared three filter wheels', 'Saved to your Obsidian inbox', '5:58', 0, 'Compare'], ['claw', 'Planned tonight', 'Clear from 9:40', '5:10', 0, 'Ask'], ['claw', 'Silenced a spam call', 'Third this week from that number', '2:40', 0, 'Always'],
+      ['pi', 'Sorted 12 saved articles', 'Into Tonight, Quick and Deep', '1:00', 0, 'Reading'], ['pi', 'Checked fares', 'Four times, down $18', '4:00', 0, 'Job'], ['hermes', 'Morning brief', 'Six things, two were yours', '7:00', 0, 'Brief']
+    ];
+    const B = { hermes: [[0, 7], [17, 3], [42, 3], [78, 14]], pi: [[0, 2], [25, 2], [49, 6], [74, 2], [91, 4]], claw: [[12, 3], [33, 3], [62, 4], [84, 13]] };
+    const L = T.filter(t => !f || t[0] === f).slice(0, 7);
+    return {
+      lanes: ['hermes', 'pi', 'claw'].map(k => ({ a: AG[k], on: f === k, bg: f === k ? '#dfe4e3' : 'transparent', bars: B[k].map(([x, w]) => ({ x: x + '%', w: w + '%' })), pick: () => this.setState({ f: f === k ? '' : k }) })),
+      title: f ? 'Only ' + AG[f].n : 'Three need you',
+      items: L.map(t => ({ a: AG[t[0]], n: t[1], s: t[2], r: t[3], bg: t[4] ? '#ffcf33' : 'transparent', sub: t[4] ? '#10212e' : '#4a5c69', href: t[5] + '.dc.html' }))
+    };
+  }
+}

@@ -1,0 +1,49 @@
+Home Assistant widget setup
+<div style="position: relative; width: 392px; height: 619px; overflow: hidden; background: #fff; font-family: Onest, system-ui, sans-serif; color: #10212e; display: flex; flex-direction: column">
+[[head|New widget|House|<button type="button" onClick="{{place}}" style="min-height: 48px; border: 0; border-radius: 24px; padding: 0 20px; background: {{placeBg}}; color: #10212e; font: 600 16px Onest, sans-serif">{{placeText}}</button>]]
+<div aria-label="Preview" role="region" style="margin: 14px 16px 0; height: 196px; border-radius: 30px; background: #14304a; position: relative; overflow: hidden; display: grid; place-items: center; flex: none">
+<svg aria-hidden="true" width="380" height="196" viewBox="0 0 380 288" preserveAspectRatio="none" style="position: absolute; inset: 0"><path d="M0 190c60-30 120 10 190-14s130-30 190-10v122H0z" fill="#1d4263"></path><path d="M0 236c80-20 160 18 240 0s100-20 140-12v64H0z" fill="#0d2235"></path></svg>
+<div style="position: relative; width: {{w}}; height: {{h}}; border-radius: 28px; background: {{tile}}; color: {{tink}}; padding: 16px 18px; box-sizing: border-box; display: flex; flex-direction: column; transition: width .22s, height .22s">
+<div style="display: flex; align-items: center; justify-content: space-between">[[id|e.ic|26]]<span style="font-size: 15px; font-weight: 600">{{e.v}}</span></div>
+<sc-if value="{{dial}}" hint-placeholder-val="{{ false }}"><svg role="img" aria-label="{{e.v}}" viewBox="0 0 120 74" style="flex: 1; min-height: 0; width: 100%"><path d="M12 66a48 48 0 0 1 96 0" fill="none" stroke="#cdd4d3" stroke-width="11" stroke-linecap="round"></path><path d="M12 66a48 48 0 0 1 96 0" fill="none" stroke="#e0604f" stroke-width="11" stroke-linecap="round" stroke-dasharray="{{e.dash}} 151"></path></svg></sc-if>
+<sc-if value="{{graph}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" viewBox="0 0 200 70" preserveAspectRatio="none" style="flex: 1; min-height: 0; width: 100%; margin: 6px 0"><path d="M0 52C20 50 28 30 48 34S76 58 96 48S126 12 146 18S178 36 200 26V70H0z" fill="#a5dcd6"></path><path d="M0 52C20 50 28 30 48 34S76 58 96 48S126 12 146 18S178 36 200 26" fill="none" stroke="#0b6f6a" stroke-width="3" vector-effect="non-scaling-stroke"></path></svg></sc-if>
+<sc-if value="{{plain}}" hint-placeholder-val="{{ true }}"><span style="flex: 1"></span></sc-if>
+<span style="font-size: 17px; font-weight: 600; line-height: 1.2">{{name}}</span>
+</div></div>
+<main style="flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 24px">
+<div role="group" aria-label="Where it comes from" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #ecefed; border-radius: 26px; padding: 4px"><sc-for list="{{src}}" as="s" hint-placeholder-count="2"><button type="button" aria-pressed="{{s.on}}" onClick="{{s.set}}" style="min-height: 46px; border: 0; border-radius: 23px; background: {{s.bg}}; color: {{s.ink}}; font: 600 15px Onest, sans-serif">{{s.n}}</button></sc-for></div>
+<sc-if value="{{pick}}" hint-placeholder-val="{{ true }}">
+<h2 style="margin: 16px 4px 8px; font-size: 16px; font-weight: 700">Show</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px"><sc-for list="{{ents}}" as="n" hint-placeholder-count="6"><button type="button" aria-pressed="{{n.on}}" onClick="{{n.set}}" style="min-height: 78px; border: 0; border-radius: 20px; background: {{n.bg}}; color: {{n.ink}}; font: 600 14px Onest, sans-serif; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 12px; text-align: left">[[id|n.ic|22]]{{n.n}}</button></sc-for></div>
+<h2 style="margin: 16px 4px 8px; font-size: 16px; font-weight: 700">As</h2>
+<div role="group" aria-label="Style" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px"><sc-for list="{{styles}}" as="s" hint-placeholder-count="3"><button type="button" aria-pressed="{{s.on}}" onClick="{{s.set}}" style="min-height: 46px; border: 0; border-radius: 23px; background: {{s.bg}}; color: {{s.ink}}; font: 600 15px Onest, sans-serif">{{s.n}}</button></sc-for></div>
+</sc-if>
+<sc-if value="{{ask}}" hint-placeholder-val="{{ false }}">
+<label for="want" style="display: block; margin: 18px 4px 8px; font-size: 16px; font-weight: 700">What should it show?</label>
+<textarea id="want" onChange="{{type}}" value="{{want}}" style="width: 100%; box-sizing: border-box; height: 112px; border: 2px solid #7d8b94; border-radius: 22px; padding: 14px 16px; font: 16px/1.4 Onest, sans-serif; color: #10212e; background: #fff; resize: none"></textarea>
+<p style="margin: 10px 4px 0; font-size: 15px; line-height: 1.42; color: #4a5c69">Claude makes it and refreshes it every 15 to 60 minutes. Use Home Assistant for anything you switch or need live.</p>
+</sc-if>
+<h2 style="margin: 16px 4px 8px; font-size: 16px; font-weight: 700">Size</h2>
+<div role="group" aria-label="Size" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px"><sc-for list="{{sizes}}" as="s" hint-placeholder-count="3"><button type="button" aria-pressed="{{s.on}}" onClick="{{s.set}}" style="min-height: 46px; border: 0; border-radius: 23px; background: {{s.bg}}; color: {{s.ink}}; font: 600 15px Onest, sans-serif">{{s.n}}</button></sc-for></div>
+</main>
+</div>
+===
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { src: 0, e: 1, st: 'Dial', sz: 'Large', want: 'How many clear hours tonight, and when the moon gets in the way', done: false }; }
+  renderVals() {
+    const S = this.state, E = [['Studio lamp', IC.bulb, '62%', 94], ['Downstairs heat', IC.temp, '67°', 82], ['Front door', IC.lock, 'Locked', 151], ['Dew heater', IC.drop, 'Off', 0], ['Power use', IC.plug, '640 W', 48], ['Humidity', IC.drop, '71%', 107]];
+    const SZ = { Small: ['166px', '118px'], Wide: ['320px', '118px'], Large: ['300px', '172px'] };
+    const opt = (n, k) => ({ n, on: S[k] === n, bg: S[k] === n ? '#10212e' : '#ecefed', ink: S[k] === n ? '#fff' : '#10212e', set: () => this.setState({ [k]: n, done: false }) });
+    const e = E[S.e], claude = S.src === 1, big = S.sz === 'Large';
+    return {
+      place: () => this.setState({ done: !S.done }), placeText: S.done ? 'Added' : 'Add', placeBg: S.done ? '#a5dcd6' : '#ffcf33',
+      w: SZ[S.sz][0], h: SZ[S.sz][1], tile: '#fff', tink: '#10212e',
+      e: claude ? { ic: IC.scope, v: '6 hours', dash: 90 } : { ic: e[1], v: e[2], dash: e[3] }, name: claude ? 'Clear from 9:40' : e[0],
+      dial: big && !claude && S.st === 'Dial', graph: big && (claude || S.st === 'Graph'), plain: !big || (!claude && S.st === 'Switch'),
+      src: ['Home Assistant', 'Made by Claude'].map((n, i) => ({ n, on: S.src === i, bg: S.src === i ? '#fff' : 'transparent', ink: '#10212e', set: () => this.setState({ src: i, done: false }) })),
+      pick: !claude, ask: claude, want: S.want, type: ev => this.setState({ want: ev.target.value }),
+      ents: E.map(([n, ic], i) => ({ n, ic, on: S.e === i, bg: S.e === i ? '#10212e' : '#ecefed', ink: S.e === i ? '#fff' : '#10212e', set: () => this.setState({ e: i, done: false }) })),
+      styles: ['Switch', 'Dial', 'Graph'].map(n => opt(n, 'st')), sizes: ['Small', 'Wide', 'Large'].map(n => opt(n, 'sz'))
+    };
+  }
+}

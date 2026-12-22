@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>House, opened</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1f4e78}a:hover{color:#10212e}
+button{cursor:pointer}
+main>*{flex-shrink:0}
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #1560e8;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</helmet>
+<div style="position: relative; width: 756px; height: 571px; overflow: hidden; background: {{sky}}; font-family: Onest, system-ui, sans-serif; color: #fff; transition: background .3s">
+<header style="position: absolute; left: 22px; right: 18px; top: 11px; display: flex; align-items: center; gap: 14px"><h1 style="margin: 0; font-size: 30px; font-weight: 600; letter-spacing: -.035em">{{clock}}</h1><span style="display: flex; align-items: center; gap: 10px; flex: 1; font-size: 17px; font-weight: 500"><sc-if value="{{by}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="width: 28px; height: 28px; border-radius: 50%; background: {{who.c}}; display: grid; place-items: center; flex: none"><svg width="19" height="19" viewBox="0 0 24 24" fill="#fff" fill-rule="evenodd"><path d="{{who.d}}"></path></svg></span></sc-if>{{what}}</span><a href="House.dc.html" style="min-height: 44px; padding: 0 16px; border-radius: 22px; background: #2a4d6c; color: #fff; font-size: 15px; font-weight: 600; text-decoration: none; display: flex; align-items: center">As a list</a></header>
+<main aria-label="Floor plan" style="position: absolute; left: 22px; top: 64px; width: 712px; height: 364px">
+<sc-for list="{{rooms}}" as="r" hint-placeholder-count="6"><button type="button" aria-pressed="{{r.on}}" onClick="{{r.flip}}" style="position: absolute; left: {{r.x}}; top: {{r.y}}; width: {{r.w}}; height: {{r.h}}; border: 0; border-radius: {{r.rad}}; background: {{r.bg}}; color: {{r.ink}}; font-family: Onest, sans-serif; text-align: left; padding: 11px 14px; display: flex; flex-direction: column; justify-content: space-between; transition: background .3s, color .3s"><span style="font-size: 17px; font-weight: 600">{{r.n}}</span><span style="display: flex; align-items: center; gap: 8px; font-size: 15px"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="{{r.ic}}"></path></svg>{{r.s}}</span></button></sc-for>
+<svg role="img" aria-label="{{domeText}}" width="186" height="364" viewBox="0 0 212 414" style="position: absolute; right: 0; top: 0"><circle cx="112" cy="138" r="84" fill="#3b5a75"></circle><circle cx="112" cy="138" r="72" fill="#e8ecea"></circle><path d="M112 66a72 72 0 0 1 0 144a88 88 0 0 0 0-144z" fill="#b9c5cc"></path><path d="M98 66.500h28v74a14 14 0 0 1-28 0z" fill="{{slit}}"></path><path d="M106 84h12v50h-12z" fill="{{tube}}"></path></svg>
+<span style="position: absolute; right: 0; width: 176px; top: 212px; text-align: center; font-size: 17px; font-weight: 600">Observatory<span style="display: block; font-size: 15px; font-weight: 400; margin-top: 2px">{{domeText}}</span></span>
+</main>
+<section aria-label="Tonight" style="position: absolute; left: 14px; right: 14px; bottom: 12px; height: 120px; border-radius: 30px; background: #fff; color: #10212e; padding: 8px 22px 10px; box-sizing: border-box"><div style="position: relative; height: 46px"><sc-for list="{{marks}}" as="m" hint-placeholder-count="5"><button type="button" onClick="{{m.go}}" aria-label="{{m.l}}" style="position: absolute; left: {{m.x}}; width: 46px; height: 46px; margin-left: -23px; border: 0; background: none; padding: 0; display: grid; place-items: center"><span style="border-radius: 50%; border: 3px solid {{m.bd}}"><span aria-hidden="true" style="width: 30px; height: 30px; border-radius: 50%; background: {{m.a.c}}; display: grid; place-items: center; flex: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" fill-rule="evenodd"><path d="{{m.a.d}}"></path></svg></span></span></button></sc-for></div>
+<input type="range" id="when" min="0" max="100" value="{{t}}" onChange="{{scrub}}" aria-label="Move through the night" style="display: block; width: 100%; height: 30px; margin: 0; accent-color: #10212e"><div style="display: flex; justify-content: space-between; font-size: 14px; color: #4a5c69"><span>Now</span><span>Slide to see what tonight will look like</span><span>7 am</span></div></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":756,"height":571}}'>
+const AG={"hermes": {"n": "Desk", "c": "#1560e8", "d": "M4 5.500h16v3.200H4z M4 10.400h11.500v3.200H4z M4 15.300h7.500v3.200H4z"}, "pi": {"n": "Scout", "c": "#0b6f6a", "d": "M12 5.500C7 5.500 3.500 9.500 2.300 12c1.200 2.500 4.700 6.500 9.700 6.500s8.500-4 9.700-6.500c-1.200-2.500-4.700-6.500-9.700-6.500z M12 8.300a3.700 3.700 0 1 1 0 7.400a3.700 3.700 0 0 1 0-7.400z"}, "claw": {"n": "Keeper", "c": "#bb2f28", "d": "M12 3.800L3 11.500h2.600V19.500h4.600v-5.200h3.600v5.200h4.600v-8H21z"}, "all": {"n": "Pi", "c": "#10212e", "d": "M4.500 6.500h15v3h-2.800V18h-3V9.500h-3.400V18h-3V9.500H4.500z"}};
+const IC={"bulb": "M9.500 20h5 M8.500 14.500a5.500 5.500 0 1 1 7 0c-.6.6-.8 1.300-.8 2.500H9.300c0-1.200-.2-1.900-.8-2.500z", "lock": "M6 11h12v9H6z M8.500 11V8a3.500 3.500 0 0 1 7 0v3"};
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { t: 0, o: {} }; }
+  renderVals() {
+    const S = this.state, A = 18.7, Z = 31, at = A + S.t / 100 * (Z - A), pos = h => (h - A) / (Z - A) * 100;
+    const E = [[21.3, 'claw', 'Dew heater on, house dark for the telescope'], [22.5, 'claw', 'Doors checked, heating turned down'], [26, 'hermes', 'Imaging ends, dome closes'], [30.5, 'pi', 'Kitchen warms up before you’re awake']];
+    const ev = [...E].reverse().find(e => at >= e[0] - .05), fmt = h => { const q = Math.round((h % 24) * 60), H = Math.floor(q / 60) % 24; return ((H + 11) % 12 + 1) + ':' + String(q % 60).padStart(2, '0') + (H < 12 ? ' am' : ' pm'); };
+    const dark = at >= 21.25, morn = at >= 30.45, shoot = at >= 21.6 && at < 25.95;
+    const L = { Living: !dark, Kitchen: morn, Study: !dark, Bedroom: false, Guest: false };
+    const R = [['Living', 'Living room', 0, 0, 300, 236, '26px 6px 6px 6px'], ['Kitchen', 'Kitchen', 306, 0, 268, 150, '6px 26px 6px 6px'], ['Study', 'Studio', 0, 242, 220, 172, '6px 6px 6px 26px'], ['Guest', 'Hall', 226, 242, 174, 172, '6px'], ['Bedroom', 'Bedroom', 306, 156, 268, 80, '6px'], ['Door', 'Front door', 406, 242, 168, 172, '6px 6px 26px 6px']];
+    const on = k => k === 'Door' ? false : (S.t === 0 && k in S.o ? S.o[k] : L[k]);
+    return {
+      t: S.t, scrub: e => this.setState({ t: +e.target.value }), sky: morn ? '#2f5e80' : dark ? '#0d2235' : '#14304a', clock: S.t === 0 ? 'Now' : fmt(at),
+      by: S.t > 0 && !!ev, who: AG[ev ? ev[1] : 'claw'], what: S.t === 0 ? 'Tap a room to switch it' : ev ? ev[2] : 'Nothing changes yet',
+      rooms: R.map(([k, n, x, y, w, h, rad]) => { const v = on(k), door = k === 'Door'; return { n, on: v, x: x * .877 + 'px', y: y * .88 + 'px', w: w * .877 + 'px', h: h * .88 + 'px', rad, ic: door ? IC.lock : IC.bulb, s: door ? (v ? 'Not locked' : 'Locked') : k === 'Kitchen' && morn ? 'On, 68°' : v ? 'On' : 'Off', bg: door ? (v ? '#f3a071' : '#22435f') : v ? '#f9e3b4' : '#22435f', ink: v ? '#10212e' : '#fff', flip: () => !door && this.setState({ t: 0, o: { ...S.o, [k]: !on(k) } }) }; }),
+      slit: shoot ? '#0d2235' : '#9fb0bb', tube: shoot ? '#e0604f' : 'transparent', domeText: shoot ? 'Open, imaging' : at >= 21.25 && at < 21.6 ? 'Warming up' : 'Closed',
+      marks: E.map(([h, k, l]) => ({ a: AG[k], x: pos(h).toFixed(1) + '%', l: fmt(h) + ', ' + l, bd: ev && ev[0] === h && S.t > 0 ? '#10212e' : '#fff', go: () => this.setState({ t: Math.ceil(pos(h) * 10) / 10 }) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

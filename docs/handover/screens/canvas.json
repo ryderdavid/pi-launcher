@@ -1,0 +1,330 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-22T18:00:00Z"
+ },
+ "title": "Agent launcher for Android",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 392,
+   "h": 619,
+   "title": "Now",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Reading.dc.html": {
+   "x": 472,
+   "y": 0,
+   "w": 392,
+   "h": 619,
+   "title": "Reading, in place of Discover",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "House.dc.html": {
+   "x": 944,
+   "y": 0,
+   "w": 392,
+   "h": 619,
+   "title": "House",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Apps.dc.html": {
+   "x": 1416,
+   "y": 0,
+   "w": 392,
+   "h": 619,
+   "title": "All apps",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Bar.dc.html": {
+   "x": 1888,
+   "y": 0,
+   "w": 392,
+   "h": 619,
+   "title": "One bar for apps and Pi",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "OpenNow.dc.html": {
+   "x": 0,
+   "y": 1039,
+   "w": 756,
+   "h": 571,
+   "title": "Now, opened",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "OpenWhy.dc.html": {
+   "x": 836,
+   "y": 1039,
+   "w": 756,
+   "h": 571,
+   "title": "An answer, opened",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "OpenBeside.dc.html": {
+   "x": 1672,
+   "y": 1039,
+   "w": 756,
+   "h": 571,
+   "title": "Beside any app",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "OpenHouse.dc.html": {
+   "x": 2508,
+   "y": 1039,
+   "w": 756,
+   "h": 571,
+   "title": "House, opened",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "OpenBook.dc.html": {
+   "x": 0,
+   "y": 2030,
+   "w": 756,
+   "h": 571,
+   "title": "Reading, held like a book",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "StandTalk.dc.html": {
+   "x": 836,
+   "y": 2030,
+   "w": 571,
+   "h": 756,
+   "title": "Standing up: talk it through",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "StandScope.dc.html": {
+   "x": 1487,
+   "y": 2030,
+   "w": 571,
+   "h": 756,
+   "title": "Standing up: at the telescope",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Ask.dc.html": {
+   "x": 0,
+   "y": 3206,
+   "w": 392,
+   "h": 619,
+   "title": "A plan you can run",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Compare.dc.html": {
+   "x": 472,
+   "y": 3206,
+   "w": 392,
+   "h": 619,
+   "title": "A choice you can weigh",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Slots.dc.html": {
+   "x": 944,
+   "y": 3206,
+   "w": 392,
+   "h": 619,
+   "title": "A calendar you can tap",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Brief.dc.html": {
+   "x": 1416,
+   "y": 3206,
+   "w": 392,
+   "h": 619,
+   "title": "A brief you can clear",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Blocks.dc.html": {
+   "x": 1888,
+   "y": 3206,
+   "w": 904,
+   "h": 915,
+   "title": "The blocks Pi builds with",
+   "radius": 34
+  },
+  "Agents.dc.html": {
+   "x": 0,
+   "y": 4541,
+   "w": 392,
+   "h": 619,
+   "title": "What Pi did today",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Always.dc.html": {
+   "x": 472,
+   "y": 4541,
+   "w": 392,
+   "h": 619,
+   "title": "Standing jobs",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Job.dc.html": {
+   "x": 944,
+   "y": 4541,
+   "w": 392,
+   "h": 619,
+   "title": "One standing job",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Connections.dc.html": {
+   "x": 0,
+   "y": 5580,
+   "w": 392,
+   "h": 619,
+   "title": "One Pi, three roles",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Grow.dc.html": {
+   "x": 472,
+   "y": 5580,
+   "w": 392,
+   "h": 619,
+   "title": "Teach it something new",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Engine.dc.html": {
+   "x": 944,
+   "y": 5580,
+   "w": 392,
+   "h": 619,
+   "title": "Engine and keys",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Tools.dc.html": {
+   "x": 1416,
+   "y": 5580,
+   "w": 392,
+   "h": 619,
+   "title": "MCP servers",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Server.dc.html": {
+   "x": 1888,
+   "y": 5580,
+   "w": 392,
+   "h": 619,
+   "title": "One server, tool by tool",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Skills.dc.html": {
+   "x": 2360,
+   "y": 5580,
+   "w": 392,
+   "h": 619,
+   "title": "Skills",
+   "radius": 34,
+   "is_interactive": true
+  },
+  "Widgets.dc.html": {
+   "x": 2832,
+   "y": 5580,
+   "w": 392,
+   "h": 619,
+   "title": "Home Assistant widget setup",
+   "radius": 34,
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Reading.dc.html",
+  "House.dc.html",
+  "Apps.dc.html",
+  "Bar.dc.html",
+  "OpenNow.dc.html",
+  "OpenWhy.dc.html",
+  "OpenBeside.dc.html",
+  "OpenHouse.dc.html",
+  "OpenBook.dc.html",
+  "StandTalk.dc.html",
+  "StandScope.dc.html",
+  "Ask.dc.html",
+  "Compare.dc.html",
+  "Slots.dc.html",
+  "Brief.dc.html",
+  "Blocks.dc.html",
+  "Agents.dc.html",
+  "Always.dc.html",
+  "Job.dc.html",
+  "Connections.dc.html",
+  "Grow.dc.html",
+  "Engine.dc.html",
+  "Tools.dc.html",
+  "Server.dc.html",
+  "Skills.dc.html",
+  "Widgets.dc.html"
+ ],
+ "notes": {
+  "folded": {
+   "x": 0,
+   "y": -240,
+   "text": "Folded: glance and answer",
+   "kind": "title1",
+   "maxW": 2280
+  },
+  "open": {
+   "x": 0,
+   "y": 799,
+   "text": "Open: work across the fold",
+   "kind": "title1",
+   "maxW": 3264
+  },
+  "half": {
+   "x": 0,
+   "y": 1790,
+   "text": "Half open: a book, a stand",
+   "kind": "title1",
+   "maxW": 2058
+  },
+  "chat": {
+   "x": 0,
+   "y": 2966,
+   "text": "Chat that builds its own interface",
+   "kind": "title1",
+   "maxW": 2792
+  },
+  "always": {
+   "x": 0,
+   "y": 4301,
+   "text": "Always on",
+   "kind": "title1",
+   "maxW": 1500
+  },
+  "control": {
+   "x": 0,
+   "y": 5340,
+   "text": "Control",
+   "kind": "title1",
+   "maxW": 3224
+  }
+ },
+ "designSystems": []
+}

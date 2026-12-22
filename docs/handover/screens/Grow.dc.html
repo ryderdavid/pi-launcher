@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Teach it something new</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1f4e78}a:hover{color:#10212e}
+button{cursor:pointer}
+main>*{flex-shrink:0}
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #1560e8;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</helmet>
+<div style="position: relative; width: 392px; height: 619px; overflow: hidden; background: #fff; font-family: Onest, system-ui, sans-serif; color: #10212e; display: flex; flex-direction: column">
+<header style="padding: 22px 20px 0; display: flex; align-items: center; gap: 4px; flex: none"><a href="Connections.dc.html" aria-label="Back" style="width: 44px; height: 44px; margin-left: -12px; display: grid; place-items: center; color: #10212e"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="M15 5l-7 7 7 7"></path></svg></a><h1 style="margin: 0; font-size: 27px; font-weight: 700; letter-spacing: -.02em; flex: 1; line-height: 1.1">New ability</h1></header>
+<main style="flex: 1; min-height: 0; overflow-y: auto; padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 11px">
+<p style="margin: 0; align-self: flex-end; max-width: 280px; background: #10212e; color: #fff; border-radius: 24px 24px 6px 24px; padding: 13px 17px; font-size: 17px; line-height: 1.35">Tell me when the space station goes over in a clear sky</p>
+<section aria-label="Preview" style="background: #0d2235; color: #fff; border-radius: 28px; overflow: hidden">
+<svg role="img" aria-label="Path across the sky, west to north east, highest in the north west" width="360" height="146" viewBox="0 0 360 146" style="display: block"><circle cx="52" cy="38" r="1.500" fill="#fff"></circle><circle cx="118" cy="22" r="2" fill="#fff"></circle><circle cx="290" cy="30" r="2" fill="#fff"></circle><circle cx="324" cy="72" r="1.500" fill="#fff"></circle><circle cx="204" cy="78" r="1.500" fill="#fff"></circle><path d="M34 124C90 20 220 6 326 108" fill="none" stroke="#a5dcd6" stroke-width="3" stroke-dasharray="1 9" stroke-linecap="round"></path><circle cx="0" cy="0" r="7" fill="#fff" style="transform: translate({{sx}}px, {{sy}}px)"></circle><path d="M0 128c50-14 90 4 150-6s120-12 210 2v22H0z" fill="#1d4263"></path></svg>
+<div style="padding: 10px 18px 16px; display: flex; align-items: flex-end"><span style="flex: 1"><span style="display: block; font-size: 20px; font-weight: 700; letter-spacing: -.01em">Station pass, 7:04 pm</span><span style="display: block; font-size: 15px; margin-top: 2px">Look west. Bright for 4 minutes</span></span></div></section>
+<section aria-label="What it can touch"><h2 style="margin: 0 4px 2px; font-size: 17px; font-weight: 700">What it can touch</h2><sc-for list="{{can}}" as="c" hint-placeholder-count="3"><div style="display: flex; align-items: center; min-height: 48px; border-bottom: 1px solid #e3e6e4; padding: 0 4px; gap: 12px"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="{{c.ic}}"></path></svg><span style="flex: 1; font-size: 16px">{{c.n}}</span><button type="button" role="switch" aria-checked="{{c.on}}" aria-label="{{c.n}}" onClick="{{c.flip}}" style="border: 0; background: none; width: 52px; height: 44px; padding: 7px 0; flex: none"><span style="display: block; width: 52px; height: 30px; border-radius: 15px; padding: 3px; box-sizing: border-box; background: {{c.bg}}"><span style="display: block; width: 24px; height: 24px; border-radius: 50%; background: #fff; transform: {{c.x}}; transition: transform .18s"></span></span></button></div></sc-for></section>
+</main>
+<footer style="padding: 4px 16px 14px; flex: none"><p role="status" style="margin: 0 4px 9px; font-size: 15px; line-height: 1.35">{{say}}</p><div style="display: flex; gap: 8px"><button type="button" onClick="{{try}}" style="flex: 1; min-height: 52px; border: 1.500px solid #10212e; border-radius: 26px; background: #fff; color: #10212e; font: 600 16px Onest, sans-serif">{{tt}}</button><button type="button" onClick="{{keep}}" style="flex: 1; min-height: 52px; border: 0; border-radius: 26px; background: {{kb}}; color: {{ki}}; font: 600 16px Onest, sans-serif">{{kt}}</button></div></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":392,"height":619}}'>
+const IC={"globe": "M12 3.500a8.500 8.500 0 1 0 0 17a8.500 8.500 0 0 0 0-17z M3.500 12h17 M12 3.500c3.500 4 3.500 13 0 17c-3.500-4-3.500-13 0-17z", "bell": "M6 17h12l-1.500-2.500V10a4.500 4.500 0 0 0-9 0v4.500z M10.500 20h3", "moon": "M19 14.500A8 8 0 1 1 9.500 5a6.500 6.500 0 0 0 9.500 9.500z"};
+const sw=(on)=>({on,bg:on?'#10212e':'#8d999f',x:on?'translateX(22px)':'translateX(0)'});
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { c: [1, 1, 1], t: 0, k: false }; }
+  renderVals() {
+    const S = this.state, all = S.c[0] && S.c[1], P = [[88, 58], [182, 30], [276, 66]][S.t % 3];
+    return {
+      sx: P[0], sy: P[1],
+      can: [['Read the forecast', IC.moon], ['Look up pass times', IC.globe], ['Buzz this phone', IC.bell]].map(([n, ic], i) => ({ n, ic, ...sw(!!S.c[i]), flip: () => this.setState({ c: S.c.map((x, j) => j === i ? (x ? 0 : 1) : x), t: 0, k: false }) })),
+      say: !all ? 'It can’t work without both of those.' : S.k ? 'Kept. Scout runs it each evening.' : S.t ? (S.c[2] ? 'It worked. This is the alert you’d get.' : 'It worked. It will wait on Now instead of buzzing.') : 'Pi wrote this just now. Try it before you keep it.',
+      try: () => all && this.setState({ t: S.t + 1 }), tt: S.t ? 'Try again' : 'Try it once',
+      keep: () => all && S.t && this.setState({ k: !S.k }), kt: S.k ? 'Remove' : 'Keep it', kb: all && S.t && !S.k ? '#ffcf33' : '#dfe4e3', ki: all && S.t ? '#10212e' : '#5b6a74'
+    };
+  }
+}
+</script>
+</body>
+</html>

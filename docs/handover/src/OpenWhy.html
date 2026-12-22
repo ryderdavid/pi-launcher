@@ -1,0 +1,39 @@
+An answer, opened
+<div style="position: relative; width: 756px; height: 571px; overflow: hidden; background: #fff; font-family: Onest, system-ui, sans-serif; color: #10212e; display: grid; grid-template-columns: 378px 378px">
+<main style="padding: 14px 20px 14px 22px; display: flex; flex-direction: column; box-sizing: border-box; height: 571px">
+<div style="display: flex; align-items: center; gap: 10px; margin-left: -12px"><a href="OpenNow.dc.html" aria-label="Back" style="width: 44px; height: 44px; display: grid; place-items: center; color: #10212e">[[i|back|24]]</a>[[g|hermes|28]]<span style="font-size: 15px; color: #4a5c69">Which filter wheel should I buy?</span></div>
+<h1 style="margin: 10px 0 0; font-size: 28px; line-height: 1.08; font-weight: 700; letter-spacing: -.03em">{{verdict}}</h1>
+<div style="display: flex; align-items: center; gap: 12px; margin: 10px 0"><span role="img" aria-label="{{sure}}" style="flex: 1; height: 10px; border-radius: 5px; background: #dfe4e3; overflow: hidden"><span style="display: block; height: 10px; width: {{sw}}; border-radius: 5px; background: #1560e8; transition: width .25s"></span></span><span style="font-size: 15px; font-weight: 600">{{sure}}</span></div>
+<div style="display: flex; flex-direction: column; gap: 8px"><sc-for list="{{claims}}" as="c" hint-placeholder-count="3"><button type="button" aria-pressed="{{c.on}}" onClick="{{c.pick}}" style="border: 0; border-radius: 22px; background: {{c.bg}}; color: {{c.ink}}; min-height: 68px; padding: 9px 10px 9px 16px; text-align: left; font-family: Onest, sans-serif; display: flex; align-items: center; gap: 12px"><span style="flex: 1"><span style="display: block; font-size: 16px; font-weight: 600; line-height: 1.25; text-decoration: {{c.cut}}">{{c.n}}</span><span style="display: block; font-size: 14px; margin-top: 3px">{{c.s}}</span></span>[[i|chev|20]]</button></sc-for></div>
+<span style="flex: 1"></span>
+<div style="display: flex; gap: 8px"><button type="button" onClick="{{watch}}" style="flex: 1; min-height: 50px; border: 0; border-radius: 26px; background: #1560e8; color: #fff; padding: 0 8px; font: 600 15px Onest, sans-serif">{{wt}}</button><a href="Compare.dc.html" style="min-height: 50px; padding: 0 15px; border-radius: 26px; background: #ecefed; color: #10212e; font-size: 15px; font-weight: 600; text-decoration: none; display: flex; align-items: center">Weigh it myself</a></div>
+</main>
+<aside aria-label="Where that came from" style="background: #e4ecfb; padding: 18px 20px 14px 22px; box-sizing: border-box; height: 571px; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; min-height: 40px"><span style="flex: 1; font-size: 15px"><strong style="display: block; font-size: 20px; letter-spacing: -.01em">{{src.w}}</strong>{{src.when}}</span></div>
+<div style="background: #fff; border-radius: 26px; margin-top: 14px; padding: 16px 18px; flex: 1; min-height: 0; overflow: hidden; opacity: {{fade}}"><sc-for list="{{src.p}}" as="p" hint-placeholder-count="3"><p style="margin: 0 0 12px; font-size: 16px; line-height: 1.5"><span style="background: {{p.hl}}; box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 2px 0">{{p.t}}</span></p></sc-for>
+<sc-if value="{{chart}}" hint-placeholder-val="{{ false }}"><svg role="img" aria-label="Price over a year, dipping each January" viewBox="0 0 330 130" style="width: 100%; display: block"><path d="M0 84H26V36H140V48H200V36H296V84H330V130H0z" fill="#cbdcfb"></path><path d="M0 84H26V36H140V48H200V36H296V84H330" fill="none" stroke="#1560e8" stroke-width="3"></path><text x="2" y="122" font-size="13" fill="#10212e" font-family="Onest, sans-serif">January</text><text x="328" y="122" text-anchor="end" font-size="13" fill="#10212e" font-family="Onest, sans-serif">January</text></svg></sc-if></div>
+<div style="display: flex; gap: 8px; margin-top: 12px"><button type="button" aria-pressed="{{out}}" onClick="{{drop}}" style="flex: 1; min-height: 52px; border: 1.500px solid #10212e; border-radius: 26px; background: {{obg}}; color: {{oink}}; font: 600 16px Onest, sans-serif">{{ot}}</button><button type="button" onClick="{{next}}" style="min-height: 52px; padding: 0 20px; border: 0; border-radius: 26px; background: #fff; color: #10212e; font: 600 16px Onest, sans-serif">Next source</button></div>
+</aside>
+</div>
+===
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { i: 0, out: [0, 0, 0], w: false }; }
+  renderVals() {
+    const S = this.state, h = '#bcd2fb';
+    const C = [['You own six filters', 'Your Obsidian note, Gear'], ['Swapping in the cold is the top regret', '9 of 41 owner posts'], ['It usually drops each January', 'A year of prices']];
+    const P = [
+      { w: 'Gear', when: 'Your note, edited 4 January', p: [['Mount carries 9 kg. Currently at 6.2 with the guide scope.', 0], ['Filters: L, R, G, B, H-alpha, O III. All 2 inch.', 1], ['Want S II eventually, but not this year.', 1], ['Camera draws 2 A with the cooler at full.', 0]] },
+      { w: 'Owner posts', when: 'Three of the 41 it read', p: [['“Bought the small one to save money. Swapped filters by hand at minus eight for a month, then bought the big one.”', 1], ['“Mine is noisy but it has never missed a slot.”', 0], ['“Get one more slot than you think you need. You will fill it.”', 1]] },
+      { w: 'Price history', when: '7 slot, last 12 months', p: [['Two sales in a year. Both began in the third week of January and took about $40 off.', 1]] }
+    ];
+    const o = S.out, n = o.filter(Boolean).length, cur = P[S.i];
+    return {
+      verdict: o[0] ? 'Probably the 5 slot. I no longer know what you own.' : o[1] ? 'The 7 slot, to fit what you own.' : 'The 7 slot. You’ll fill it, and hate swapping in the cold.',
+      sure: n === 0 ? 'Quite sure' : n === 1 ? 'Fairly sure' : 'Guessing', sw: ['86%', '58%', '30%', '12%'][n],
+      claims: C.map(([n, s], i) => ({ n, s: o[i] ? 'Left out by you' : s, on: S.i === i, cut: o[i] ? 'line-through' : 'none', bg: S.i === i ? '#e4ecfb' : '#ecefed', ink: '#10212e', pick: () => this.setState({ i }) })),
+      src: { w: cur.w, when: cur.when, p: cur.p.map(([t, x]) => ({ t, hl: x && !o[S.i] ? h : 'transparent' })) }, chart: S.i === 2, fade: o[S.i] ? .55 : 1,
+      out: !!o[S.i], drop: () => this.setState({ out: o.map((x, j) => j === S.i ? (x ? 0 : 1) : x) }), ot: o[S.i] ? 'Count it again' : 'Don’t count this', obg: o[S.i] ? '#10212e' : 'transparent', oink: o[S.i] ? '#fff' : '#10212e',
+      next: () => this.setState({ i: (S.i + 1) % 3 }), watch: () => this.setState({ w: !S.w }), wt: S.w ? 'Watching the price' : o[0] ? 'Watch the 5 slot' : o[2] ? 'Watch the 7 slot' : 'Tell me when it drops'
+    };
+  }
+}

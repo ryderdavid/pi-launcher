@@ -1,0 +1,37 @@
+A choice you can weigh
+<div style="position: relative; width: 392px; height: 619px; overflow: hidden; display: flex; flex-direction: column; background: #fff; font-family: Onest, system-ui, sans-serif; color: #10212e">
+[[head|Desk|Main]]
+<div style="flex: 1; min-height: 0; overflow-y: auto">
+<main style="padding: 14px 16px 0; display: flex; flex-direction: column; gap: 13px">
+[[you|Which filter wheel should I buy?]]
+[[did|hermes|Compared three, read 41 owner posts]]
+<p style="margin: 0 4px; font-size: 19px; line-height: 1.4; font-weight: 500">{{verdict}}</p>
+<section aria-label="Weigh the options" style="background: #e4ecfb; border-radius: 30px; padding: 14px 12px 16px">
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px"><sc-for list="{{opts}}" as="o" hint-placeholder-count="3"><button type="button" aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="border: 0; border-radius: 22px; background: {{o.bg}}; color: {{o.ink}}; padding: 12px 6px 11px; font-family: Onest, sans-serif; display: flex; flex-direction: column; align-items: center"><svg aria-hidden="true" width="92" height="92" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#26333d"></circle><circle cx="50" cy="50" r="44" fill="#3a4a56"></circle><path d="{{o.holes}}" fill="#10212e"></path><path d="{{o.first}}" fill="#e0604f"></path><path d="{{o.second}}" fill="#2f8d92"></path><circle cx="50" cy="50" r="6" fill="#9fb0bb"></circle></svg><span style="font-size: 16px; font-weight: 700; margin-top: 9px">{{o.n}}</span><span style="font-size: 14px; line-height: 1.4">{{o.p}}<br>{{o.g}}</span></button></sc-for></div>
+<div style="padding: 12px 8px 0"><sc-for list="{{wants}}" as="w" hint-placeholder-count="3"><label style="display: grid; grid-template-columns: 88px 1fr; align-items: center; min-height: 44px; font-size: 15px; font-weight: 600">{{w.n}}<input type="range" min="0" max="100" value="{{w.v}}" onChange="{{w.set}}" aria-label="{{w.l}}" style="width: 100%; height: 44px; margin: 0; accent-color: #1560e8"></label></sc-for></div>
+<button type="button" onClick="{{save}}" style="width: 100%; margin-top: 8px; min-height: 50px; border: 0; border-radius: 25px; background: #1560e8; color: #fff; font: 600 16px Onest, sans-serif">{{saveText}}</button>
+</section>
+[[chips]]
+</main>
+<div style="height: 88px"></div></div>
+[[fade]]
+[[bar|#ecefed]]
+</div>
+===
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { w: [30, 20, 90], sel: -1, saved: false }; }
+  renderVals() {
+    const S = this.state, O = [['5 slot', '$199', '900 g', 5, [70, 45, 20]], ['7 slot', '$279', '1.1 kg', 7, [25, 25, 95]], ['8 slot mini', '$179', '500 g', 8, [85, 95, 45]]];
+    const score = o => o[4].reduce((a, x, i) => a + x * S.w[i], 0), best = O.indexOf([...O].sort((a, b) => score(b) - score(a))[0]), cur = S.sel < 0 ? best : S.sel;
+    const why = ['The 5 slot. It’s the middle road: cheaper, with room for full-size filters.', 'The 7 slot. You own six filters, and swapping them in the cold gets old fast.', 'The 8 slot mini. Lightest and cheapest, but you’d need smaller filters.'];
+    const hole = (n, i) => { const a = i / n * 2 * Math.PI, R = n === 5 ? 27 : 29, r = [0, 0, 0, 0, 0, 14, 0, 11, 8][n], x = 50 + R * Math.sin(a), y = 50 - R * Math.cos(a); return `M${(x - r).toFixed(1)} ${y.toFixed(1)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`; };
+    const set = (w) => this.setState({ w, sel: -1, saved: false });
+    return {
+      verdict: why[cur],
+      opts: O.map((o, i) => ({ n: o[0], p: o[1], g: o[2], on: cur === i, bg: cur === i ? '#fff' : 'transparent', ink: '#10212e', holes: Array.from({ length: o[3] }, (_, j) => hole(o[3], j)).join(''), first: hole(o[3], 0), second: hole(o[3], 1), pick: () => this.setState({ sel: i, saved: false }) })),
+      wants: ['Low price', 'Light', 'More slots'].map((n, i) => ({ n, v: S.w[i], l: 'How much ' + n.toLowerCase() + ' matters', set: e => set(S.w.map((x, j) => j === i ? +e.target.value : x)) })),
+      save: () => this.setState({ saved: !S.saved }), saveText: S.saved ? 'Watching the price. Tap to undo' : 'Watch the ' + O[cur][0] + ' for a sale',
+      chips: [['My rig carries 2 kg', [35, 90, 40]], ['I shoot mostly narrowband', [30, 20, 95]]].map(([n, w]) => ({ n, go: () => set(w) }))
+    };
+  }
+}

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>House</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1f4e78}a:hover{color:#10212e}
+button{cursor:pointer}
+main>*{flex-shrink:0}
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #1560e8;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</helmet>
+<div style="position: relative; width: 392px; height: 619px; overflow: hidden; display: flex; flex-direction: column; background: #14304a; font-family: Onest, system-ui, sans-serif; color: #fff">
+<nav aria-label="Launcher pages" style="display: flex; align-items: center; gap: 22px; padding: 22px 22px 0; flex: none"><a href="Reading.dc.html" style="min-height: 44px; display: flex; align-items: center; text-decoration: none; color: #fff; font-size: 17px; font-weight: 500; opacity: 0.78; border-bottom: 3px solid transparent">Reading</a><a href="Main.dc.html" style="min-height: 44px; display: flex; align-items: center; text-decoration: none; color: #fff; font-size: 17px; font-weight: 500; opacity: 0.78; border-bottom: 3px solid transparent">Now</a><a href="House.dc.html" style="min-height: 44px; display: flex; align-items: center; text-decoration: none; color: #fff; font-size: 17px; font-weight: 700; opacity: 1; border-bottom: 3px solid #fff">House</a><span style="flex: 1"></span><a href="Agents.dc.html" aria-label="Agents" style="width: 44px; height: 44px; display: grid; place-items: center; color: #fff"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="M5 7h14 M5 12h14 M5 17h8"></path></svg></a><a href="Connections.dc.html" aria-label="Settings" style="width: 44px; height: 44px; display: grid; place-items: center; color: #fff; margin-right: -10px"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="M4 8h8 M18 8h2 M4 16h2 M12 16h8 M15 5.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 0 0 0-5z M9 13.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 0 0 0-5z"></path></svg></a></nav>
+<div style="flex: 1; min-height: 0; overflow-y: auto">
+<main style="padding: 12px 16px 0; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; padding: 0 6px"><h1 style="margin: 0; flex: 1; font-size: 27px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em">{{summary}}</h1><a href="Widgets.dc.html" aria-label="Add a widget" style="width: 48px; height: 48px; border-radius: 50%; background: #2a4d6c; color: #fff; display: grid; place-items: center"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="M12 5v14 M5 12h14"></path></svg></a></div>
+<div role="group" aria-label="Scenes" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px"><sc-for list="{{scenes}}" as="s" hint-placeholder-count="3"><button type="button" aria-pressed="{{s.on}}" onClick="{{s.run}}" style="min-height: 48px; border: 0; border-radius: 24px; background: {{s.bg}}; color: {{s.ink}}; font: 600 15px Onest, sans-serif">{{s.n}}</button></sc-for></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<sc-for list="{{tiles}}" as="t" hint-placeholder-count="4"><button type="button" aria-pressed="{{t.on}}" onClick="{{t.flip}}" style="border: 0; text-align: left; height: 94px; border-radius: 26px; padding: 15px 16px; background: {{t.bg}}; color: {{t.ink}}; font-family: Onest, sans-serif; display: flex; flex-direction: column; justify-content: space-between"><span style="display: flex; justify-content: space-between; width: 100%"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="{{t.ic}}"></path></svg><span style="font-size: 15px; font-weight: 600">{{t.v}}</span></span><span style="font-size: 16px; font-weight: 600">{{t.n}}</span></button></sc-for>
+</div>
+<section aria-label="Heating" style="background: #f3a071; color: #10212e; border-radius: 28px; padding: 14px 14px 14px 18px; display: flex; align-items: center; gap: 6px"><span style="flex: 1"><span style="display: block; font-size: 16px; font-weight: 600">Downstairs</span><span style="display: block; font-size: 14px; margin-top: 2px">{{heat}}</span></span><button type="button" aria-label="Cooler" onClick="{{down}}" style="width: 48px; height: 48px; border-radius: 50%; border: 0; background: #fff; color: #10212e; font: 500 24px Onest, sans-serif">−</button><span style="font-size: 38px; font-weight: 600; letter-spacing: -.04em; width: 74px; text-align: center">{{set}}°</span><button type="button" aria-label="Warmer" onClick="{{up}}" style="width: 48px; height: 48px; border-radius: 50%; border: 0; background: #fff; color: #10212e; font: 500 24px Onest, sans-serif">+</button></section>
+<section aria-label="Tonight, a Claude widget" style="background: #0d2235; border-radius: 28px; padding: 16px 18px 14px"><div style="display: flex; align-items: baseline"><h2 style="margin: 0; font-size: 18px; font-weight: 600; flex: 1">Clear from 9:40</h2><span style="font-size: 13px; color: #b9c8d3">Claude widget, 22 min ago</span></div>
+<div role="img" aria-label="Cloud cover by hour: heavy until 9 pm, clear until 4 am" style="display: flex; align-items: flex-end; gap: 5px; height: 62px; margin-top: 12px"><sc-for list="{{sky}}" as="h" hint-placeholder-count="12"><span style="flex: 1; height: {{h.h}}; border-radius: 6px; background: {{h.c}}"></span></sc-for></div>
+<div style="display: flex; justify-content: space-between; font-size: 13px; color: #b9c8d3; margin-top: 7px"><span>7 pm</span><span>10</span><span>1 am</span><span>4</span><span>6</span></div></section>
+<a href="Always.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 56px; color: #fff; text-decoration: none; padding: 0 6px"><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 50%; background: #bb2f28; display: grid; place-items: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" fill-rule="evenodd"><path d="M12 3.800L3 11.500h2.600V19.500h4.600v-5.200h3.600v5.200h4.600v-8H21z"></path></svg></span><span style="flex: 1; font-size: 15px; line-height: 1.35">Keeper turns the dew heater on at 9:15 if it stays clear</span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="M9 5l7 7-7 7"></path></svg></a>
+</main>
+<div style="height: 88px"></div></div>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 92px; background: linear-gradient(transparent, #14304a 45%); pointer-events: none"></div>
+<div style="position: absolute; left: 16px; right: 16px; bottom: 14px; height: 58px; border-radius: 29px; background: #fff; display: flex; align-items: center; padding: 0 7px; box-shadow: 0 6px 22px rgba(8,22,34,.22)"><a href="Apps.dc.html" aria-label="All apps" style="width: 48px; height: 48px; display: grid; place-items: center; color: #10212e"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="M5 5h5v5H5z M14 5h5v5h-5z M5 14h5v5H5z M14 14h5v5h-5z"></path></svg></a><a href="Bar.dc.html" style="flex: 1; height: 48px; display: flex; align-items: center; color: #4a5c69; text-decoration: none; font-size: 17px">Ask or open anything</a><a href="Bar.dc.html" aria-label="Speak" style="width: 48px; height: 48px; border-radius: 50%; background: #10212e; color: #fff; display: grid; place-items: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="M12 4a2.500 2.500 0 0 1 2.500 2.500v5a2.500 2.500 0 0 1-5 0v-5A2.500 2.500 0 0 1 12 4z M6.500 11.500a5.500 5.500 0 0 0 11 0 M12 17v3"></path></svg></a></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":392,"height":619}}'>
+const IC={"bulb": "M9.500 20h5 M8.500 14.500a5.500 5.500 0 1 1 7 0c-.6.6-.8 1.300-.8 2.500H9.300c0-1.200-.2-1.900-.8-2.500z", "lock": "M6 11h12v9H6z M8.500 11V8a3.500 3.500 0 0 1 7 0v3", "drop": "M12 4c3 4 5.500 7 5.500 10a5.500 5.500 0 0 1-11 0C6.500 11 9 8 12 4z"};
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { t: { a: true, b: true, c: true, d: false }, sc: 'Evening', set: 68 }; }
+  renderVals() {
+    const S = this.state, L = [['a', 'Studio lamp', IC.bulb, '62%', 'Off'], ['b', 'Living room', IC.bulb, '40%', 'Off'], ['c', 'Front door', IC.lock, 'Locked', 'Open'], ['d', 'Dew heater', IC.drop, 'On', 'Off']];
+    const scenes = { Evening: { a: true, b: true, c: true, d: S.t.d }, 'Dark site': { a: false, b: false, c: true, d: true }, Away: { a: false, b: false, c: true, d: false } };
+    const lights = (S.t.a ? 1 : 0) + (S.t.b ? 1 : 0);
+    const cloud = [88, 80, 62, 14, 8, 6, 6, 8, 12, 40, 66, 74];
+    return {
+      summary: (lights ? lights + (lights > 1 ? ' lights on' : ' light on') : 'All lights off') + (S.t.c ? ', locked up' : ', door open'),
+      scenes: Object.keys(scenes).map(n => ({ n, on: S.sc === n, bg: S.sc === n ? '#fff' : '#2a4d6c', ink: S.sc === n ? '#10212e' : '#fff', run: () => this.setState({ sc: n, t: scenes[n] }) })),
+      tiles: L.map(([k, n, ic, on, off]) => ({ n, ic, on: S.t[k], v: S.t[k] ? on : off, bg: S.t[k] ? '#fff' : '#22435f', ink: S.t[k] ? '#10212e' : '#fff', flip: () => this.setState({ sc: '', t: { ...S.t, [k]: !S.t[k] } }) })),
+      set: S.set, heat: S.set > 67 ? 'Now 67°, warming' : 'Now 67°, resting',
+      up: () => this.setState({ set: Math.min(76, S.set + 1) }), down: () => this.setState({ set: Math.max(58, S.set - 1) }),
+      sky: cloud.map(v => ({ h: Math.max(10, v) + '%', c: v < 20 ? '#a5dcd6' : '#4d6a82' }))
+    };
+  }
+}
+</script>
+</body>
+</html>

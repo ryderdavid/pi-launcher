@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Standing up: at the telescope</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1f4e78}a:hover{color:#10212e}
+button{cursor:pointer}
+main>*{flex-shrink:0}
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #1560e8;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</helmet>
+<div style="position: relative; width: 571px; height: 756px; overflow: hidden; font-family: Onest, system-ui, sans-serif; background: #000; color: #ff4a3d">
+<main style="position: absolute; left: 0; top: 0; width: 571px; height: 378px; box-sizing: border-box; padding: 22px 26px 20px">
+<svg role="img" aria-label="{{done}} of 28 exposures done" width="284" height="284" viewBox="0 0 330 330" style="position: absolute; right: 24px; top: 47px"><circle cx="165" cy="165" r="150" fill="none" stroke="#3a0a07" stroke-width="16"></circle><circle cx="165" cy="165" r="150" fill="none" stroke="#e0372b" stroke-width="16" stroke-linecap="round" stroke-dasharray="{{arc}} 943" transform="rotate(-90 165 165)"></circle><path d="M165 82c36-4 74 22 80 62s-12 78-50 96s-88 6-104-30s2-68 26-92c12-14 28-32 48-36z" fill="#5c120c"></path><path d="M170 106c26 0 50 20 52 48s-14 54-42 60s-60-10-64-40s22-66 54-68z" fill="#8a1d14"></path><path d="M168 134c18-2 32 10 32 28s-14 32-32 32s-30-14-28-32s12-26 28-28z" fill="#1c0403"></path><g fill="#ff4a3d"><circle cx="160" cy="154" r="4"></circle><circle cx="174" cy="166" r="3"></circle><circle cx="164" cy="176" r="3"></circle><circle cx="118" cy="110" r="2.500"></circle><circle cx="228" cy="214" r="2.500"></circle><circle cx="96" cy="186" r="2"></circle></g></svg>
+<h1 style="margin: 0; font-size: 34px; line-height: 1.08; font-weight: 600; letter-spacing: -.025em; width: 230px">Rosette Nebula</h1><div style="font-size: 19px; margin-top: 6px">{{filter}}</div>
+<div style="position: absolute; left: 26px; bottom: 102px; font-size: 66px; line-height: 1; font-weight: 600; letter-spacing: -.05em">{{done}}<span style="font-size: 26px; letter-spacing: -.01em"> of 28</span></div>
+<div style="position: absolute; left: 26px; bottom: 22px; width: 220px; font-size: 18px; line-height: 1.4">{{note}}</div>
+</main>
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 376px; height: 4px; background: #3a0a07"></div>
+<section aria-label="Controls" style="position: absolute; left: 0; right: 0; top: 380px; bottom: 0; padding: 16px 18px 16px; box-sizing: border-box; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 1fr 1fr 48px; gap: 12px">
+<sc-for list="{{keys}}" as="k" hint-placeholder-count="4"><button type="button" aria-pressed="{{k.on}}" onClick="{{k.go}}" style="border: 3px solid #a3261c; border-radius: 34px; background: {{k.bg}}; color: {{k.ink}}; font-family: Onest, sans-serif; text-align: left; padding: 14px 18px; display: flex; flex-direction: column; justify-content: space-between"><svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block; flex: none"><path d="{{k.ic}}"></path></svg><span><span style="display: block; font-size: 22px; font-weight: 600; letter-spacing: -.015em">{{k.n}}</span><span style="display: block; font-size: 16px; margin-top: 2px">{{k.s}}</span></span></button></sc-for>
+<div style="grid-column: 1 / 3; display: flex; align-items: center; gap: 12px; font-size: 16px"><span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 50%; background: #ff4a3d; flex: none"></span><span style="flex: 1">Keeper wakes you 20 minutes before cloud</span><a href="StandTalk.dc.html" style="min-height: 48px; padding: 0 20px; border-radius: 24px; border: 2px solid #a3261c; box-sizing: border-box; color: #ff4a3d; text-decoration: none; font-weight: 600; display: flex; align-items: center">Leave</a></div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":571,"height":756}}'>
+const IC={"scope": "M4 13l11-6 2 4-11 5.500z M16 6.500l2-1 2.500 5-2 1 M11 14.500L8 21 M12 14l3.500 7", "drop": "M12 4c3 4 5.500 7 5.500 10a5.500 5.500 0 0 1-11 0C6.500 11 9 8 12 4z", "chev": "M9 5l7 7-7 7", "moon": "M19 14.500A8 8 0 1 1 9.500 5a6.500 6.500 0 0 0 9.500 9.500z", "pause": "M9 6v12 M15 6v12"};
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { run: true, h: true, f: 0, dark: true, d: 14 }; }
+  renderVals() {
+    const S = this.state, key = (n, s, ic, on, go) => ({ n, s, ic, on, go, bg: on ? '#e0372b' : '#0d0201', ink: on ? '#000' : '#ff4a3d' });
+    return {
+      done: S.d, arc: (S.d / 28 * 943).toFixed(0), filter: (S.f ? 'Oxygen' : 'Hydrogen') + ', 5 minutes each', note: S.run ? 'Clear for another two hours. Guiding is steady.' : 'Paused. The mount is still tracking.',
+      keys: [key(S.run ? 'Pause' : 'Carry on', S.run ? 'After this frame' : 'From frame ' + (S.d + 1), S.run ? IC.pause : IC.chev, !S.run, () => this.setState({ run: !S.run })), key('Next filter', S.f ? 'Back to hydrogen' : 'Oxygen, at midnight', IC.scope, false, () => this.setState({ f: S.f ? 0 : 1, d: S.f ? 14 : 0 })),
+        key('Dew heater', S.h ? 'On, 4° above dew' : 'Off', IC.drop, S.h, () => this.setState({ h: !S.h })), key('House dark', S.dark ? 'Until you leave' : 'Lights allowed', IC.moon, S.dark, () => this.setState({ dark: !S.dark }))]
+    };
+  }
+}
+</script>
+</body>
+</html>

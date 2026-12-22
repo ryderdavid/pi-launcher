@@ -1,0 +1,59 @@
+Now
+<div style="position: relative; width: 392px; height: 619px; overflow: hidden; background: #14304a; font-family: Onest, system-ui, sans-serif; color: #fff">
+<svg aria-hidden="true" width="412" height="651" viewBox="0 0 412 651" style="position: absolute; inset: 0">
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b4870"></stop><stop offset=".75" stop-color="#2d6792"></stop><stop offset="1" stop-color="#8fabb8"></stop></linearGradient><linearGradient id="near" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d4263"></stop><stop offset="1" stop-color="#0d2235"></stop></linearGradient></defs>
+<rect width="412" height="220" fill="url(#sky)"></rect>
+<circle cx="238" cy="96" r="19" fill="#f7ead6"></circle><path d="M238 77a19 19 0 0 1 0 38a23 23 0 0 0 0-38z" fill="#e6d3b8"></path>
+<path d="M0 176C50 160 80 134 130 142s70 26 120 6s110-22 162-6v90H0z" fill="#4b7c9b"></path>
+<path d="M0 196c60-24 110 0 170-12s120-34 242-20v70H0z" fill="#2f5e80"></path>
+<path d="M0 214c80-20 150-14 230-22s120-22 182-28v487H0z" fill="url(#near)"></path>
+<g transform="translate(-22 -164)"><path d="M306 316h62v-22h-62z" fill="#dfe6e6"></path><path d="M346 316h22v-22h-22z" fill="#a9bbc3"></path><path d="M304 294a33 33 0 0 1 66 0z" fill="#f7f3ec"></path><path d="M344 262.500a33 33 0 0 1 26 31.500h-20c0-14-2-24-6-31.500z" fill="#bccad0"></path><path d="M322 266l9-4 8 32h-13z" fill="#14304a"></path><path d="M328 279l-17-22 5-4 18 21z" fill="#e8ecea"></path><rect x="316" y="302" width="8" height="14" fill="#ffcf33"></rect></g>
+</svg>
+<div style="position: relative; height: 619px; box-sizing: border-box">
+[[tabs|Now]]
+<div style="padding: 3px 22px 0"><h1 style="margin: 0 0 0 -3px; font-size: 52px; line-height: 1; font-weight: 500; letter-spacing: -.05em">6:42</h1><div style="font-size: 15px; line-height: 1.3; margin-top: 3px">Tuesday 19 January, clear after 9:40</div></div>
+<main style="position: absolute; left: 14px; right: 14px; bottom: 168px; display: flex; flex-direction: column; gap: 9px">
+<sc-if value="{{open}}" hint-placeholder-val="{{ true }}">
+<section aria-label="Needs you" style="background: #ffcf33; color: #10212e; border-radius: 28px; padding: 14px 16px 12px">
+<div style="display: flex; align-items: center; gap: 10px">[[gd|ask.a|30]]<span style="font-size: 15px; font-weight: 600; flex: 1">{{ask.a.n}} needs you</span><span style="font-size: 14px">{{count}}</span></div>
+<h2 style="margin: 9px 0 3px; font-size: 21px; line-height: 1.18; font-weight: 700; letter-spacing: -.015em">{{ask.title}}</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.42">{{ask.body}}</p>
+<div style="display: flex; gap: 8px; margin-top: 11px">
+<button type="button" onClick="{{yes}}" style="flex: 1; min-height: 48px; border: 0; border-radius: 24px; background: #10212e; color: #fff; font: 600 16px Onest, sans-serif">{{ask.yes}}</button>
+<a href="{{ask.href}}" style="min-height: 48px; box-sizing: border-box; padding: 0 18px; border-radius: 24px; border: 1.500px solid #10212e; color: #10212e; font-size: 16px; font-weight: 600; text-decoration: none; display: flex; align-items: center">{{ask.alt}}</a>
+<button type="button" onClick="{{no}}" aria-label="Not now" style="width: 48px; height: 48px; border: 0; border-radius: 50%; background: none; color: #10212e; display: grid; place-items: center; padding: 0">[[i|x|22]]</button>
+</div>
+</section>
+</sc-if>
+<sc-if value="{{hasLast}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; min-height: 48px; padding: 0 6px 0 18px; border-radius: 24px; background: #1f4e78; font-size: 15px"><span style="flex: 1">{{last}}</span><button type="button" onClick="{{undo}}" style="min-height: 44px; padding: 0 14px; border: 0; background: none; color: #ffcf33; font: 600 15px Onest, sans-serif">Undo</button></div>
+</sc-if>
+<sc-if value="{{quiet}}" hint-placeholder-val="{{ true }}"><section aria-label="In progress" style="background: #fff; color: #10212e; border-radius: 26px; padding: 0 16px">
+<a href="Always.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 62px; color: inherit; text-decoration: none">[[g|claw|34]]<span style="flex: 1; min-width: 0"><span style="display: block; font-size: 16px; font-weight: 600">Your parcel is two stops away</span><span style="display: block; font-size: 14px; color: #4a5c69; margin-top: 1px">Keeper is watching the door</span></span><svg role="img" aria-label="8 of 10 stops" width="34" height="34" viewBox="0 0 34 34"><circle cx="17" cy="17" r="13.500" fill="none" stroke="#dfe4e3" stroke-width="4"></circle><circle cx="17" cy="17" r="13.500" fill="none" stroke="#bb2f28" stroke-width="4" stroke-linecap="round" stroke-dasharray="67.8 84.8" transform="rotate(-90 17 17)"></circle></svg></a>
+</section></sc-if>
+</main>
+<section aria-label="Apps" style="position: absolute; left: 20px; right: 20px; bottom: 82px; display: flex; justify-content: space-between">
+[[app|mail|Mail|#2d6792|hermes]][[app|msg|Messages|#1f7a63]][[app|camera|Camera|#54616b]][[app|cal|Calendar|#8f5a14|claw]][[app|scope|Sky|#8a4a1f]]
+</section>
+[[bar]]
+</div>
+</div>
+===
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { i: 0, last: '' }; }
+  renderVals() {
+    const asks = [
+      { a: AG.hermes, title: 'Send this reply to Priya?', body: '“Thursday 9 pm works for the switch firmware. I’ll post the rollback plan in the channel by noon.”', yes: 'Send', alt: 'Edit', href: 'Ask.dc.html', did: 'Desk is sending the reply' },
+      { a: AG.claw, title: 'Move the dentist to Friday?', body: 'Thursday now clashes with your change window. Friday 8:30 am is open and they’ll confirm by text.', yes: 'Move it', alt: 'Other times', href: 'Slots.dc.html', did: 'Keeper is moving the dentist' },
+      { a: AG.pi, title: 'Hold the $214 fare to Tucson?', body: 'Nonstop, Friday 12 to Tuesday 16 March. Holding is free for 24 hours.', yes: 'Hold it', alt: 'Details', href: 'Job.dc.html', did: 'Pi is holding the fare' }
+    ];
+    const i = this.state.i, ask = asks[i] || asks[0];
+    return {
+      ask, open: i < asks.length, count: (i + 1) + ' of ' + asks.length,
+      hasLast: !!this.state.last, quiet: !this.state.last, last: this.state.last,
+      yes: () => this.setState({ i: i + 1, last: ask.did }),
+      no: () => this.setState({ i: i + 1, last: 'Saved for later' }),
+      undo: () => this.setState({ i: Math.max(0, i - 1), last: '' })
+    };
+  }
+}

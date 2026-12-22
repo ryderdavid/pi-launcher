@@ -1,0 +1,35 @@
+A calendar you can tap
+<div style="position: relative; width: 392px; height: 619px; overflow: hidden; display: flex; flex-direction: column; background: #fff; font-family: Onest, system-ui, sans-serif; color: #10212e">
+[[head|Keeper|Main]]
+<div style="flex: 1; min-height: 0; overflow-y: auto">
+<main style="padding: 14px 16px 0; display: flex; flex-direction: column; gap: 13px">
+[[you|Dentist clashes with my change window. Sort it out.]]
+[[did|claw|Asked the clinic, checked your calendar]]
+<p style="margin: 0 4px; font-size: 19px; line-height: 1.4; font-weight: 500">They have five openings. I’d take Friday 8:30: before work, and clear of everything.</p>
+<section aria-label="Pick a time" style="background: #f8e6e3; border-radius: 30px; padding: 14px 14px 14px 12px">
+<div style="display: grid; grid-template-columns: 38px repeat(3, minmax(0, 1fr)); column-gap: 6px"><span></span><sc-for list="{{days}}" as="d" hint-placeholder-count="3"><span style="font-size: 15px; font-weight: 600; text-align: center; padding-bottom: 8px">{{d.n}}</span></sc-for>
+<span style="position: relative; height: 236px; font-size: 13px; color: #5b4a48"><sc-for list="{{hours}}" as="h" hint-placeholder-count="5"><span style="position: absolute; right: 4px; top: {{h.y}}; line-height: 1">{{h.n}}</span></sc-for></span>
+<sc-for list="{{days}}" as="d" hint-placeholder-count="3"><span style="position: relative; height: 236px; border-radius: 14px; background: #fff"><sc-for list="{{d.busy}}" as="b" hint-placeholder-count="2"><span style="position: absolute; left: 4px; right: 4px; top: {{b.y}}; height: {{b.h}}; border-radius: 9px; background: #e3e6e4; color: #3f505c; font-size: 13px; line-height: 1.2; padding: 5px 7px; box-sizing: border-box; overflow: hidden">{{b.n}}</span></sc-for><sc-for list="{{d.open}}" as="o" hint-placeholder-count="2"><button type="button" aria-pressed="{{o.on}}" aria-label="{{o.l}}" onClick="{{o.pick}}" style="position: absolute; left: 4px; right: 4px; top: {{o.y}}; height: 44px; border-radius: 12px; border: 2px solid #bb2f28; background: {{o.bg}}; color: {{o.ink}}; font: 700 15px Onest, sans-serif; padding: 0">{{o.t}}</button></sc-for></span></sc-for></div>
+</section>
+<section aria-label="Message to the clinic" style="background: #ecefed; border-radius: 26px; padding: 12px 14px 14px"><label for="note" style="font-size: 14px; color: #4a5c69; padding-left: 4px">Text to the clinic</label><textarea id="note" value="{{note}}" onChange="{{type}}" style="display: block; width: 100%; box-sizing: border-box; height: 74px; margin: 4px 0 10px; border: 0; outline-offset: 0; border-radius: 16px; background: #fff; padding: 11px 13px; font: 16px/1.4 Onest, sans-serif; color: #10212e; resize: none"></textarea>
+<button type="button" onClick="{{send}}" style="width: 100%; min-height: 50px; border: 0; border-radius: 25px; background: {{sbg}}; color: {{sink}}; font: 600 16px Onest, sans-serif">{{stext}}</button></section>
+</main>
+<div style="height: 88px"></div></div>
+[[fade]]
+[[bar|#ecefed]]
+</div>
+===
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { s: 'Friday 8:30', note: '', sent: false }; }
+  renderVals() {
+    const S = this.state, y = h => ((h - 8) / 9 * 100).toFixed(1) + '%', H = d => (d / 9 * 100).toFixed(1) + '%';
+    const D = [['Wed 20', 'Wednesday', [[9, 1.5, 'Stand-up'], [13, 2.1, 'Planning']], [['11:00', 11], ['3:30', 15.3]]], ['Fri 22', 'Friday', [[11, 1.5, 'One to one'], [14, 1, 'Demo']], [['8:30', 8.4], ['3:15', 15.2]]], ['Mon 25', 'Monday', [[8.2, 2, 'Rollout'], [12.5, 2.3, 'Vendor call']], [['10:30', 10.4]]]];
+    const draft = 'Hi, could we move Thursday to ' + S.s + ' instead? Thank you.';
+    return {
+      hours: [8, 10, 12, 14, 16].map(h => ({ n: ((h + 11) % 12 + 1) + (h < 12 ? 'a' : 'p'), y: y(h) })),
+      days: D.map(([n, full, busy, open]) => ({ n, busy: busy.map(([h, d, t]) => ({ y: y(h), h: H(d), n: t })), open: open.map(([t, h]) => { const id = full + ' ' + t, on = S.s === id; return { t, l: id, on, y: y(h), bg: on ? '#bb2f28' : '#fff', ink: on ? '#fff' : '#8f201b', pick: () => this.setState({ s: id, note: '', sent: false }) }; }) })),
+      note: S.note || draft, type: e => this.setState({ note: e.target.value, sent: false }),
+      send: () => this.setState({ sent: !S.sent }), stext: S.sent ? 'Sending in 5 seconds. Tap to stop' : 'Text them ' + S.s, sbg: S.sent ? '#ffcf33' : '#bb2f28', sink: S.sent ? '#10212e' : '#fff'
+    };
+  }
+}

@@ -1,0 +1,42 @@
+One bar
+<div style="position: relative; width: 392px; height: 619px; overflow: hidden; background: #fff; font-family: Onest, system-ui, sans-serif; color: #10212e; display: flex; flex-direction: column">
+<header style="padding: 14px 20px 0; display: flex; align-items: center; flex: none"><h1 style="margin: 0; font-size: 27px; font-weight: 700; letter-spacing: -.02em; flex: 1">{{heading}}</h1><a href="Main.dc.html" aria-label="Close" style="width: 44px; height: 44px; margin-right: -10px; display: grid; place-items: center; color: #10212e">[[i|x|24]]</a></header>
+<main style="flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 16px 6px">
+<sc-for list="{{hits}}" as="h" hint-placeholder-count="4"><button type="button" onClick="{{h.go}}" style="border: 0; background: none; padding: 0 4px; min-height: 52px; display: flex; align-items: center; gap: 14px; text-align: left; color: #10212e; font-family: Onest, sans-serif"><span style="width: 42px; height: 42px; border-radius: 50%; background: {{h.bg}}; color: #fff; display: grid; place-items: center; flex: none">[[id|h.ic|22]]</span><span style="flex: 1"><span style="display: block; font-size: 17px; font-weight: 600">{{h.n}}</span><span style="display: block; font-size: 14px; color: #4a5c69; margin-top: 1px">{{h.s}}</span></span><span style="font-size: 14px; font-weight: 600; color: #1f4e78">{{h.act}}</span></button></sc-for>
+</main>
+<section aria-label="Or ask" style="background: #10212e; color: #fff; padding: 12px 16px 10px; border-radius: 28px 28px 0 0; flex: none">
+<div role="group" aria-label="Who to ask" style="display: flex; justify-content: space-between"><sc-for list="{{who}}" as="w" hint-placeholder-count="3"><button type="button" aria-pressed="{{w.on}}" onClick="{{w.pick}}" style="min-height: 44px; border: 0; border-radius: 22px; padding: 0 10px 0 6px; background: {{w.bg}}; color: {{w.ink}}; font: 600 15px Onest, sans-serif; display: flex; align-items: center; gap: 6px"><span style="border-radius: 50%; border: 1.500px solid #fff">[[gd|w.a|22]]</span>{{w.a.n}}</button></sc-for></div>
+<div role="group" aria-label="How often" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #2a3f4f; border-radius: 24px; padding: 2px; margin: 8px 0"><sc-for list="{{often}}" as="o" hint-placeholder-count="2"><button type="button" aria-pressed="{{o.on}}" onClick="{{o.set}}" style="min-height: 44px; border: 0; border-radius: 22px; background: {{o.bg}}; color: {{o.ink}}; font: 600 15px Onest, sans-serif">{{o.n}}</button></sc-for></div>
+<div style="background: #fff; border-radius: 29px; height: 58px; display: flex; align-items: center; padding: 0 6px 0 20px"><label for="q" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Ask or open anything</label><input id="q" value="{{q}}" onChange="{{type}}" autocomplete="off" placeholder="Ask or open anything" style="flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: 500 18px Onest, sans-serif; color: #10212e"><a href="{{to}}" aria-label="Send" style="width: 46px; height: 46px; border-radius: 50%; background: #ffcf33; color: #10212e; display: grid; place-items: center">[[i|up|23]]</a></div>
+</section>
+<div aria-label="Keyboard" role="group" style="background: #dfe4e3; padding: 8px 5px 14px; display: flex; flex-direction: column; gap: 6px; flex: none">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="4"><div style="display: flex; justify-content: center; gap: 5px"><sc-for list="{{r}}" as="k" hint-placeholder-count="10"><button type="button" aria-label="{{k.l}}" onClick="{{k.hit}}" style="width: {{k.w}}; height: 40px; border: 0; padding: 0; border-radius: 9px; background: #fff; color: #10212e; font: 400 19px Onest, sans-serif">{{k.t}}</button></sc-for></div></sc-for>
+</div>
+</div>
+===
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { q: 'st', w: 'all', keep: false, msg: '' }; }
+  renderVals() {
+    const S = this.state;
+    const app = (n, ic, bg, s) => ({ n, ic, bg, s: s || 'App', act: 'Open' });
+    const all = [
+      app('Star chart', IC.scope, '#8a4a1f', 'App, set to 10 pm tonight'), { n: 'Studio lamp', ic: IC.bulb, bg: '#14304a', s: 'House, on at 62%', act: 'Turn off' }, app('Stopwatch', IC.clock, '#54616b'), { n: 'Stay on the parcel', ic: IC.box, bg: '#bb2f28', s: 'Always on, Keeper', act: 'View' }, { n: 'Stretch narrowband data', ic: IC.book, bg: '#7c1f2b', s: 'Reading, 14 minutes', act: 'Read' },
+      app('Calendar', IC.cal, '#b8432f', 'Next: change review at 9 am'), app('Calculator', IC.grid, '#54616b'), app('Camera', IC.camera, '#54616b'), app('Clock', IC.clock, '#54616b'), app('Mail', IC.mail, '#2d6792', 'App, Desk has a reply ready'), app('Maps', IC.map, '#1f7a63'), app('Messages', IC.msg, '#1f7a63'), app('Music', IC.music, '#a03360'), app('Slack', IC.hash, '#7a3a72'), app('Photos', IC.photo, '#8f5a14'), app('Phone', IC.phone, '#1f7a63'), app('Files', IC.file, '#8f5a14'), app('Browser', IC.globe, '#2d6792'),
+      { n: 'Living room lamp', ic: IC.bulb, bg: '#14304a', s: 'House, off', act: 'Turn on' }, { n: 'Front door', ic: IC.lock, bg: '#14304a', s: 'House, locked', act: 'Unlock' }, { n: 'Dew heater', ic: IC.drop, bg: '#14304a', s: 'House, off', act: 'Turn on' }
+    ];
+    const q = S.q.trim().toLowerCase();
+    const rank = h => h.n.toLowerCase().startsWith(q) ? 0 : 1;
+    const hits = (q ? all.filter(h => h.n.toLowerCase().split(' ').some(w => w.startsWith(q)) || h.n.toLowerCase().startsWith(q)) : all.slice(5, 10)).sort((a, b) => rank(b) - rank(a)).slice(-3);
+    const set = v => this.setState({ q: v, msg: '' });
+    const key = (t, o) => ({ t, l: t, w: '33px', hit: () => set(S.q + t), ...o });
+    return {
+      q: S.q, type: e => set(e.target.value),
+      heading: S.msg || (hits.length ? (q ? 'Found' : 'Usually now') : 'Ask it instead'),
+      hits: hits.map(h => ({ ...h, go: () => this.setState({ msg: h.n + ': done' }) })),
+      who: ['all', 'hermes', 'pi', 'claw'].map(k => ({ a: AG[k], on: S.w === k, bg: S.w === k ? '#fff' : 'transparent', ink: S.w === k ? '#10212e' : '#fff', pick: () => this.setState({ w: k }) })),
+      route: '', to: S.keep ? 'Always.dc.html' : 'Ask.dc.html',
+      often: [['Just once', false], ['Keep doing it', true]].map(([n, v]) => ({ n, on: S.keep === v, bg: S.keep === v ? '#fff' : 'transparent', ink: S.keep === v ? '#10212e' : '#fff', set: () => this.setState({ keep: v }) })),
+      rows: [[...'qwertyuiop'].map(t => key(t)), [...'asdfghjkl'].map(t => key(t)), [...'zxcvbnm'].map(t => key(t)).concat([key('⌫', { l: 'Delete', w: '70px', hit: () => set(S.q.slice(0, -1)) })]), [key('clear', { l: 'Clear', w: '76px', hit: () => set('') }), key('space', { l: 'Space', w: '214px', hit: () => set(S.q + ' ') }), key('?', { w: '76px' })]]
+    };
+  }
+}

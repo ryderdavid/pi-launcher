@@ -1,0 +1,36 @@
+Ask with tools
+<div style="position: relative; width: 392px; height: 619px; overflow: hidden; display: flex; flex-direction: column; background: #fff; font-family: Onest, system-ui, sans-serif; color: #10212e">
+[[head|Keeper|Main|<a href="Engine.dc.html" style="min-height: 44px; display: flex; align-items: center; padding: 0 15px; border-radius: 22px; background: #ecefed; color: #10212e; font-size: 14px; font-weight: 600; text-decoration: none">Mac Studio</a>]]
+<div style="flex: 1; min-height: 0; overflow-y: auto">
+<main style="padding: 18px 16px 0; display: flex; flex-direction: column; gap: 14px">
+<p style="margin: 0; align-self: flex-end; max-width: 270px; background: #10212e; color: #fff; border-radius: 24px 24px 6px 24px; padding: 13px 17px; font-size: 17px; line-height: 1.35">Is tonight worth setting up for?</p>
+<div><button type="button" aria-expanded="{{more}}" onClick="{{toggle}}" style="border: 0; background: none; padding: 0 4px; min-height: 44px; display: flex; align-items: center; gap: 10px; font: 500 15px Onest, sans-serif; color: #4a5c69">[[g|claw|28]]Checked 3 tools in 2 seconds<span style="transform: {{turn}}">[[i|chev|16]]</span></button>
+<sc-if value="{{more}}" hint-placeholder-val="{{ false }}"><ul style="margin: 0 0 6px; padding: 0 0 0 42px; list-style: none; font-size: 14px; line-height: 1.75; color: #4a5c69"><li>Weather: hourly cloud, 7 pm to 6 am</li><li>Home Assistant: dome closed, heater off</li><li>Obsidian: your target list</li></ul></sc-if>
+<p style="margin: 4px 4px 0; font-size: 19px; line-height: 1.42; font-weight: 500">Yes. It clears at 9:40 and the Rosette Nebula stays high until about 2. The moon is bright, so shoot hydrogen and oxygen.</p></div>
+<section aria-label="Tonight" style="background: #14304a; color: #fff; border-radius: 28px; padding: 16px 18px">
+<div role="img" aria-label="Plan: cool down 8:45, hydrogen 9:40 to midnight, oxygen midnight to 2" style="position: relative; height: 118px; font-size: 14px; font-weight: 600">
+<span style="position: absolute; top: 0; left: 0; width: 17%; height: 30px; border-radius: 10px; background: #4d6a82"></span><span style="position: absolute; top: 5px; left: 20%">Cool down from 8:45</span>
+<span style="position: absolute; top: 38px; left: 17%; width: 45%; height: 34px; border-radius: 10px; background: #e0604f; color: #10212e; box-sizing: border-box; padding: 7px 12px">Hydrogen, 9:40</span>
+<span style="position: absolute; top: 80px; left: 62%; width: 38%; height: 34px; border-radius: 10px; background: #a5dcd6; color: #10212e; box-sizing: border-box; padding: 7px 12px">Oxygen, 12:00</span>
+</div>
+<div style="border-top: 1px solid #3b5a75; margin-top: 10px; padding-top: 6px"><sc-for list="{{steps}}" as="s" hint-placeholder-count="2"><div style="display: flex; align-items: center; gap: 12px; min-height: 48px"><span style="color: #a5dcd6">[[id|s.ic|22]]</span><span style="flex: 1; font-size: 15px">{{s.n}}</span>[[sw|s]]</div></sc-for></div>
+<button type="button" onClick="{{go}}" style="width: 100%; margin-top: 8px; min-height: 50px; border: 0; border-radius: 25px; background: {{goBg}}; color: #10212e; font: 600 16px Onest, sans-serif">{{goText}}</button>
+</section>
+<div style="display: flex; gap: 8px"><a href="Apps.dc.html" style="flex: 1; min-height: 54px; border-radius: 27px; background: #ecefed; color: #10212e; text-decoration: none; display: flex; align-items: center; gap: 10px; padding: 0 8px; font-size: 15px; font-weight: 600"><span style="width: 38px; height: 38px; border-radius: 50%; background: #8a4a1f; color: #fff; display: grid; place-items: center">[[i|scope|19]]</span>Show in Sky</a><a href="Widgets.dc.html" style="flex: 1; min-height: 54px; border-radius: 27px; background: #ecefed; color: #10212e; text-decoration: none; display: flex; align-items: center; gap: 10px; padding: 0 8px; font-size: 15px; font-weight: 600"><span style="width: 38px; height: 38px; border-radius: 50%; background: #14304a; color: #fff; display: grid; place-items: center">[[i|plus|19]]</span>Keep as widget</a></div>
+</main>
+<div style="height: 88px"></div></div>
+[[fade]]
+[[bar|#ecefed]]
+</div>
+===
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { more: false, h: true, l: true, go: false }; }
+  renderVals() {
+    const S = this.state;
+    return {
+      more: S.more, turn: S.more ? 'rotate(90deg)' : 'rotate(0deg)', toggle: () => this.setState({ more: !S.more }),
+      steps: [{ n: 'Dew heater on at 9:15', ic: IC.drop, ...sw(S.h), bg: S.h ? '#2f8d92' : '#5d7487', flip: () => this.setState({ h: !S.h }) }, { n: 'House lights off at 9:30', ic: IC.bulb, ...sw(S.l), bg: S.l ? '#2f8d92' : '#5d7487', flip: () => this.setState({ l: !S.l }) }],
+      go: () => this.setState({ go: !S.go }), goBg: S.go ? '#a5dcd6' : '#ffcf33', goText: S.go ? 'Scheduled. Tap to undo' : 'Schedule tonight'
+    };
+  }
+}

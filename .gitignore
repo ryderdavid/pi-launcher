@@ -1,0 +1,13 @@
+node_modules/
+.DS_Store
+*.log
+.tmp/
+coverage/
+*.db
+*.db-*
+.env*
+build/
+.gradle/
+local.properties
+*.jks
+*.keystore
