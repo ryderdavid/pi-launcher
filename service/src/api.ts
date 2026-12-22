@@ -6,8 +6,10 @@ import { LEVELS } from "./actions/types.ts";
 import { Decision } from "./approvals.ts";
 import { RunInput } from "./chat/chats.ts";
 import { Pairing } from "./phones.ts";
+import { MarkInput } from "./reading.ts";
 import type { Service } from "./service.ts";
 import { changeSettings, Settings, settings } from "./settings.ts";
+import { HandsOff } from "./sources/mcp.ts";
 import { ServiceError, VERSION } from "./util.ts";
 
 const same = (a: string, b: string): boolean => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
@@ -40,6 +42,7 @@ export function buildApi(service: Service): FastifyInstance {
 
   api.setErrorHandler((error: any, _request, reply) => {
     if (error instanceof ServiceError) return reply.code(error.status).send({ code: error.code, message: error.message, ...error.detail });
+    if (error instanceof HandsOff) return reply.code(409).send({ code: "hands_off", message: error.message });
     if (error.statusCode && error.statusCode < 500) return reply.code(error.statusCode).send({ code: "bad_request", message: "The request could not be read." });
     core.log("error", { name: error?.name, at: String(error?.stack ?? "").split("\n")[1]?.trim().replace(/\s/g, "_").slice(-80) });
     return reply.code(500).send({ code: "internal", message: "Something went wrong in the service." });
@@ -165,6 +168,24 @@ export function buildApi(service: Service): FastifyInstance {
     scope.get("/v1/days", () => service.brief.days());
     scope.get("/v1/brief", () => service.brief.view());
     scope.post("/v1/brief/look", (_request, reply) => reply.code(202).send({ run: service.brief.look() }));
+
+    const Which = z.object({ id: z.string(), mark: z.string().regex(/^[a-z0-9]{8,24}$/) });
+    const { reading } = service;
+    scope.get("/v1/reading", () => reading.view());
+    scope.get<Id>("/v1/reading/:id", (request) => reading.article(request.params.id));
+    scope.get<{ Params: { id: string; n: string } }>("/v1/reading/:id/pictures/:n", (request, reply) => {
+      const { type, bytes } = reading.picture(request.params.id, check(z.coerce.number().int().min(0).max(99), request.params.n));
+      return reply.type(type).header("x-content-type-options", "nosniff").send(bytes);
+    });
+    scope.put<Id>("/v1/reading/:id/read", (request) => reading.setRead(request.params.id, check(z.strictObject({ read: z.boolean() }), request.body).read));
+    scope.put<{ Params: { id: string; mark: string } }>("/v1/reading/:id/marks/:mark", (request) => {
+      const { id, mark } = check(Which, request.params);
+      return reading.keep(id, mark, check(MarkInput, request.body));
+    });
+    scope.delete<{ Params: { id: string; mark: string } }>("/v1/reading/:id/marks/:mark", async (request, reply) => {
+      await reading.drop(check(Which, request.params).mark);
+      return reply.code(204).send();
+    });
 
     scope.get("/v1/jobs", () => jobs.list());
     scope.post("/v1/jobs", (request, reply) => reply.code(201).send(once(service, request, () => jobs.create(request.body))));

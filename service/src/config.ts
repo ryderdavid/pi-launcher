@@ -22,6 +22,8 @@ export const Config = z.strictObject({
   fastmailUrl: z.url().default("https://api.fastmail.com/mcp"),
   /** Where web searches go, with the key named "openrouter". Null turns searching off. */
   search: z.strictObject({ url: z.url(), model: z.string() }).nullable().default({ url: "https://openrouter.ai/api/v1", model: "google/gemini-helium" }),
+  /** The owner's Obsidian vault, for the reading list. Without a list there, reading is off. Paths are inside the vault. */
+  vault: z.strictObject({ dir: Path, list: z.string().default("Resources/Reading List.md"), clippings: z.string().default("Resources/Clippings"), marks: z.string().default("Resources/Reading Highlights.md") }).nullable().default(null),
   timeZone: z.string().default(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
   /** Pi processes at once. One place is kept for the owner. */
   workers: z.number().int().min(1).max(4).default(2),
@@ -85,7 +87,8 @@ export function parseConfig(input: unknown, home = homedir()): Config {
 
 export function loadConfig(file: string): Config {
   assertPrivate(file);
-  return parseConfig(JSON.parse(readFileSync(file, "utf8")));
+  // The real vault is only ever the default of a service started from the owner's own config, never of a test.
+  return parseConfig({ vault: { dir: "~/ObsidianVault" }, ...JSON.parse(readFileSync(file, "utf8")) });
 }
 
 export type Keys = Record<string, string>;

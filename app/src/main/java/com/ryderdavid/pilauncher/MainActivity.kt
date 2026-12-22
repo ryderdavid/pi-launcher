@@ -3,6 +3,7 @@ package com.ryderdavid.pilauncher
 import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
@@ -62,6 +63,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
@@ -90,6 +92,10 @@ import com.ryderdavid.pilauncher.home.AppSheet
 import com.ryderdavid.pilauncher.home.AppsScreen
 import com.ryderdavid.pilauncher.home.MainActions
 import com.ryderdavid.pilauncher.home.MainState
+import com.ryderdavid.pilauncher.home.SearchBar
+import com.ryderdavid.pilauncher.home.Tab
+import com.ryderdavid.pilauncher.home.Tabs
+import com.ryderdavid.pilauncher.home.sideways
 import com.ryderdavid.pilauncher.now.BriefActions
 import com.ryderdavid.pilauncher.now.BriefPage
 import com.ryderdavid.pilauncher.now.ConnectPage
@@ -105,9 +111,20 @@ import com.ryderdavid.pilauncher.pi.Contact
 import com.ryderdavid.pilauncher.pi.Level
 import com.ryderdavid.pilauncher.pi.Notice
 import com.ryderdavid.pilauncher.pi.Now
+import com.ryderdavid.pilauncher.pi.Opened
 import com.ryderdavid.pilauncher.pi.Pairing
+import com.ryderdavid.pilauncher.pi.Reading
+import com.ryderdavid.pilauncher.pi.Shelf
+import com.ryderdavid.pilauncher.pi.WebPageText
+import com.ryderdavid.pilauncher.read.ArticleActions
+import com.ryderdavid.pilauncher.read.ArticlePage
+import com.ryderdavid.pilauncher.read.MarginPage
+import com.ryderdavid.pilauncher.read.ReadingActions
+import com.ryderdavid.pilauncher.read.ReadingPage
+import com.ryderdavid.pilauncher.read.inShort
 import com.ryderdavid.pilauncher.safe.SafeActivity
 import com.ryderdavid.pilauncher.ui.LocalApps
+import com.ryderdavid.pilauncher.ui.Pi
 import com.ryderdavid.pilauncher.ui.PiTheme
 import com.ryderdavid.pilauncher.ui.Role
 import java.text.SimpleDateFormat
@@ -187,6 +204,11 @@ private const val CHAT = "chat:"
 private const val SOURCE = "source:"
 /** A web page, with the conversation about it: "page:<chat>|<address>". */
 private const val PAGE = "page:"
+private const val READING = "reading"
+/** An article from the reading list. */
+private const val READ = "read:"
+/** What was kept from it, on the closed phone. */
+private const val MARGIN = "margin:"
 private fun pagePlace(chat: String?, url: String) = "$PAGE${chat.orEmpty()}|$url"
 private fun chatOfPage(place: String) = place.removePrefix(PAGE).substringBefore('|').ifEmpty { null }
 private fun urlOfPage(place: String) = place.substringAfter('|')
@@ -275,12 +297,12 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val scroll = rememberScrollState()
     LaunchedEffect(homePresses) { if (homePresses > 0) scroll.animateScrollTo(0) }
     val main = MainState(clock.first, clock.second, dock, apps)
-    val mainAct = MainActions(open, { held = it }, { go(APPS) }, { go(SEARCH) }, { go(SETTINGS) }, { go(BRIEF) }.takeIf { mac.paired != null })
+    val mainAct = MainActions(open, { held = it }, { go(APPS) }, { go(SEARCH) }, { go(SETTINGS) }, { go(BRIEF) }.takeIf { mac.paired != null }, { tab: Tab -> path = if (tab == Tab.Reading) listOf(MAIN, READING) else listOf(MAIN) }.takeIf { mac.paired != null })
     val strip: @Composable (Modifier) -> Unit = { modifier -> now.notice?.let { NoticeStrip(it, act.hush, modifier) } }
     val askDesk = { words: String -> typed = ""; path = listOf(MAIN, CHAT + parts.chats.say(words, role = Role.Desk.id)) }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val nowSide: @Composable () -> Unit = { NowSide(main, mainAct, scroll = scroll, strip = strip) { NowCards(now, minute.time, act, true) } }
+    val nowSide: @Composable () -> Unit = { NowSide(main, mainAct, tab = if (place == READING) Tab.Reading else Tab.Now, scroll = scroll, strip = strip) { NowCards(now, minute.time, act, true) } }
     val yours: @Composable () -> Unit = { YoursSide(main, mainAct, plan, now, minute.time, YoursActions(act.open, askDesk)) }
     val chat: @Composable (String, Boolean) -> Unit = { id, beside ->
         Ask(
@@ -290,6 +312,28 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     }
     val source: @Composable (String, Boolean) -> Unit = { id, beside ->
         Evidence(parts, id, minute.time, pickedIn(picked, id), { picked = "$id/$it" }, openPage, { to -> path = listOf(MAIN, CHAT + to) }, if (beside) null else back)
+    }
+
+    // ---- Reading ----
+    val shelf by parts.reading.shelf.collectAsStateWithLifecycle()
+    val stops by parts.reading.places.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(now.contact == Contact.Good, place == READING) {
+        // The list and its articles come along whenever the phone is in use, so they are there without a network.
+        if (now.contact == Contact.Good) parts.scope.launch { parts.reading.look(if (place == READING) 0 else 15 * 60_000L) }
+        onPauseOrDispose {}
+    }
+    val readAt = place.takeIf { it.startsWith(READ) || it.startsWith(MARGIN) }?.substringAfter(':')
+    val article = readAt?.let { rememberArticle(parts.reading, it, now.contact) }
+    val readAct = readAt?.let { id -> articleActions(parts, id, shelf, article?.first, { go(MARGIN + id) }.takeIf { !posture.open }, { url -> openPage(url) }, { chat -> path = path + (CHAT + chat) }, article?.second ?: {}, back) }
+    val reading: @Composable (String) -> Unit = { id ->
+        val item = shelf?.items?.firstOrNull { it.id == id }
+        val drawn by parts.reading.pictures.collectAsStateWithLifecycle()
+        // It was taken off the list on the Mac.
+        if (item == null) LaunchedEffect(id) { back() }
+        else ArticlePage(item, article?.first ?: Opened.Coming, shelf?.marks?.get(id).orEmpty(), stops[id], { n -> parts.reading.picture(id, n) }, drawn, readAct!!) { strip(Modifier) }
+    }
+    val margin: @Composable (String, Boolean) -> Unit = { id, beside ->
+        shelf?.items?.firstOrNull { it.id == id }?.let { item -> MarginPage(item, shelf?.marks?.get(id).orEmpty(), shelf?.stuck, draft(MARGIN + id), readAct!!, close = if (beside) null else back) { if (!beside) strip(Modifier) } }
     }
 
     // The page the owner is on is always drawn from the same spot, so opening or folding the phone doesn't restart it.
@@ -302,6 +346,8 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
         !posture.open -> null
         place == MAIN || place == SEARCH -> yours
         place.startsWith(PAGE) && web != null -> { { chatOfPage(place).let { id -> if (id != null) chat(id, true) else PageStart(draft(PAGE), askPage) } } }
+        place.startsWith(READ) -> { { margin(readAt!!, true) } }
+        place.startsWith(MARGIN) -> { { reading(readAt!!) } }
         place.startsWith(CHAT) && overPage -> { { WebSide(web, { path = path.filterNot { it.startsWith(PAGE) } }, { outside(Uri.parse(web.url)) }) } }
         place.startsWith(CHAT) -> { { source(chatAt!!, true) } }
         place.startsWith(SOURCE) -> { { chat(chatAt!!, false) } }
@@ -313,7 +359,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     carry.line = with(LocalDensity.current) { (posture.at + posture.crease).toPx() }
     CompositionLocalProvider(LocalCarry provides carry.takeIf { posture.open && place == MAIN }, LocalUriHandler provides remember(openPage) { object : UriHandler { override fun openUri(uri: String) = if (addressIn(uri) != null) openPage(uri) else outside(Uri.parse(uri)) } }) {
         Night(Modifier.fillMaxSize().onGloballyPositioned { carry.frame = it }, wide = posture.open, on = posture.open || place == MAIN) {
-            Sides(posture, other, Modifier.fillMaxSize(), mainFirst = place == MAIN || place == SEARCH || place.startsWith(PAGE) || place.startsWith(CHAT) && !overPage) {
+            Sides(posture, other, Modifier.fillMaxSize(), mainFirst = place == MAIN || place == SEARCH || place.startsWith(PAGE) || place.startsWith(READ) || place.startsWith(CHAT) && !overPage) {
                 kept.SaveableStateProvider(place) {
                     when {
                         place == APPS -> AppsScreen(apps, open, { held = it }, { go(SEARCH) }, back, settings = { go(SETTINGS) })
@@ -321,6 +367,16 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
                         place.startsWith(CHAT) -> chat(chatAt!!, false)
                         place.startsWith(SOURCE) -> source(chatAt!!, false)
                         place.startsWith(PAGE) && web != null -> WebSide(web, back, { outside(Uri.parse(web.url)) }, ask = if (posture.open || now.contact == Contact.NotPaired || now.contact == Contact.Revoked) null else ({ PageBar(draft(PAGE), askPage, chatOfPage(place)?.let { id -> { go(CHAT + id) } }) }))
+                        place == READING -> ReadingPage(
+                            shelf, stops, days, now, minute.time, java.time.ZoneId.systemDefault(),
+                            ReadingActions({ if (it.state == "none") openPage(it.url) else go(READ + it.id) }, parts.reading::setRead, { go(CONNECT) }, back), Modifier.sideways(after = back),
+                            head = if (posture.open) null else ({ Tabs(Tab.Reading, { if (it == Tab.Now) back() }, { go(SETTINGS) }) }),
+                        ) {
+                            strip(Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+                            if (!posture.open) SearchBar(mainAct, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp), Pi.colors.tile, Pi.colors.text, Pi.colors.soft)
+                        }
+                        place.startsWith(READ) -> reading(readAt!!)
+                        place.startsWith(MARGIN) -> margin(readAt!!, posture.open)
                         place == BRIEF -> Day(parts, now, minute.time, act, askDesk, { go(CONNECT) }, back)
                         place == DONE -> DonePage(now, minute.time, act, back)
                         place == SETTINGS -> Settings(parts, now, minute.time, { go(CONNECT) }, back)
@@ -346,6 +402,33 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
             held = null
         }, { held = null })
     }
+}
+
+/** The article, and a way to try again. It is asked for again when the Mac is back. */
+@Composable
+private fun rememberArticle(reading: Reading, id: String, contact: Contact): Pair<Opened, () -> Unit> {
+    var opened by remember(id) { mutableStateOf<Opened>(Opened.Coming) }
+    var tries by remember(id) { mutableIntStateOf(0) }
+    LaunchedEffect(id, tries, contact) { if (opened !is Opened.Here) opened = reading.open(id) }
+    return opened to { opened = Opened.Coming; tries++ }
+}
+
+private fun articleActions(parts: Parts, id: String, shelf: Shelf?, opened: Opened?, margin: (() -> Unit)?, page: (String) -> Unit, chat: (String) -> Unit, again: () -> Unit, close: () -> Unit): ArticleActions {
+    val reading = parts.reading
+    val item = shelf?.items?.firstOrNull { it.id == id }
+    val article = (opened as? Opened.Here)?.article
+    return ArticleActions(
+        tap = { block, text ->
+            val before = reading.shelf.value?.marks?.get(id).orEmpty().firstOrNull { it.kind == "keep" && it.text == text }
+            if (before != null) reading.drop(id, before.id) else reading.keep(id, text, block).let { mark -> if (margin != null) parts.mac.notice(Notice("Kept: ${inShort(text)}", "Undo") { reading.drop(id, mark.id) }) }
+        },
+        write = { reading.keep(id, it, note = true) }, undo = { reading.drop(id, it.id) }, read = { read -> item?.let { reading.setRead(it, read) } }, page = { item?.let { page(it.url) } },
+        ask = if (article == null || item == null || parts.mac.now.value.contact.let { it == Contact.NotPaired || it == Contact.Revoked }) null else ({ words ->
+            val text = article.blocks.filter { it.k != "img" }.joinToString("\n\n") { it.t }.take(WebPage.MOST)
+            chat(parts.chats.say(words, role = Role.Desk.id, page = WebPageText(item.url, item.title.take(400), text)))
+        }),
+        margin = margin, stopAt = { reading.stopAt(id, it) }, again = again, close = close,
+    )
 }
 
 private fun pickedIn(picked: String?, chat: String) = picked?.takeIf { it.substringBeforeLast('/') == chat }?.substringAfterLast('/')?.toIntOrNull()
