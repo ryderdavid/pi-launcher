@@ -67,7 +67,8 @@ export class Feed {
       return;
     }
     const run = db.get<RunRow>("SELECT * FROM runs WHERE id=?", id);
-    if (!run) return;
+    // These show on the page they were started from.
+    if (!run || run.kind === "change" || run.kind === "grow" || run.kind === "try") return;
     if (run.kind === "followup" && run.card_id) this.#card(run.card_id);
     else this.#run(run.job_id ? `job:${run.job_id}` : `talk:${this.#chatOf(run)}`);
   }

@@ -41,15 +41,25 @@ export function systemPrompt(role: Role, rolesDir: string | undefined, now: Date
   return [RULES.replace("{title}", role.title), own ? readFileSync(own, "utf8").trim() : role.about, `It is ${date} (${timeZone}).`].join("\n\n");
 }
 
+/** Advice about something a role doesn't have would only lead Pi to try it. */
+export const adviceWithout = (about: string, names: string[]): string => about.split("\n").filter((line) => !names.some((name) => line.includes(name))).join("\n");
+
 export class Roles {
   readonly #all = new Map<string, Role>();
+  /** What the owner gave it and took from it, and its skills. Asked each time, so the next run has it right. */
+  now: (role: Role) => Role = (role) => role;
   constructor(roles: Role[]) {
     for (const role of roles) this.#all.set(role.name, role);
   }
   get(name: string): Role | undefined {
+    const role = this.#all.get(name);
+    return role && this.now(role);
+  }
+  /** As it was made, before the owner changed anything. */
+  made(name: string): Role | undefined {
     return this.#all.get(name);
   }
   all(): Role[] {
-    return [...this.#all.values()];
+    return [...this.#all.values()].map((role) => this.now(role));
   }
 }

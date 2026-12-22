@@ -9,6 +9,9 @@ export type RunStatus =
 export type RunKind =
   | "job" | "owner" | "followup" | "continue"
   | "keep" // turns a request into a job, and can do nothing else
+  | "change" // changes one job as the owner said, and can do nothing else
+  | "grow" // writes a new ability, and can do nothing else
+  | "try" // tries an ability: what it proposes is only written down
   | "handover"; // work from another role
 export type Lane = "owner" | "schedule" | "talk";
 export type RunRow = {
@@ -20,6 +23,8 @@ export type RunRow = {
   said: string | null;
   /** The run of another role that handed this over. */
   from_run: string | null;
+  /** The job that the owner wants changed. */
+  about_job: string | null;
 };
 export type CardStatus = "collecting" | "pending" | "decided" | "declined" | "expired";
 export type CardRow = {
@@ -34,6 +39,7 @@ export type ItemRow = {
 export type JobRow = {
   id: string; title: string; role: string; work: Work; prompt: string; schedule: string; repeatable: number; minutes: number | null; turns: number | null;
   enabled: number; next_due: number | null; created_at: number; deleted_at: number | null;
+  alone: "look" | "ask" | "trust"; quiet: number; /** Events before this don't count. */ since: number; /** The only tools it may use, as JSON. */ uses: string | null;
 };
 export type ConversationRow = { id: string; role: string; title: string | null; session_file: string | null; created_at: number; chat_id: string | null; /** What the owner doesn't count, as JSON. */ without: string | null };
 export type ChatRow = { id: string; title: string; role: string; spoken: number; last_seq: number; created_at: number; updated_at: number; /** Nothing proposed in it goes below this. */ floor: Level | null };

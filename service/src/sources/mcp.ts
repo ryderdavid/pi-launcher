@@ -1,5 +1,6 @@
 // A small client for one MCP server over HTTP. It knows the difference between "didn't happen" and "can't tell".
 import { UnknownOutcome } from "../actions/types.ts";
+import type { Report } from "../engine.ts";
 
 /** The service may look but not touch, while it is being set up. */
 export class HandsOff extends Error {
@@ -9,7 +10,11 @@ export class HandsOff extends Error {
 }
 
 /** The other side couldn't be asked at all. */
-export class Unreachable extends Error {}
+export class Unreachable extends Error {
+  /** The key isn't accepted any more. */
+  expired = false;
+}
+export const expired = (name: string): Unreachable => Object.assign(new Unreachable(`${name} no longer accepts the key on the Mac.`), { expired: true });
 
 const NEVER_LEFT = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
 type Answer = { result?: any; error?: { code: number; message: string } };
@@ -20,14 +25,16 @@ export class Mcp {
   readonly #name: string;
   readonly #timeoutMs: number;
   readonly #handsOff: () => boolean;
+  readonly #report: Report;
   #session: Promise<string | null> | undefined;
   #id = 0;
-  constructor(name: string, url: string, key: string | undefined, handsOff: () => boolean = () => false, timeoutMs = 25_000) {
+  constructor(name: string, url: string, key: string | undefined, handsOff: () => boolean = () => false, timeoutMs = 25_000, report: Report = () => {}) {
     this.#name = name;
     this.#url = url;
     this.#key = key;
     this.#timeoutMs = timeoutMs;
     this.#handsOff = handsOff;
+    this.#report = report;
   }
 
   read(tool: string, args: object, signal?: AbortSignal): Promise<any> {
@@ -94,15 +101,21 @@ export class Mcp {
         method: "POST", body: JSON.stringify(body), redirect: "error", signal: AbortSignal.any([AbortSignal.timeout(this.#timeoutMs), ...(signal ? [signal] : [])]),
         headers: { ...(this.#key ? { authorization: `Bearer ${this.#key}` } : {}), "content-type": "application/json", accept: "application/json, text/event-stream", ...(session ? { "mcp-session-id": session } : {}) },
       });
+      if (response.status < 400) this.#report(null);
       return { status: response.status, session: response.headers.get("mcp-session-id"), text: await response.text() };
     } catch (error: any) {
       if (signal?.aborted) throw new Error("Stopped.");
       if (writes && !NEVER_LEFT.has(error?.cause?.code)) throw this.#unsure();
+      this.#report(`${this.#name} can't be reached.`);
       throw new Unreachable(`${this.#name} can't be reached.`);
     }
   }
   #good({ status, text }: { status: number; text: string }, writes: boolean): Answer {
-    if (status === 401 || status === 403) throw new Unreachable(`${this.#name} no longer accepts the key on the Mac.`);
+    if (status === 401 || status === 403) {
+      this.#report(`${this.#name} no longer accepts the key on the Mac.`, true);
+      throw expired(this.#name);
+    }
+    if (status >= 500) this.#report(`${this.#name} isn't working right now.`);
     if (status === 429) throw new Unreachable(`${this.#name} is busy. Try again in a few minutes.`);
     if (status >= 500) throw writes ? this.#unsure() : new Unreachable(`${this.#name} isn't working right now.`);
     if (status >= 400) throw new Error(`${this.#name} refused this (${status}).`);

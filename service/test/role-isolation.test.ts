@@ -17,7 +17,7 @@ describe("role-isolation", () => {
     await world.run("x", { role: "scout" });
     await world.run("x", { role: "desk" });
     const names = world.model.asked.map((a) => a.body.tools.map((t: any) => t.function?.name ?? t.name).toSorted());
-    assert.deepEqual(names, [["hand_over", "propose_action", "read_page", "show_blocks", "show_on_now", "show_why"], ["hand_over", "propose_action", "show_blocks", "show_on_now", "show_why"]]);
+    assert.deepEqual(names, [["hand_over", "propose_action", "read_page", "show_blocks", "show_on_now", "show_why"], ["hand_over", "propose_action", "see_jobs", "show_blocks", "show_on_now", "show_why"]]);
     assert.equal(existsSync(join(world.sandbox.agent, "auth.json")), false, "keys are handed over in memory and never written down");
   });
 

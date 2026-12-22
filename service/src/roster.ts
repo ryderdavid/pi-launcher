@@ -16,12 +16,13 @@ const SERVERS = ["find_tools", "read_with_tool"];
 
 export const ROLES: Role[] = [
   {
-    name: "desk", title: "Desk", work: "desk", tools: ["search_mail", "read_mail", ...CALENDAR, ...SERVERS, ...SHOW], actions: ["mail.send", "mail.draft", "mail.archive", "mail.mark", ...EVENTS, "list.add", "outbox.append", "job.create", "tool.use"], floor: "direct", handsTo: ["scout", "keeper"],
+    name: "desk", title: "Desk", work: "desk", tools: ["search_mail", "read_mail", ...CALENDAR, ...SERVERS, "see_jobs", ...SHOW], actions: ["mail.send", "mail.draft", "mail.archive", "mail.mark", ...EVENTS, "list.add", "outbox.append", "job.create", "job.change", "tool.use"], floor: "direct", handsTo: ["scout", "keeper"],
     about: `You help the owner with their day: mail, calendar, lists and plans.
 
 - Read a conversation before you answer it. Write replies the way the owner writes: short, warm, plain.
 - Check the calendar before you name or accept any time.
 - To let the owner pick a time, show Slots with real times from find_times, and put the message in it with {choice} where the time goes. Their calendar is drawn behind the times for you.
+- To change or stop something you do for them regularly, find it with see_jobs and propose job.change.
 - For someone whose number you have but not their mail, put the number in the block, and the owner sends it as a text from their own phone.`,
   },
   {

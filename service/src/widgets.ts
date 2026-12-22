@@ -4,9 +4,10 @@ import { z } from "zod";
 import type { Core } from "./core.ts";
 import type { Jobs } from "./jobs.ts";
 import { asWidget } from "./prompts.ts";
+import { settings } from "./settings.ts";
 import type { Runs } from "./runs.ts";
 import type { JobRow, RunRow } from "./store.ts";
-import { ServiceError, short } from "./util.ts";
+import { newId, ServiceError, short } from "./util.ts";
 
 const Common = { title: z.string().trim().min(1).max(80).optional(), /** Minutes between two looks. */ every: z.number().int().min(15).max(10_080).optional() };
 /** An answer that is there already, or a question that gets its answer here. */
@@ -72,11 +73,23 @@ export class Widgets {
     return this.#view(row);
   }
 
+  /** For a kept ability: its first answer is the one from the trial. */
+  keep(job: string, run: string | null): string {
+    const { db, now } = this.#core;
+    const id = newId("widget"), last = run ? db.get<RunRow>("SELECT * FROM runs WHERE id=?", run) : undefined;
+    db.insert("widgets", { id, job_id: job, run_id: last?.id ?? null, at: last?.ended_at ?? null, seen_at: now(), created_at: now() });
+    return id;
+  }
+  /** The answer of a run, as its events. */
+  shown(run: string): unknown[] {
+    return this.#core.db.all<{ body: string }>(`SELECT body FROM events WHERE run_id=? AND ${SHOWN} ORDER BY seq`, run).map(({ body }) => JSON.parse(body));
+  }
   /** What the phone shows. While it is in view, one that got old is worked out again. */
   list(look: boolean): WidgetView[] {
     const { db, now } = this.#core;
     const rows = db.all<Row>("SELECT * FROM widgets ORDER BY created_at, rowid");
-    if (look) {
+    // While everything is paused, the last answers just stay.
+    if (look && settings(this.#core).paused === null) {
       db.run("UPDATE widgets SET seen_at=?", now());
       for (const row of rows) if ((row.at ?? 0) + this.#every(row) <= now() && !this.#tried(row)) this.#jobs.runNow(row.job_id, { alone: true });
     }
@@ -106,7 +119,7 @@ export class Widgets {
     return this.#core.db.get<JobRow>("SELECT * FROM jobs WHERE id=?", row.job_id)!;
   }
   #every(row: Row): number {
-    return (JSON.parse(this.#job(row).schedule) as { minutes: number }).minutes * 60_000;
+    return ((JSON.parse(this.#job(row).schedule) as { minutes?: number }).minutes ?? 1440) * 60_000;
   }
   #latest(row: Row): RunRow | undefined {
     return this.#core.db.get<RunRow>("SELECT * FROM runs WHERE job_id=? ORDER BY queued_at DESC, rowid DESC", row.job_id);
@@ -131,7 +144,7 @@ export class Widgets {
     const job = this.#job(row);
     const last = this.#latest(row);
     const failed = last && last.ended_at !== null && last.status !== "done";
-    const events = row.run_id ? this.#core.db.all<{ body: string }>(`SELECT body FROM events WHERE run_id=? AND ${SHOWN} ORDER BY seq`, row.run_id).map(({ body }) => JSON.parse(body)) : [];
+    const events = row.run_id ? this.shown(row.run_id) : [];
     return { id: row.id, title: job.title, role: job.role, every: this.#every(row) / 60_000, at: row.at, busy: last?.ended_at === null, problem: failed ? (last.reason ?? "It couldn't be worked out again.") : null, events };
   }
 }

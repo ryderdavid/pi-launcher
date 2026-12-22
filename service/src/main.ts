@@ -5,10 +5,15 @@
 //   main.ts revoke ID  disconnect a phone
 //   main.ts status     is it running, and what is waiting
 //   main.ts hands-off [on|off]   look only: nothing real is sent or changed
+//   main.ts key NAME   put in a new key, which is never shown
 //   main.ts version    which version is running
+import { spawnSync } from "node:child_process";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline/promises";
+import { Writable } from "node:stream";
 import qrcode from "qrcode-generator";
-import { type Config, defaultConfigFile, handsOffFile, loadConfig, loadKeys } from "./config.ts";
+import { type Config, defaultConfigFile, handsOffFile, loadConfig, loadKeys, saveKey } from "./config.ts";
+import { KEYS, nameOfKey } from "./engine.ts";
 import { Service } from "./service.ts";
 import { message } from "./util.ts";
 
@@ -39,6 +44,17 @@ export function drawQr(text: string): string {
   return lines.join("\n");
 }
 
+/** Asks for something without showing it. */
+async function hidden(question: string): Promise<string> {
+  process.stderr.write(question);
+  const silent = new Writable({ write: (_chunk, _encoding, done) => done() });
+  const line = createInterface({ input: process.stdin, output: silent, terminal: process.stdin.isTTY });
+  const answer = await line.question("");
+  line.close();
+  process.stderr.write("\n");
+  return answer;
+}
+
 const HELP = `Pi launcher, on this Mac.
 
   pi-launcher pair              show a code to scan with the phone
@@ -46,6 +62,7 @@ const HELP = `Pi launcher, on this Mac.
   pi-launcher revoke ID         disconnect a phone
   pi-launcher status            is it running, and what is waiting for you
   pi-launcher hands-off on|off  on: look only, nothing real is changed. off: Pi may act, by your rules
+  pi-launcher key NAME          put in a new key, such as fastmail. It isn't shown while you paste it
   pi-launcher version           which version is running`;
 
 async function main([command, ...rest]: string[]): Promise<void> {
@@ -84,10 +101,18 @@ async function main([command, ...rest]: string[]): Promise<void> {
       else if (rest[0] === "on") writeFileSync(file, "", { mode: 0o600 });
       return console.log(existsSync(file) ? "Look only. Nothing outside this Mac is changed." : "Ready. Pi can change things, by the rules you set.");
     }
+    case "key": {
+      const name = rest[0] ?? "";
+      if (!KEYS.includes(name)) throw new Error(`Which key? One of: ${KEYS.join(", ")}.`);
+      if (!config.keysFile) throw new Error("There is no file for keys in config.json.");
+      saveKey(config.keysFile, name, await hidden(`Paste the new key for ${nameOfKey(name)}, then press Return (it isn't shown): `));
+      const restarted = spawnSync("launchctl", ["kickstart", "-k", `gui/${process.getuid!()}/com.ryderdavid.pi-launcher`], { stdio: "ignore" }).status === 0;
+      return console.log(restarted ? "Saved, and Pi is starting again with it." : "Saved. Pi uses it the next time it starts.");
+    }
     case "version":
       return console.log((await ask(config, "GET", "/v1/status")).version);
     default:
-      throw new Error(`I don't know "${command}". Try: pair, phones, revoke, status, hands-off, version.`);
+      throw new Error(`I don't know "${command}". Try: pair, phones, revoke, status, hands-off, key, version.`);
   }
 }
 

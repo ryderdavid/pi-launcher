@@ -65,8 +65,14 @@ export class Models {
         if (!this.#byRoute.has(route)) throw new ServiceError(500, "model_unknown", `Work "${work}" names ${route}, which has no definition.`);
       }
   }
+  /** Whether the next one steps in when the usual one doesn't answer. The owner's choice. */
+  backup: () => boolean = () => true;
   /** Routes for a kind of work, usual one first. */
   routes(work: Work): ModelDefinition[] {
+    const all = this.all(work);
+    return this.backup() ? all : all.slice(0, 1);
+  }
+  all(work: Work): ModelDefinition[] {
     return [...this.#config.work[work].map((route) => this.#byRoute.get(route)!), ...(this.#local.includes(work) ? [localRoute()] : [])];
   }
   thinking(work: Work): string {

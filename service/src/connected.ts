@@ -17,9 +17,14 @@ export class Connected {
   readonly #servers: Map<string, Mcp>;
   readonly #trouble = new Map<string, string>();
   #lookedAt = 0;
+  /** Whether a role may use this server. */
+  may: (role: string, server: string) => boolean = () => true;
   constructor(core: () => Core, servers: Map<string, Mcp>) {
     this.#core = core;
     this.#servers = servers;
+  }
+  names(): string[] {
+    return [...this.#servers.keys()];
   }
   get any(): boolean {
     return this.#servers.size > 0;
@@ -60,6 +65,10 @@ export class Connected {
     await Promise.all([...this.#servers.keys()].map((name) => this.look(name).catch(() => {})));
     return [...this.#servers.keys()].map((server) => ({ server, trouble: this.#trouble.get(server) ?? null, tools: this.#core().db.all<Row>("SELECT * FROM connected_tools WHERE server=? ORDER BY tool", server).filter((row) => !row.gone || row.ticked).map(view) }));
   }
+  /** As last seen, without asking the server. */
+  known(server: string): ToolView[] {
+    return this.#core().db.all<Row>("SELECT * FROM connected_tools WHERE server=? ORDER BY tool", server).filter((row) => !row.gone || row.ticked).map(view);
+  }
   /** `shape` is what the owner looked at. When it changed in between, they look again first. */
   set(server: string, name: string, on: boolean, shape: string): ToolView {
     const { db, log } = this.#core();
@@ -89,15 +98,16 @@ export class Connected {
     tool({
       name: "find_tools", description: "See which tools of the owner's connected services you may use, with their inputs. Those that only read are used with read_with_tool. The others are proposed with tool.use, and the owner sees them first.",
       schema: z.strictObject({ find: z.string().max(80).optional().describe("Part of a name or description") }), label: () => "Look at the connected tools",
-      run: async ({ find }) => {
-        const rows = this.#core().db.all<Row>("SELECT * FROM connected_tools WHERE gone=0 AND ticked=shape ORDER BY server, tool").filter((r) => this.#servers.has(r.server) && (!find || `${r.tool} ${r.title} ${r.about}`.toLowerCase().includes(find.toLowerCase())));
+      run: async ({ find }, { role }) => {
+        const rows = this.#core().db.all<Row>("SELECT * FROM connected_tools WHERE gone=0 AND ticked=shape ORDER BY server, tool").filter((r) => this.#servers.has(r.server) && this.may(role, r.server) && (!find || `${r.tool} ${r.title} ${r.about}`.toLowerCase().includes(find.toLowerCase())));
         return rows.length ? rows.slice(0, 40).map((r) => `- server "${r.server}", tool "${r.tool}" (${r.reads ? "reads: read_with_tool" : "changes things: propose tool.use"})\n  ${short(r.about, 600)}\n  inputs: ${r.inputs.slice(0, 3000)}`).join("\n") : "None that you may use. The owner can allow more under Tools.";
       },
     }),
     tool({
       name: "read_with_tool", description: "Use a connected tool that only reads. Find it with find_tools first.", private: true,
       schema: z.strictObject({ server: z.string().max(60), tool: z.string().max(120), args: z.record(z.string(), z.unknown()).default({}) }), label: ({ server }) => `Read from ${server}`,
-      run: async ({ server, tool: name, args }, { signal }) => {
+      run: async ({ server, tool: name, args }, { signal, role }) => {
+        if (!this.may(role, server)) throw new Error(`There is no ${name} on ${server} that you may use. Look with find_tools.`);
         const { row, mcp } = await this.#ready(server, name);
         if (!row.reads) throw new Error(`${name} changes things, so propose it with tool.use.`);
         const got = await mcp.read(name, args, signal);
@@ -110,6 +120,7 @@ export class Connected {
     action({
       name: "tool.use", label: "Use a connected tool", description: "Use a tool of a connected service that changes something. Find it and its inputs with find_tools first. The owner sees the real name and inputs, and decides.",
       schema: z.strictObject({ server: z.string().min(1).max(60), tool: z.string().min(1).max(120), args: z.record(z.string(), z.unknown()).default({}) }), level: "ask", min: "ask",
+      mayUse: ({ server }, role) => this.may(role, server),
       prepare: async ({ server, tool: name }) => {
         const { row } = await this.#ready(server, name);
         return { title: row.title, about: short(row.about, 240), shape: row.shape };

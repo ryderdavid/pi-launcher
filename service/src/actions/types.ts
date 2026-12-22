@@ -22,6 +22,8 @@ export type Action<S extends z.ZodType = z.ZodType, R = any, F = any> = {
   /** The usual level, and the lowest the owner can set. */
   level: Level;
   min: Level;
+  /** Whether this role may do it with these arguments. */
+  mayUse?: (args: z.infer<S>, role: string) => boolean;
   /** Some arguments are more serious than others, such as unlocking. Without facts it must give the strictest they could mean. */
   levelFor?: (args: z.infer<S>, facts: F | null) => Level | undefined;
   /** What the service looks up itself when this is proposed or corrected, such as who is in a conversation. Shown to
@@ -32,6 +34,8 @@ export type Action<S extends z.ZodType = z.ZodType, R = any, F = any> = {
   place?: (args: z.infer<S>, facts: F | null) => Place | null;
   /** The text arguments the owner can correct on the card. */
   editable?: { key: string; label: string; long?: boolean }[];
+  /** Kinds of this action that stay as they are, whatever the owner sets. For the Tools screen. */
+  fixed?: { title: string; detail: string; level: Level }[];
   /** Looked at again just before acting. A sentence means: don't. */
   recheck?: (args: z.infer<S>, context: ActionContext) => string | undefined | Promise<string | undefined>;
   execute: (args: z.infer<S>, context: ActionContext) => R | Promise<R>;

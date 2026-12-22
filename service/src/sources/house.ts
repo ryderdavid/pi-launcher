@@ -1,6 +1,7 @@
 // Home Assistant, from the Mac: what is in the house, how it is now, and one way to change something in it.
 import { UnknownOutcome } from "../actions/types.ts";
-import { HandsOff, Unreachable } from "./mcp.ts";
+import type { Report } from "../engine.ts";
+import { expired, HandsOff, Unreachable } from "./mcp.ts";
 
 export type State = { entity_id: string; state: string; attributes: Record<string, any>; last_changed?: string };
 export const KINDS = ["light", "switch", "fan", "lock", "door", "blind", "heat", "scene", "script", "sensor"] as const;
@@ -40,13 +41,15 @@ export class House {
   readonly #key: string;
   readonly #handsOff: () => boolean;
   readonly #timeoutMs: number;
+  readonly #report: Report;
   #registry: Promise<Registry> | undefined;
   #registryAt = 0;
-  constructor(url: string | undefined, key = "", handsOff: () => boolean = () => false, timeoutMs = 10_000) {
+  constructor(url: string | undefined, key = "", handsOff: () => boolean = () => false, timeoutMs = 10_000, report: Report = () => {}) {
     this.#url = url?.replace(/\/$/, "");
     this.#key = key;
     this.#handsOff = handsOff;
     this.#timeoutMs = timeoutMs;
+    this.#report = report;
   }
   get connected(): boolean {
     return this.#url !== undefined && this.#key !== "";
@@ -61,9 +64,14 @@ export class House {
       [status, text] = [response.status, await response.text()];
     } catch (error: any) {
       if (writes && !NEVER_LEFT.has(error?.cause?.code)) throw new UnknownOutcome("The line to Home Assistant dropped partway.");
+      this.#report("Home Assistant can't be reached.");
       throw new Unreachable("Home Assistant can't be reached.");
     }
-    if (status === 401 || status === 403) throw new Unreachable("Home Assistant no longer accepts the key on the Mac.");
+    if (status === 401 || status === 403) {
+      this.#report("Home Assistant no longer accepts the key on the Mac.", true);
+      throw expired("Home Assistant");
+    }
+    if (status < 500) this.#report(null);
     if (status === 404) return undefined;
     if (status >= 400) throw writes ? new Error("Home Assistant says the device didn't accept this.") : new Unreachable("Home Assistant isn't working right now.");
     return JSON.parse(text);
@@ -146,7 +154,7 @@ export class House {
       socket.onmessage = ({ data }) => {
         const said = JSON.parse(String(data));
         if (said.type === "auth_required") socket.send(JSON.stringify({ type: "auth", access_token: this.#key }));
-        else if (said.type === "auth_invalid") end(() => fail(new Unreachable("Home Assistant no longer accepts the key on the Mac.")));
+        else if (said.type === "auth_invalid") end(() => fail(expired("Home Assistant")));
         else if (said.type === "auth_ok") messages.forEach((message, i) => socket.send(JSON.stringify({ id: i + 1, ...message })));
         else if (said.type === "result") {
           answers.set(said.id, said.success ? said.result : undefined);
