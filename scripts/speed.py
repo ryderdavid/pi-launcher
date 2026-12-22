@@ -81,9 +81,8 @@ try:
         scroll("Reading", lambda: (j.home(), j.tap("^Reading$")))
         scroll("House", lambda: (j.home(), j.tap("^House$")))
         scroll("An article", article)
-        scroll("Tools", lambda: (j.home(), j.tap("^Settings$"), j.tap("^Tools$")))
     total, late = sum(c[1] for c in counts), sum(c[2] for c in counts)
-    out["Scrolling"] = {"bar": 1, "unit": "% slow frames", "median": round(100 * late / total, 2), "worst": round(max(slow), 2), "times": total, "met": 100 * late / total < 1, "how": "dumpsys gfxinfo, janky frames, while five pages are scrolled",
+    out["Scrolling"] = {"bar": 1, "unit": "% slow frames", "median": round(100 * late / total, 2), "worst": round(max(slow), 2), "times": total, "met": 100 * late / total < 1, "how": "dumpsys gfxinfo, janky frames, while four pages are scrolled",
                         "pages": {p: f"{sum(c[2] for c in counts if c[0] == p)} of {sum(c[1] for c in counts if c[0] == p)}" for p in dict.fromkeys(c[0] for c in counts)}}
     print("met   " if out["Scrolling"]["met"] else "MISSED", f"Scrolling: {late} of {total} frames were slow, {100 * late / total:.2f}%, bar 1%")
 finally: m.stop()

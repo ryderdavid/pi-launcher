@@ -19,7 +19,7 @@ One signed Android app and one Mac service. How to install: [INSTALL.md](INSTALL
 
 ## What was tested where
 
-- **On this Mac:** the service's whole test suite, and the app's, with invented mail, notes and house. A robot also used every control on 24 pages, closed and open, and looked for ones that do nothing. The service was killed 50 times at random moments.
+- **On this Mac:** the service's whole test suite, and the app's, with invented mail, notes and house. A robot also used every control on 24 pages, closed and open, and looked for ones that do nothing. Two separate reviews read the finished code, and each of their 24 findings was fixed with a test. The service was killed 50 times at random moments.
 - **On the emulator in the Fold's shape, closed and open:** every journey in [JOURNEYS.md](JOURNEYS.md) but one, with the signed app. Fresh install, update from 0.8.0, and the way back. Two hours of use while the service was killed and the connection dropped at random.
 - **On a real phone (Galaxy A35):** the same journeys but one, the install tests, real pushes through Firebase, the phone's own speech engine, and speed.
 - **Against your real accounts, only looking:** mail, calendar, reading list and Home Assistant. The morning brief has run with your real mailbox, and only proposed.
@@ -28,12 +28,12 @@ One signed Android app and one Mac service. How to install: [INSTALL.md](INSTALL
 
 | What | Usual | Worst | Bar | Met |
 |---|---|---|---|---|
-| Main drawn after a cold start | 488 ms | 591 ms | 1000 ms | yes |
-| Main drawn after Home | 58 ms | 99 ms | 300 ms | yes |
-| A tap shows a reaction | 40.47 ms | 89.28 ms | 100 ms | yes |
-| Scrolling | 1.26 % slow frames | 1.92 % slow frames | 1 % slow frames | **no** |
+| Main drawn after a cold start | 411.5 ms | 662 ms | 1000 ms | yes |
+| Main drawn after Home | 53 ms | 77 ms | 300 ms | yes |
+| A tap shows a reaction | 30.87 ms | 65.15 ms | 100 ms | yes |
+| Scrolling | 0.84 % slow frames | 1.73 % slow frames | 1 % slow frames | yes |
 
-The A35 is a slower phone than the Fold.
+The A35 is a slower phone than the Fold. These numbers are with the app compiled, which Android does by itself the first night on the charger. Right after installing, everything also meets its bar except scrolling, which has 1.2 to 1.3 % slow frames. That is one frame per swipe, 1 to 3 ms late, at the moment the screen switches from 60 to 120 pictures a second. Pi's own part of that frame takes about 2 ms.
 
 ## What was not tested
 

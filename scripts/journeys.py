@@ -176,7 +176,10 @@ def timer(m): was = timers(); tap("^Ask or open anything$"); write("timer 10 min
 def pause(m): tap("^Settings$"); tap("^Always on$"); see("Parcels"); tap("^Parcels$", nth=-1); until("off", lambda: any(n[1] == "Parcels" and not n[4] for n in screen()))
 def words(m): m.say("earlier", "next"); tap("^Settings$"); tap("^Always on$"); tap("^Parcels$"); tap("^Change anything about this$"); write("weekends too"); tap("^Send$"); see("8:30 am", 20)
 def teach(m): m.say("teach", "next"); tap("^Settings$"); tap("^Teach it something new$"); tap("^Tell me at sunset"); tap("^Send$"); see("^Try it once$", 20); m.say("try", "next"); tap("^Try it once$"); see("Tried once", 20); tap("^Keep it$"); see("Kept")
-def tool(m): tap("^Settings$"); tap("^Tools$"); tap("^House$", nth=-1); tap("^Off$"); see("Off")
+def tool(m):
+    # Opened, the page on the left has a "House" of its own, which comes after the list's.
+    tap("^Settings$"); see("^Tools$"); tabs = len(find("^House$")); tap("^Tools$"); until("the list of tools", lambda: len(find("^House$")) > tabs)
+    tap("^House$"); tap("^Off$"); see("Off")
 def quiet(m): tap("^Settings$"); tap("^This phone$"); tap("^Quiet hours"); time.sleep(1)
 def mend(m): m.say("keydead", "dead"); tap("^Settings$"); tap("^Engine$"); tap("^Get a new key$", seconds=20); until("the browser", lambda: APP not in front()); m.say("mailup", "up")
 def away(m): sh("reverse", "--remove-all"); time.sleep(2); start(); tap("^Ask or open anything$"); write("setti"); see("^Settings$"); enter(); until("Settings", lambda: "settings" in front()); wire(); home()

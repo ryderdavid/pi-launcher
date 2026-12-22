@@ -13,8 +13,9 @@ One page, replaced each time. The brief is `docs/BUILD.md`.
 - **Step 7, voice and the standing screen:** talk instead of typing, hear answers, go through cards hands-free, and a deep red screen for the telescope. Speech stays on the phone. Seen on the A35 with its own speech engine and a real loudspeaker: Pi read a card to the end without hearing itself. The emulator showed standing it up and picking it up. Not tried yet: a person answering aloud, because nobody was there to speak.
 - **Step 8, control and new abilities:** Always on, one page for each job, Tools, Skills and Engine, and teaching Pi something new: say it, try it, keep it. Every change can be undone. Seen on the emulator closed, open and half open, and on the A35. Drafting was tried with real models; the rest with invented data.
 - **The installed service is set to look only** (`pi-launcher hands-off`), so nothing real can be sent or changed while this is being built.
-- **Latest build:** `dist/pi-launcher-0.8.0.apk`, tag `v0.8.0`, on the emulator and the A35.
 - **The service is installed on the Mac** (`scripts/install-service.sh`), from its own copy, with a private Tailscale address on port 8460. Killed, it was back within a second. A version broken on purpose put the last good one back by itself. Real questions from the emulator got a real answer, something done with Undo, and a card. `pi-launcher pair` shows the code to scan.
-- **Spent on model calls:** about $2.80 of $25, plus about $0.12 for each real morning brief.
 - **Known to need care:** Google models go through OpenRouter only, with no backup route. The project's drive stopped answering for two minutes on 22 December while a macOS pop-up was open; it came back by itself.
-- **Next:** journeys, quality checks and the 1.0.0 release (step 9). Before the owner starts, the service's test data gets cleared.
+- **Step 9, finishing:** every journey was run on the emulator (closed and open) and the A35 with the signed 1.0.0. Two reviews found 24 faults in the app and the service; all are fixed and tested. 50 more kills lost nothing.
+- **Latest build:** `dist/pi-launcher-1.0.0.apk`, on the emulator and the A35. The report is `docs/RELEASE-REPORT.md`, the guide `docs/INSTALL.md`.
+- **Spent on model calls:** about $3 of $25, plus about $0.12 for each real morning brief.
+- **Next:** the owner's own list: install on the Fold, then the first real mail, event, highlight and lamp. Beads with the label `owner`.
