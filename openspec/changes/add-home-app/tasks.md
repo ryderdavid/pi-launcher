@@ -4,16 +4,16 @@ Order between groups is on the Beads board.
 
 ## 1. App shell and design system
 
-- [ ] 1.1 Scaffold `app/` with build, lint, unit and screenshot tests. Create this project's own emulator in the Fold 8's shape. Test: a debug build installs on the emulator.
-- [ ] 1.2 Add tokens and shared components from the canvas: type, colour, shapes, cards, buttons, switches, motion, haptics, dark theme. Test: Large text.
-- [ ] 1.3 Add the screenshot matrix: cover, open and standing sizes, light and dark, three font scales. Compare with the canvas by eye and record differences. Test: the matrix runs for every screen.
+- [x] 1.1 Scaffold `app/` with build, lint, unit and screenshot tests. Create this project's own emulator in the Fold 8's shape. Test: a debug build installs on the emulator.
+- [x] 1.2 Add tokens and shared components from the canvas: type, colour, shapes, cards, buttons, switches, motion, haptics, dark theme. Test: Large text.
+- [x] 1.3 Add the screenshot matrix: cover, open and standing sizes, light and dark, three font scales. Compare with the canvas by eye and record differences. Test: the matrix runs for every screen.
 
 ## 2. Home, apps, safe mode
 
 - [ ] 2.1 Main, Apps and dock with the HOME role. Tests: Press Home, App installed or removed, Resized while in use.
 - [ ] 2.2 Search with ranking. Tests: One letter, Typing mistake.
 - [ ] 2.3 Local database and saved-first drawing. Tests: Cold start offline, Damaged saved content, Nothing connected.
-- [ ] 2.4 Safe mode. Test: Crash loop.
+- [x] 2.4 Safe mode. Test: Crash loop.
 
 ## 3. Pairing and the feed API
 

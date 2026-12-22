@@ -19,7 +19,9 @@ The app draws from a local database. The service sends changes with a version nu
 Canvas text is sample data for previews and tests only. A screen whose source isn't connected says what it needs and offers one button to connect it. It never shows a made-up mail, price or reading.
 
 ### D4. Safe mode
-A crash counter is written before start-up and cleared after ten healthy seconds. Three crashes in a minute open a separate, plain activity with the app list, Settings and "Try again". It shares no code with the main screen. Pattern from `ai-launcher-android` (MIT, keep the notice).
+A crash counter is written before start-up and cleared after ten healthy seconds. Three crashes in a minute open a separate, plain activity with the app list, Settings and "Try again". It shares no code with the main screen. The pattern comes from `ai-launcher-android`; none of its code is used.
+
+Found while building: when a home app crashes, Android takes away its place as the home app and asks the owner to pick one. So the app catches its own crash, notes it and ends the process quietly; Android then starts it again, still as the home app. Only crashes count, not Android stopping the app to update it or free memory.
 
 ### D5. Pairing and fingerprints
 The service prints a code that works once, for five minutes. The phone sends a public key and receives its own token, kept encrypted by the Android Keystore. A second Keystore key needs a fingerprint for every use and signs a card's digest. That signature is the proof that step 1 refuses to act without.
