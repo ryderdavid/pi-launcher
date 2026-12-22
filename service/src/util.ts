@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 /** An error with an HTTP status and a stable code. The message is safe to show the owner. */
 export class ServiceError extends Error {
@@ -40,3 +41,12 @@ export const short = (text: string, most: number): string => {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length <= most ? line : `${line.slice(0, most - 1).trimEnd()}…`;
 };
+
+/** Written by the installer. Straight from the repository there is none. */
+export const VERSION = (() => {
+  try {
+    return readFileSync(new URL("../VERSION", import.meta.url), "utf8").trim();
+  } catch {
+    return "dev";
+  }
+})();
