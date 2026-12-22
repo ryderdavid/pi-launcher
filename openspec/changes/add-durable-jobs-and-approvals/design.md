@@ -78,10 +78,10 @@ The owner's choices are in the handover under Models. They live in the service's
 
 Observed in Pi 1.10.0:
 
-- `openRouterRouting` (`require_parameters`, `zdr`) is sent only by the `openai-completions` format (`pi-ai/dist/api/openai-completions.js`). The `anthropic-messages` format ignores it without a warning, and Pi's own list uses that format for Haiku 5.5. So every model here is defined as `openai-completions`, and the service checks this at start.
+- `openRouterRouting` (such as `require_parameters`) is sent only by the `openai-completions` format (`pi-ai/dist/api/openai-completions.js`). The `anthropic-messages` format ignores it without a warning, and Pi's own list uses that format for Haiku 5.5. So every model called through OpenRouter is defined as `openai-completions`, and the service checks this at start.
 - `google/gemini-helium` and `anthropic/claude-sonnet-5.6` are not in Pi's list and need a full definition, with prices, or their cost would be unknown.
 
-Direct routes to Google and Anthropic are backups for the same models, and use the owner's credit there. They have no routing rules to send. Desk has none, because an ordinary direct key doesn't promise zero retention. OpenAI is available for comparisons, but no kind of work uses it by default.
+Desk goes straight to Anthropic (`claude-sonnet-5-6`), with OpenRouter as its backup. The other kinds go through OpenRouter, with Google or Anthropic direct as theirs. Direct calls have no routing rules to send. On 22 December the owner dropped an earlier rule that Desk must use zero-retention hosts. OpenAI is available for comparisons, but no kind of work uses it by default.
 
 A direct call to each model with these rules and a small schema worked on 22 December. That did not go through Pi: task 3.5 does. A proposal is a tool call, not `response_format`, so the check on it is the action's own schema.
 

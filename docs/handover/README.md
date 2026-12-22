@@ -178,12 +178,12 @@ Owner's decision, 22 December 2026: plan on AG-UI for the live chat between the 
 
 ## Models
 
-Owner's decision, 22 December 2026, through OpenRouter. "Kind of work" is what the Engine screen lists.
+Owner's decision, 22 December 2026. All go through OpenRouter except Desk. "Kind of work" is what the Engine screen lists.
 
 | Kind of work | Model | Note |
 |---|---|---|
 | Quick questions | `google/gemini-helium` | New on 18 December. Try it first. Fallback: `google/gemini-4-hydrogen` |
-| Desk | `anthropic/claude-sonnet-5.6` | Zero data retention only |
+| Desk | `claude-sonnet-5-6`, directly from Anthropic | Backup: `anthropic/claude-sonnet-5.6` on OpenRouter |
 | Long research | `google/gemini-4-neon` | |
 | Always-on checks | `anthropic/claude-haiku-5.5` | Try it first |
 | The house | Not decided (`pil-v62`) | Until then the plan uses the Mac's local model |
@@ -191,12 +191,12 @@ Owner's decision, 22 December 2026, through OpenRouter. "Kind of work" is what t
 - Keep the model for each kind of work in config, not in code. Use these exact ids, never "latest" aliases.
 - For any call that needs structured output, set `provider.require_parameters` to true. Some hosts of Sonnet 5.6 and Haiku 5.5 don't list structured output (checked: Amazon Bedrock and Claude Platform on AWS).
 - Check every structured answer in the service. Retry once, then mark it failed. Never guess, and never act on a malformed answer.
-- Desk uses only hosts with zero data retention (`provider.zdr`). If none is available, fail. Never fall back to one that keeps data.
+- Zero data retention is not required for any kind of work. The owner dropped that rule later the same day.
 - **A model is not a safety boundary.** Pi still only proposes, and the service acts after the owner's approval.
 - Before relying on them: about 20 real cards on Helium, timed, because there are no planted-instruction or structured output results for it yet; and about 20 real checks on Haiku 5.5, which passed 6 of 10 in Pydantic's structured output test (the owner's figure, not checked here).
-- **Trap:** Pi 1.10.0 sends these routing rules only with its `openai-completions` format. Its built-in entry for Haiku 5.5 uses another format, which drops them silently. Define all of these models in the service's own `models.json`. Helium and Sonnet 5.6 aren't in Pi's list at all.
+- **Trap:** Pi 1.10.0 sends these routing rules only with its `openai-completions` format. Its built-in entry for Haiku 5.5 uses another format, which drops them silently. Define every model used in the service's own `models.json`. Helium and Sonnet 5.6 aren't in Pi's list at all.
 
-- **Backup routes** (owner, 22 December): the service may also call Google and Anthropic directly for the same models when OpenRouter is out of credit or down. Never for Desk: an ordinary direct key doesn't promise zero retention. All routes count toward one daily cap.
+- **Backup routes** (owner, 22 December): the other kinds may go directly to Google or Anthropic for the same models when OpenRouter is out of credit or down. All routes count toward one daily cap.
 
 Checked on 22 December: all five ids exist, and one small call to each of the four chosen models returned valid structured output. This section approves neither building nor creating a key.
 

@@ -23,7 +23,7 @@ The app opens the phone's messaging app with the text filled in. The owner press
 Mail content is kept only while a job needs it, and never in logs.
 
 ### D5. Desk's model
-`anthropic/claude-sonnet-5.6`, only on hosts with zero data retention. If there is none, Desk says so and stops; it never uses a host that keeps data. On 22 December one host, Google Vertex, offered both zero retention and structured output for this model. Amazon Bedrock offered zero retention without listing structured output. So Desk may be unavailable at times, and Brief must still show everything that needs no model.
+Claude Sonnet 5.6, directly from Anthropic, with OpenRouter as the backup. The owner doesn't require zero data retention. If neither route answers, Desk says so, and Brief still shows everything that needs no model.
 
 ## Risks
 
