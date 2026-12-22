@@ -162,6 +162,7 @@ fun DecideCard(entry: Entry, reply: Reply?, hint: String?, count: String?, act: 
         if (hint != null) Text(hint, style = Type.label, modifier = Modifier.padding(bottom = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
         val text = if (items.size == 1) items[0].lines.joinToString("\n") else items.take(3).joinToString("\n") { "• ${it.title}" + (it.lines.firstOrNull()?.let { l -> (if (it.title.last().isLetterOrDigit()) ": " else " ") + l } ?: "") } + if (items.size > 3) "\nand ${items.size - 3} more" else ""
         if (text.isNotEmpty()) Text(text, style = Type.body, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        items.filter { it.status == "pending" }.flatMap { it.warn }.distinct().forEach { Warning(it) }
         if (entry.detail != null) Text(entry.detail, style = Type.note, maxLines = if (items.any { it.status == "unknown" }) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         val unsure = items.firstOrNull { it.status == "unknown" }
         when {
@@ -171,8 +172,10 @@ fun DecideCard(entry: Entry, reply: Reply?, hint: String?, count: String?, act: 
             }
             unsure != null -> SettleButtons(unsure, act)
             card != null -> FlowRow(Modifier.padding(top = 11.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                PiButton(verbFor(items), { haptics.performHapticFeedback(HapticFeedbackType.Confirm); act.yes(entry, Choice(items.map { it.id })) }, Modifier.weight(1f), icon = if (card.needsFingerprint) Paths.lock else null)
-                PiButton(if (items.any { it.fields.isNotEmpty() }) "Edit" else "Details", { act.open(entry) }, look = Look.Outline)
+                // Nobody should say yes to something this card had no room for.
+                if (entry.brief || items.size > 3) PiButton(if (entry.brief) "See them" else "See all ${items.size}", { act.open(entry) }, Modifier.weight(1f))
+                else PiButton(verbFor(items), { haptics.performHapticFeedback(HapticFeedbackType.Confirm); act.yes(entry, Choice(items.map { it.id })) }, Modifier.weight(1f), icon = if (card.needsFingerprint) Paths.lock else null)
+                if (!entry.brief && items.size <= 3) PiButton(if (items.any { it.fields.isNotEmpty() }) "Edit" else "Details", { act.open(entry) }, look = Look.Outline)
                 IconTap(Paths.close, "Not now", { act.no(entry, null) }, size = 22.dp)
             }
         }

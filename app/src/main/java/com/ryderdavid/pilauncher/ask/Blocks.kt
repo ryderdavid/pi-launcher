@@ -113,9 +113,9 @@ import kotlin.math.roundToInt
 
 /** What a block can lead to: remembering what was set, saying something to Pi, or undoing what was done. */
 @Immutable
-class BlockActions(val set: (BlockState) -> Unit = {}, val say: (String) -> Unit = {}, /** Null when it can't be undone any more. */ val undo: (String) -> (() -> Unit)? = { null })
+class BlockActions(val set: (BlockState) -> Unit = {}, val say: (String) -> Unit = {}, /** Null when it can't be undone any more. */ val undo: (String) -> (() -> Unit)? = { null }, /** Opens the phone's own messages with the words filled in. */ val text: (phone: String, words: String) -> Unit = { _, _ -> })
 
-/** Draws one block of an answer. Nothing in it can act: a button only says something to Pi. */
+/** Draws one block of an answer. Nothing in it can act: a button says something to Pi, or opens a text for the owner to send. */
 @Composable
 fun AnswerBlock(block: Block, state: BlockState, act: BlockActions, modifier: Modifier = Modifier) {
     val shape = remember(block) { shapeOf(block) }
@@ -140,22 +140,22 @@ fun AnswerBlock(block: Block, state: BlockState, act: BlockActions, modifier: Mo
 
 // ---- What the blocks share ----
 
-private fun BlockState.int(key: String) = (values[key] as? JsonPrimitive)?.intOrNull
+internal fun BlockState.int(key: String) = (values[key] as? JsonPrimitive)?.intOrNull
 private fun BlockState.float(key: String) = (values[key] as? JsonPrimitive)?.floatOrNull
-private fun BlockState.text(key: String) = (values[key] as? JsonPrimitive)?.contentOrNull
+internal fun BlockState.text(key: String) = (values[key] as? JsonPrimitive)?.contentOrNull
 private fun BlockState.flags(key: String, size: Int) = (values[key] as? JsonArray)?.map { (it as? JsonPrimitive)?.booleanOrNull == true }?.takeIf { it.size == size }
 private fun BlockState.floats(key: String, size: Int) = (values[key] as? JsonArray)?.map { (it as? JsonPrimitive)?.floatOrNull ?: 0f }?.takeIf { it.size == size }
-private fun kept(words: String, vararg values: Pair<String, JsonElement>) = BlockState(JsonObject(mapOf(*values)), words)
+internal fun kept(words: String, vararg values: Pair<String, JsonElement>) = BlockState(JsonObject(mapOf(*values)), words)
 
 @Composable
-private fun Frame(title: String?, color: Color = Pi.colors.tile, content: @Composable ColumnScope.() -> Unit) = Card(color = color, padding = PaddingValues(16.dp)) {
+internal fun Frame(title: String?, color: Color = Pi.colors.tile, content: @Composable ColumnScope.() -> Unit) = Card(color = color, padding = PaddingValues(16.dp)) {
     if (title != null) Text(title, style = Type.row, modifier = Modifier.padding(bottom = 10.dp).semantics { heading() })
     content()
 }
 
 /** Says something to Pi in the owner's name. Once it did, it shows that, until something in the block changes. */
 @Composable
-private fun TapButton(tap: Tap?, choice: String?, state: BlockState, act: BlockActions, now: BlockState = state) {
+internal fun TapButton(tap: Tap?, choice: String?, state: BlockState, act: BlockActions, now: BlockState = state) {
     if (tap == null) return
     val haptics = LocalHapticFeedback.current
     PiButton(if (state.sent) "Asked: ${tap.label}" else tap.label, {
@@ -293,24 +293,6 @@ private fun Ranked(order: List<Int>, across: Boolean, gap: Dp, content: @Composa
 
 // ---- Choices ----
 
-@Composable
-private fun SlotsBlock(shape: Slots, state: BlockState, act: BlockActions) = Frame(shape.title) {
-    val chosen = state.int("chosen")
-    val red = if (Pi.colors.dark) Color(0xFFFF9C92) else Ink.keeper
-    BoxWithConstraints {
-        val columns = (maxWidth / LocalDensity.current.fontScale / 104.dp).toInt().coerceIn(1, 4).let { if (shape.slots.size % it == 1 && it > 2) it - 1 else it }
-        Rows(shape.slots.indices.toList(), columns, 8.dp) { i ->
-            val on = i == chosen
-            Box(
-                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(if (on) red else Color.Transparent).border(2.dp, red, RoundedCornerShape(14.dp))
-                    .selectable(on, enabled = !(shape.button == null && state.sent), role = SemanticRole.RadioButton) { choose(shape.slots[i], i, shape.button, act) }.padding(8.dp),
-                Alignment.Center,
-            ) { Text(shape.slots[i], style = Type.label, textAlign = TextAlign.Center, color = if (on) (if (Pi.colors.dark) Ink.ink else Color.White) else if (Pi.colors.dark) red else Color(0xFF8F201B)) }
-        }
-    }
-    TapButton(shape.button, chosen?.let { shape.slots.getOrNull(it) }, state, act)
-}
-
 /** With no button under the choices, the tap itself is the answer. */
 private fun choose(label: String, i: Int, button: Tap?, act: BlockActions) {
     act.set(kept("They chose $label.", "chosen" to JsonPrimitive(i)).copy(sent = button == null))
@@ -318,7 +300,7 @@ private fun choose(label: String, i: Int, button: Tap?, act: BlockActions) {
 }
 
 @Composable
-private fun <T> Rows(things: List<T>, columns: Int, gap: Dp, one: @Composable androidx.compose.foundation.layout.RowScope.(T) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+internal fun <T> Rows(things: List<T>, columns: Int, gap: Dp, one: @Composable androidx.compose.foundation.layout.RowScope.(T) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(gap)) {
     things.chunked(columns).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(gap)) { row.forEach { one(it) }; repeat(columns - row.size) { Spacer(Modifier.weight(1f)) } } }
 }
 
@@ -499,11 +481,12 @@ private fun ProgressBlock(shape: Progress) = Frame(null) {
 // ---- Words ----
 
 @Composable
-private fun DraftBlock(shape: Draft, state: BlockState, act: BlockActions) = Frame(shape.to?.let { "To $it" }) {
+private fun DraftBlock(shape: Draft, state: BlockState, act: BlockActions) = Frame(listOfNotNull(shape.to?.let { "To $it" }, shape.phone).joinToString(", ").ifEmpty { null }) {
     var text by rememberSaveable { mutableStateOf(state.text("text") ?: shape.text) }
     val now = kept("The draft now says: $text", "text" to JsonPrimitive(text))
     LaunchedEffect(text) { if (text != (state.text("text") ?: shape.text)) { delay(400); act.set(now) } }
     WriteBox("Draft", text, { text = it }, long = true, named = false, color = Pi.colors.card)
+    if (shape.phone != null) TextButton(shape.phone, text.trim(), true, now, act)
     TapButton(shape.button, text.trim().ifEmpty { null }, state, act, now)
 }
 

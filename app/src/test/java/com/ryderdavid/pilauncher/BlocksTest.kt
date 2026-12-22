@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.ryderdavid.pilauncher.ask.AnswerBlock
 import com.ryderdavid.pilauncher.ask.BlockActions
+import com.ryderdavid.pilauncher.ask.Slots
 import com.ryderdavid.pilauncher.ask.shapeOf
 import com.ryderdavid.pilauncher.pi.Block
 import com.ryderdavid.pilauncher.pi.BlockState
@@ -51,7 +52,9 @@ class BlocksTest(private val index: Int, private val name: String, private val f
         }
         rule.waitForIdle()
         rule.photograph("block-$index-$name", frame)
-        rule.checkReadable(name, frame)
+        // What is already in the calendar may be shortened in its box. TalkBack reads it whole.
+        val busy = (shapeOf(block) as? Slots)?.days.orEmpty().flatMap { it.busy }.map { it.title }
+        rule.checkReadable(name, frame, mayShorten = { it in busy })
     }
 
     companion object {

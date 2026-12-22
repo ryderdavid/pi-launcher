@@ -13,6 +13,7 @@ data class Entry(
     val subject: String, val version: Long = 0, val at: Long = 0, val gone: Boolean = false, val alert: String = "none",
     val section: String = "done", val kind: String = "news", val role: String = "pi", val title: String = "", val detail: String? = null,
     val card: Card? = null, val item: Item? = null, val run: Run? = null, val progress: Float? = null,
+    /** Part of the morning brief, which has its own screen. */ val brief: Boolean = false,
 )
 
 @Immutable @Serializable
@@ -27,7 +28,7 @@ data class FromPi(val why: String? = null, val next: String? = null)
 @Immutable @Serializable
 data class Item(
     val id: String, val action: String = "", val args: JsonObject = JsonObject(emptyMap()), val level: String = "ask", val status: String = "pending",
-    val unknownOf: String? = null, val reason: String? = null, val title: String = "", val lines: List<String> = emptyList(), val verb: String = "Do it",
+    val unknownOf: String? = null, val reason: String? = null, val title: String = "", val lines: List<String> = emptyList(), /** What to notice before saying yes. */ val warn: List<String> = emptyList(), val verb: String = "Do it",
     val canUndo: Boolean = false, val canStopUntil: Long? = null, val edited: Boolean = false, val fields: List<Field> = emptyList(), val canAlways: Boolean = false,
     val againDigest: String? = null,
 )
@@ -63,3 +64,21 @@ data class ChatLine(val id: String, val title: String = "", val role: String = "
 /** One kind of thing Pi can propose, and whether it asks first. */
 @Immutable @Serializable
 data class Level(val action: String, val label: String = "", val level: String = "ask", val usual: String = "ask", val min: String = "ask")
+
+/** The day at a glance, and what can be cleared from it. */
+@Immutable @Serializable
+data class Brief(
+    val day: String, val at: Long = 0, val line: String = "", val from: Long = 0, val to: Long = 0, val events: List<DayEvent> = emptyList(), val free: List<Gap> = emptyList(),
+    val unread: Int? = null, val missing: List<Missing> = emptyList(), val looked: Looked? = null, val card: Card? = null, val every: Every? = null,
+)
+@Immutable @Serializable
+data class DayEvent(val id: String, val title: String = "", val start: Long, val end: Long, val allDay: Boolean = false, val where: String? = null, val about: String = "")
+@Immutable @Serializable
+data class Gap(val start: Long, val end: Long)
+@Immutable @Serializable
+data class Missing(val source: String, val why: String = "")
+/** Desk's look through the mail. */
+@Immutable @Serializable
+data class Looked(val run: String, val status: String = "", val at: Long = 0, val said: String? = null)
+@Immutable @Serializable
+data class Every(val id: String, val on: Boolean = true, val `when`: String = "")

@@ -67,6 +67,8 @@ class FakeMac {
         }
         server.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
     }
+    /** What the brief says, as the service would write it. */
+    @Volatile var brief: com.ryderdavid.pilauncher.pi.Brief? = null
     @Volatile var chatList = "[]"
     @Volatile private var closed = false
     fun close() { closed = true; drop(); synchronized(this) { hold = 1; (this as Object).notifyAll() }; server.close() }
@@ -170,6 +172,8 @@ class FakeMac {
                 val said = body["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content
                 onSay(chat, run, said, body) ?: json("""{"chat":"$chat","run":"$run","role":"desk"}""", 202)
             }
+            path == "/v1/brief" -> brief?.let { json(wire.encodeToString(it)) } ?: refusal(500, "broken", "Not now.")
+            path == "/v1/brief/look" -> json("""{"run":"r1"}""", 202)
             path == "/v1/chats" -> json(chatList)
             path == "/v1/settings" -> { if (request.method == "PATCH") settings = wire.decodeFromString(asked.last().second.toString()); json(wire.encodeToString(settings)) }
             path == "/v1/levels" -> json("""[{"action":"list.add","label":"Add to a list","level":"direct","usual":"direct","min":"direct"},{"action":"mail.send","label":"Send mail","level":"ask","usual":"ask","min":"ask"}]""")

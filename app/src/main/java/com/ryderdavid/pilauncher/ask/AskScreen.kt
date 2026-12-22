@@ -108,6 +108,7 @@ class AskActions(
     val say: (String) -> Unit = {}, val stop: () -> Unit = {}, val giveTo: (Role) -> Unit = {}, val again: (String) -> Unit = {}, /** Gives back the words that never arrived. */ val takeBack: (String) -> String? = { null },
     val carryOn: (String) -> Unit = {}, val set: (key: String, name: String, state: BlockState) -> Unit = { _, _, _ -> },
     val fresh: () -> Unit = {}, val openChat: (String) -> Unit = {}, val studio: () -> Unit = {}, val lookEarlier: () -> Unit = {}, val look: suspend () -> Unit = {},
+    /** Opens a text message with the words filled in. */ val text: (phone: String, words: String) -> Unit = { _, _ -> },
 )
 
 @Composable
@@ -164,7 +165,7 @@ private fun ShowPart(part: Part, last: Boolean, talk: Talk, blocks: Map<String, 
             part.blocks.forEachIndexed { i, block ->
                 val key = "${part.key}/$i"
                 val name = remember(block) { shapeOf(block)?.name ?: block.name }
-                AnswerBlock(block, blocks[key] ?: BlockState(), BlockActions({ act.set(key, name, it) }, act.say, { id -> now.entries["item:$id"]?.item?.takeIf { it.canUndo }?.let { item -> { cards.undo(item) } } }))
+                AnswerBlock(block, blocks[key] ?: BlockState(), BlockActions({ act.set(key, name, it) }, act.say, { id -> now.entries["item:$id"]?.item?.takeIf { it.canUndo }?.let { item -> { cards.undo(item) } } }, act.text))
             }
         }
         is Part.Entry -> EntryPart(part.key, now, time, cards, act.look)

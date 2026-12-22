@@ -9,7 +9,8 @@ import { action } from "../src/actions/types.ts";
 import { defaultConfigFile, loadConfig } from "../src/config.ts";
 import { ROLES } from "../src/roster.ts";
 import { firebaseSender } from "../src/push.ts";
-import { list, outbox, propose, World } from "./world.ts";
+import { MailWorld, PRIYA, use } from "./mail-world.ts";
+import { list, outbox, propose } from "./world.ts";
 
 const port = Number(process.argv[2] ?? 4399);
 const door = action({
@@ -19,10 +20,21 @@ const door = action({
 const roles = ROLES.map((role) => ({ ...role, actions: [...role.actions, "door.unlock"] }));
 // "--push" sends real, empty pushes through Firebase to whichever phone pairs with this demo.
 const push = process.argv.includes("--push") ? firebaseSender(loadConfig(defaultConfigFile()).firebaseFile!) : async () => "sent" as const;
-const world = await World.create({ port }, { roles, actions: [outboxAppend, listAdd, door], tickMs: 1000, push });
+const world = await MailWorld.open({ port, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }, { roles, actions: [outboxAppend, listAdd, door], tickMs: 1000, push });
 await world.call("PATCH", "/v1/settings", { quiet: { on: false, from: "22:30", to: "07:00" } });
 const say = (...words: unknown[]) => console.log(...words);
 let last = "";
+// An invented day.
+const dayFrom = (days: number) => new Date(Date.now() + days * 86_400_000).toLocaleDateString("sv-SE");
+const vendor = { name: "Orbit Supplies", email: "sales@orbit.test" };
+const firmware = world.post.mail(PRIYA, "Switch firmware", "Which evening suits you for the switch firmware? Thursday at 9?");
+const quote = world.post.mail(vendor, "Your quote", "You will have the quote by Monday.");
+const news = [1, 2, 3].map((n) => world.post.mail({ name: "Deals", email: `deals${n}@shop.test` }, `Winter sale, part ${n}`, "Buy more."));
+world.post.event("Change review", `${dayFrom(0)}T09:00`, "PT1H30M");
+world.post.event("Lunch with Sam", `${dayFrom(0)}T12:00`, "PT1H", { locations: ["Corner Café"], participants: [PRIYA] });
+world.post.event("Vendor call", `${dayFrom(0)}T13:00`, "PT1H");
+world.post.event("Planning", `${dayFrom(1)}T13:00`, "PT2H");
+world.post.event("Demo", `${dayFrom(2)}T14:00`);
 const ask = async (...items: { action: string; args: unknown }[]) => {
   const card = await world.ask({ tools: [propose(items, { why: "You asked for this a moment ago." })] }, "demo");
   last = card.id;
@@ -36,6 +48,7 @@ const answers: Record<string, () => unknown> = {
   plan: () => world.model.script({ tools: [{ name: "now", args: {} }], delayMs: 700 }, { tools: [show("Timeline", "Switches")] }, words("Yes. It clears at **9:40** and the Rosette Nebula stays high until about 2. The moon is bright, so shoot hydrogen and oxygen.")),
   wheels: () => world.model.script({ tools: [show("Compare")] }, words("The 7 slot, by a little. Move the sliders if something else matters more.")),
   draft: () => world.model.script({ tools: [propose([outbox("Thursday 9 pm works for me.")], { why: "You asked me to tell the group.", next: "Say that they know" })] }, words("They know.")),
+  times: () => world.model.script({ tools: [use("show_blocks", { blocks: [{ component: "Slots", title: "New time for the dentist", slots: [`${dayFrom(1)}T11:00`, `${dayFrom(1)}T15:30`, `${dayFrom(2)}T08:30`, `${dayFrom(2)}T14:30`, `${dayFrom(3)}T10:30`], minutes: 45, message: "Hi, could we move Thursday to {choice} instead? Thank you.", to: "the clinic", phone: "+1 555 0100" }] })] }, words("They have five openings. I'd take the early one: before work, and clear of everything.")),
   long: () => world.model.script(words("Once upon a time there was a telescope that nobody had used for years. ".repeat(30), 120)),
   all: () => world.model.script({ tools: [show("Slots", "Pick", "Dial")] }, words("Three to try.")),
   fail: () => world.model.always({ status: 503, error: "down" }),
@@ -59,6 +72,18 @@ const commands: Record<string, () => unknown> = {
     say("revoked");
   },
   phones: async () => say(JSON.stringify(await world.call("GET", "/v1/phones"))),
+  brief: async () => {
+    world.model.clear();
+    world.model.script({ tools: [propose([
+      { action: "mail.send", args: { replyTo: firmware.id, to: [PRIYA], text: "Thursday 9 pm works for the switch firmware. I'll post the rollback plan by noon." } },
+      { action: "mail.send", args: { replyTo: quote.id, to: [vendor, { email: "boss@orbit.test" }], text: "Morning. Could you send the quote before our 1 pm call?" } },
+      { action: "event.add", args: { title: "Dentist", start: `${dayFrom(4)}T08:30`, minutes: 45 } }, { action: "mail.archive", args: { mails: news.map((m) => m.id) } },
+    ], { why: "The quote was promised for Monday and hasn't come." })] });
+    say("look", (await world.call("POST", "/v1/brief/look")).run);
+  },
+  sent: () => say(JSON.stringify({ sent: world.post.sent.map((m) => m.text), drafts: world.post.drafts.map((m) => m.text), events: world.post.events.map((e) => e.title), inbox: world.post.mails.filter((m) => m.labels.includes("Inbox")).length })),
+  maildown: () => (world.post.mood = "down", say("mail is down")),
+  mailup: () => (world.post.mood = "well", say("mail is up")),
   outbox: () => say(JSON.stringify(world.outbox())),
   status: async () => say(JSON.stringify((await world.call("GET", "/v1/feed")).entries.map((e: any) => [e.section, e.title, e.detail, e.alert]))),
   ...answers,

@@ -2,6 +2,7 @@ package com.ryderdavid.pilauncher.now
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,7 +81,7 @@ fun Page(title: String, close: () -> Unit, modifier: Modifier = Modifier, bottom
     }
 }
 
-private val saveMap = androidx.compose.runtime.saveable.listSaver<Map<String, String>, String>({ m -> m.flatMap { listOf(it.key, it.value) } }, { it.chunked(2).associate { (k, v) -> k to v } })
+internal val saveMap = androidx.compose.runtime.saveable.listSaver<Map<String, String>, String>({ m -> m.flatMap { listOf(it.key, it.value) } }, { it.chunked(2).associate { (k, v) -> k to v } })
 
 /** One card in full: every item, every correction, a word to Pi, and "always". */
 @Composable
@@ -105,8 +106,7 @@ fun EntryPage(entry: Entry, now: Now, time: Long, act: NowActions, close: () -> 
                     PiButton(
                         if (chosen.size == items.size) verbFor(items) else if (chosen.size == 1) chosen[0].verb else "Do these ${chosen.size}",
                         {
-                            val edits = chosen.associate { item -> item.id to item.fields.mapNotNull { f -> typed["${item.id}/${f.key}"]?.takeIf { it != f.value }?.let { f.key to it } }.toMap() }.filterValues { it.isNotEmpty() }
-                            act.yes(entry, Choice(chosen.map { it.id }, note, always.filter { a -> chosen.any { it.action == a } }, edits))
+                            act.yes(entry, Choice(chosen.map { it.id }, note, always.filter { a -> chosen.any { it.action == a } }, corrections(chosen, typed)))
                         },
                         Modifier.weight(1f), Look.Decide, enabled = chosen.isNotEmpty(), icon = if (chosen.any { it.level == "fingerprint" }) Paths.lock else null,
                     )
@@ -139,8 +139,25 @@ fun EntryPage(entry: Entry, now: Now, time: Long, act: NowActions, close: () -> 
     }
 }
 
+/** A tick box. Its row or box is what gets tapped. */
 @Composable
-private fun Callout(text: String) = Text(text, style = Type.label, color = Ink.ink, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.decide).padding(14.dp).semantics { liveRegion = LiveRegionMode.Polite })
+internal fun TickMark(on: Boolean, back: Color, ink: Color) = Box(
+    Modifier.size(28.dp).clip(RoundedCornerShape(10.dp)).then(if (on) Modifier.background(back) else Modifier.background(Pi.colors.card).border(2.dp, Pi.colors.switchOff, RoundedCornerShape(10.dp))), Alignment.Center,
+) { if (on) Glyph(Paths.check, 18.dp, ink, weight = 2.6f) }
+
+/** Only the text the owner really changed. */
+internal fun corrections(chosen: List<Item>, typed: Map<String, String>) = chosen.associate { item -> item.id to item.fields.mapNotNull { f -> typed["${item.id}/${f.key}"]?.takeIf { it != f.value }?.let { f.key to it } }.toMap() }.filterValues { it.isNotEmpty() }
+
+/** Something the service noticed itself, which Pi can't leave out. */
+@Composable
+internal fun Warning(text: String) = Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    val onYellow = androidx.compose.material3.LocalContentColor.current == Ink.ink && !Pi.colors.dark || Pi.colors.dark && androidx.compose.material3.LocalContentColor.current == Ink.ink
+    val color = if (onYellow) Color(0xFF7A1610) else Pi.colors.bad
+    Glyph(Paths.bell, 18.dp, color); Text(text, style = Type.label, color = color)
+}
+
+@Composable
+internal fun Callout(text: String) = Text(text, style = Type.label, color = Ink.ink, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.decide).padding(14.dp).semantics { liveRegion = LiveRegionMode.Polite })
 
 @Composable
 private fun Said(name: String, text: String) = Column { Text(name, style = Type.note, color = Pi.colors.soft); Text(text, style = Type.body, modifier = Modifier.padding(top = 2.dp)) }
@@ -151,12 +168,21 @@ private fun ItemBlock(item: Item, tick: Boolean, asking: Boolean, on: Boolean, s
         Modifier.fillMaxWidth().then(if (tick) Modifier.toggleable(on, role = SemanticRole.Checkbox, onValueChange = setOn).heightIn(min = 48.dp) else Modifier),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        if (tick) Box(Modifier.size(26.dp).clip(RoundedCornerShape(9.dp)).background(if (on) Pi.colors.button else Pi.colors.switchOff.copy(alpha = .35f)), Alignment.Center) { if (on) Glyph(Paths.check, 18.dp, Pi.colors.onButton, weight = 2.4f) }
+        if (tick) TickMark(on, Pi.colors.button, Pi.colors.onButton)
         Text(item.title, style = Type.heading, modifier = Modifier.weight(1f))
         if (item.level == "fingerprint") Glyph(Paths.lock, 20.dp, Pi.colors.soft)
     }
+    if (item.status == "pending") item.warn.forEach { Warning(it) }
+    ItemWords(item, asking && on, typed, type)
+    stateOf(item)?.let { Text(it, style = Type.label, color = if (item.status == "failed") Pi.colors.bad else Pi.colors.soft) }
+    ItemButtons(item, act)
+}
+
+/** What it says, with a box for each part that can be corrected. */
+@Composable
+internal fun ColumnScope.ItemWords(item: Item, asking: Boolean, typed: Map<String, String>, type: (Map<String, String>) -> Unit) {
     // A line that can be corrected is shown as its text box, not twice.
-    val editable = asking && on && item.fields.isNotEmpty()
+    val editable = asking && item.fields.isNotEmpty()
     val lines = if (editable) item.lines.filter { line -> item.fields.none { it.value == line } } else item.lines
     lines.forEach { Text(it, style = Type.body) }
     if (editable) item.fields.forEach { field ->
@@ -164,10 +190,18 @@ private fun ItemBlock(item: Item, tick: Boolean, asking: Boolean, on: Boolean, s
         WriteBox(field.label, typed[key] ?: field.value, { type(typed + (key to it)) }, long = field.long)
     }
     if (item.edited) Text("You corrected this", style = Type.note, color = Pi.colors.soft)
-    val state = when (item.status) { "done" -> "Done"; "failed" -> item.reason ?: "It didn't work"; "skipped" -> "Skipped"; "undone" -> "Undone"; "executing", "approved" -> "On its way"; "unknown" -> "This may or may not have happened. Please check."; else -> null }
-    if (state != null) Text(state, style = Type.label, color = if (item.status == "failed") Pi.colors.bad else Pi.colors.soft)
-    if (item.status == "unknown") SettleButtons(item, act)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+}
+
+/** What became of it. Null while it waits for the owner. */
+internal fun stateOf(item: Item): String? = when (item.status) {
+    "done" -> "Done"; "failed" -> item.reason ?: "It didn't work"; "skipped" -> item.reason ?: "Skipped"; "undone" -> "Undone"
+    "executing", "approved" -> "On its way"; "unknown" -> "This may or may not have happened. Please check."; else -> null
+}
+
+@Composable
+internal fun ItemButtons(item: Item, act: NowActions, modifier: Modifier = Modifier) {
+    if (item.status == "unknown") SettleButtons(item, act, modifier)
+    if (item.canStopUntil != null || item.canUndo) FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (item.canStopUntil != null) PiButton("Stop", { act.stop(item) }, look = Look.Tile)
         if (item.canUndo) PiButton("Undo", { act.undo(item) }, look = Look.Tile)
     }

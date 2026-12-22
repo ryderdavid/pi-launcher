@@ -3,8 +3,10 @@ package com.ryderdavid.pilauncher.ask
 import com.ryderdavid.pilauncher.pi.Block
 import com.ryderdavid.pilauncher.pi.wire
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.decodeFromJsonElement
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 // The twelve blocks as data. The service checked them already; they are checked again here, because
@@ -32,7 +34,18 @@ sealed interface Shape { val name: String }
 }
 @Serializable data class Want(val name: String, val weight: Float)
 @Serializable data class Option(val name: String, val facts: List<String> = emptyList(), val scores: List<Float>, val why: String? = null)
-@Serializable data class Slots(val title: String? = null, val slots: List<String>, val button: Tap? = null) : Shape { init { require(slots.isNotEmpty()) }; override val name get() = title ?: "The times" }
+@Serializable data class Slots(
+    val title: String? = null, val slots: List<String>, val button: Tap? = null, val minutes: Int = 60, val message: String? = null, val to: String? = null, val phone: String? = null,
+    /** From the owner's calendar, put in by the service. */ val days: List<BusyDay>? = null, val unchecked: String? = null,
+) : Shape {
+    init { require(slots.isNotEmpty() && minutes > 0) }
+    override val name get() = title ?: "The times"
+    /** Null when Pi wrote them as words. */
+    @Transient val times: List<LocalDateTime>? = runCatching { slots.map { require(it.length == 16); LocalDateTime.parse(it) } }.getOrNull()
+    fun clash(i: Int): String? = days?.firstNotNullOfOrNull { it.clashes[slots[i]] }
+}
+@Serializable data class BusyDay(val day: String, val busy: List<Busy> = emptyList(), val clashes: Map<String, String> = emptyMap()) { @Transient val date: LocalDate = LocalDate.parse(day) }
+@Serializable data class Busy(val title: String, val start: String, val end: String) { @Transient val from: LocalDateTime = LocalDateTime.parse(start); @Transient val to: LocalDateTime = LocalDateTime.parse(end) }
 @Serializable data class Ticks(val title: String? = null, val items: List<Tick>, val button: Tap? = null) : Shape { init { require(items.isNotEmpty()) }; override val name get() = title ?: "The list" }
 @Serializable data class Tick(val text: String, val done: Boolean = false)
 @Serializable data class Question(val question: String, val effect: String? = null, val yes: String = "Yes", val no: String = "No") : Shape { override val name get() = question }
@@ -42,7 +55,7 @@ sealed interface Shape { val name: String }
 @Serializable data class Dial(val title: String, val value: Float, val min: Float, val max: Float, val step: Float = 1f, val unit: String = "", val button: Tap? = null) : Shape { init { require(min < max && value in min..max && step > 0) }; override val name get() = title }
 @Serializable data class Switches(val title: String? = null, val items: List<Switch>, val button: Tap? = null) : Shape { init { require(items.isNotEmpty()) }; override val name get() = title ?: "The steps" }
 @Serializable data class Switch(val label: String, val on: Boolean)
-@Serializable data class Draft(val to: String? = null, val text: String, val button: Tap? = null) : Shape { override val name get() = if (to != null) "The draft to $to" else "The draft" }
+@Serializable data class Draft(val to: String? = null, val phone: String? = null, val text: String, val button: Tap? = null) : Shape { override val name get() = if (to != null) "The draft to $to" else "The draft" }
 @Serializable data class Progress(val title: String, val done: Int, val of: Int, val detail: String? = null) : Shape { init { require(of in 1..40 && done in 0..of) }; override val name get() = title }
 @Serializable data class Pick(val title: String? = null, val options: List<Taste>, val button: Tap? = null) : Shape { init { require(options.isNotEmpty()) }; override val name get() = title ?: "The choice" }
 @Serializable data class Taste(val label: String, val detail: String? = null, val colour: String? = null) {
