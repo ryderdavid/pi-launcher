@@ -388,7 +388,11 @@ private fun SwitchesBlock(shape: Switches, state: BlockState, act: BlockActions)
 // ---- Numbers ----
 
 @Composable
-private fun TrendBlock(shape: Trend) = Frame(shape.title) {
+private fun TrendBlock(shape: Trend) = Frame(shape.title) { TrendLines(shape) }
+
+/** The number now, and the line that led to it. */
+@Composable
+internal fun ColumnScope.TrendLines(shape: Trend, joined: String = "on") {
     val c = Pi.colors
     val line = if (c.dark) Ink.clear else Ink.scout
     val fill = if (c.dark) Color(0xFF1D4A52) else Color(0xFFCFE6E4)
@@ -398,7 +402,7 @@ private fun TrendBlock(shape: Trend) = Frame(shape.title) {
     val low = all.min(); val high = all.max(); val span = (high - low).takeIf { it > 0 } ?: 1.0
     val best = shape.points.minOf { it.value } to shape.points.maxOf { it.value }
     Canvas(Modifier.fillMaxWidth().padding(top = 10.dp).height(96.dp).semantics {
-        contentDescription = "From ${amount(shape.points[0].value, shape.unit)} on ${shape.points[0].label} to ${amount(last.value, shape.unit)} on ${last.label}. Lowest ${amount(best.first, shape.unit)}, highest ${amount(best.second, shape.unit)}."
+        contentDescription = "From ${amount(shape.points[0].value, shape.unit)} $joined ${shape.points[0].label} to ${amount(last.value, shape.unit)} $joined ${last.label}. Lowest ${amount(best.first, shape.unit)}, highest ${amount(best.second, shape.unit)}."
     }) {
         val edge = 3.dp.toPx()
         fun y(v: Double) = (edge + (size.height * .82f - edge) * (1 - (v - low) / span)).toFloat()
@@ -423,12 +427,20 @@ private fun TrendBlock(shape: Trend) = Frame(shape.title) {
 
 @Composable
 private fun DialBlock(shape: Dial, state: BlockState, act: BlockActions) = Frame(shape.title) {
+    val shown = { v: Float -> amount(v.toDouble(), shape.unit) }
+    var at by remember(state) { mutableFloatStateOf((state.float("value") ?: shape.value).coerceIn(shape.min, shape.max)) }
+    DialRing(shape.copy(value = at), shown) { v -> at = v; act.set(kept("Set to ${shown(v)}.", "value" to JsonPrimitive(v))) }
+    TapButton(shape.button, shown(at), state, act)
+}
+
+/** A ring to turn, with a button on each side for one step. [set] is told when it is let go. */
+@Composable
+internal fun DialRing(shape: Dial, shown: (Float) -> String, set: (Float) -> Unit) {
     val c = Pi.colors
     val haptics = LocalHapticFeedback.current
-    var value by remember(state) { mutableFloatStateOf((state.float("value") ?: shape.value).coerceIn(shape.min, shape.max)) }
+    var value by remember(shape) { mutableFloatStateOf(shape.value.coerceIn(shape.min, shape.max)) }
     fun near(v: Float) = (shape.min + ((v - shape.min) / shape.step).roundToInt() * shape.step).coerceIn(shape.min, shape.max)
-    val shown = { v: Float -> amount(v.toDouble(), shape.unit) }
-    val keep by rememberUpdatedState { v: Float -> act.set(kept("Set to ${shown(v)}.", "value" to JsonPrimitive(v))) }
+    val keep by rememberUpdatedState(set)
     val turn by rememberUpdatedState { v: Float -> val next = near(v); if (next != value) { value = next; haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) } }
     val part by animateFloatAsState((value - shape.min) / (shape.max - shape.min), label = "dial")
     val orange = if (c.dark) Ink.warm else Color(0xFFE07F45)
@@ -464,7 +476,6 @@ private fun DialBlock(shape: Dial, state: BlockState, act: BlockActions) = Frame
         }
         IconTap(Paths.plus, "More", { turn(value + shape.step); keep(value) }, back = c.card)
     }
-    TapButton(shape.button, shown(value), state, act)
 }
 
 @Composable

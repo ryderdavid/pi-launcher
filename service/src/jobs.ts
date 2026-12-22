@@ -25,6 +25,8 @@ export type JobView = { id: string; title: string; role: string; work: string; p
 export class Jobs {
   readonly #core: Core;
   readonly #runs: Runs;
+  /** Whether a time that has come is worth a run. Set by those who keep jobs for something only looked at now and then. */
+  wanted: (job: JobRow) => boolean = () => true;
   constructor(core: Core, runs: Runs) {
     this.#core = core;
     this.#runs = runs;
@@ -76,7 +78,7 @@ export class Jobs {
       db.tx(() => {
         db.update("jobs", job.id, { next_due: nextTime(JSON.parse(job.schedule), now(), this.#core.config.timeZone, job.next_due!) });
         // One that is still waiting for its turn already covers this time.
-        if (!db.get("SELECT 1 FROM runs WHERE job_id=? AND status='queued' AND kind='job'", job.id)) this.#queue(job, "schedule");
+        if (this.wanted(job) && !db.get("SELECT 1 FROM runs WHERE job_id=? AND status IN ('queued','running') AND kind='job'", job.id)) this.#queue(job, "schedule");
       });
   }
 

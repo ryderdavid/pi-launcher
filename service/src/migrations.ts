@@ -119,4 +119,16 @@ CREATE TABLE marks (
 ) STRICT;
 CREATE INDEX marks_item ON marks(item, at);
 `,
+  `
+-- Tools of connected servers: as they are now, and the shape the owner allowed. NULL: not looked at. Empty: turned off.
+CREATE TABLE connected_tools (
+  server TEXT NOT NULL, tool TEXT NOT NULL, title TEXT NOT NULL, about TEXT NOT NULL, inputs TEXT NOT NULL, reads INTEGER NOT NULL, shape TEXT NOT NULL,
+  ticked TEXT, gone INTEGER NOT NULL DEFAULT 0, seen_at INTEGER NOT NULL, PRIMARY KEY (server, tool)
+) STRICT, WITHOUT ROWID;
+`,
+  `
+-- Answers kept on the home screen: the job that works them out again, and the run whose answer is shown.
+CREATE TABLE widgets (id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id), run_id TEXT, at INTEGER, seen_at INTEGER NOT NULL, created_at INTEGER NOT NULL) STRICT;
+CREATE UNIQUE INDEX widgets_job ON widgets(job_id);
+`,
 ];

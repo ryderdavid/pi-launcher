@@ -21,6 +21,10 @@ import com.ryderdavid.pilauncher.read.ReadingPage
 import com.ryderdavid.pilauncher.read.inShort
 import com.ryderdavid.pilauncher.ui.Pi
 import java.io.File
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.ryderdavid.pilauncher.FakeMac.Companion.item
@@ -59,6 +63,36 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.ryderdavid.pilauncher.home.HouseSide
+import com.ryderdavid.pilauncher.house.HouseActions
+import com.ryderdavid.pilauncher.house.HouseList
+import com.ryderdavid.pilauncher.house.RoomPage
+import com.ryderdavid.pilauncher.house.Tonight
+import com.ryderdavid.pilauncher.pi.Change
+import com.ryderdavid.pilauncher.pi.Evening
+import com.ryderdavid.pilauncher.pi.HouseNow
+import com.ryderdavid.pilauncher.pi.HouseRoom
+import com.ryderdavid.pilauncher.pi.Kind
+import com.ryderdavid.pilauncher.pi.Planned
+import com.ryderdavid.pilauncher.pi.Reach
+import com.ryderdavid.pilauncher.pi.Past
+import com.ryderdavid.pilauncher.pi.Thing
+import com.ryderdavid.pilauncher.pi.wire
+import com.ryderdavid.pilauncher.widgets.AddActions
+import com.ryderdavid.pilauncher.widgets.AddPage
+import com.ryderdavid.pilauncher.widgets.AnswerPlace
+import com.ryderdavid.pilauncher.widgets.AppPlace
+import com.ryderdavid.pilauncher.widgets.ChangeActions
+import com.ryderdavid.pilauncher.widgets.ChangeList
+import com.ryderdavid.pilauncher.widgets.Face
+import com.ryderdavid.pilauncher.widgets.KeptAnswer
+import com.ryderdavid.pilauncher.widgets.Offer
+import com.ryderdavid.pilauncher.widgets.Offers
+import com.ryderdavid.pilauncher.widgets.Size
+import com.ryderdavid.pilauncher.widgets.ThingPlace
+import com.ryderdavid.pilauncher.widgets.Widget
+import com.ryderdavid.pilauncher.widgets.WidgetActions
+import com.ryderdavid.pilauncher.widgets.WidgetBoard
 import com.ryderdavid.pilauncher.home.MainState
 import com.ryderdavid.pilauncher.now.BriefActions
 import com.ryderdavid.pilauncher.now.BriefPage
@@ -158,11 +192,11 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
             Open({ NowSide(state, act, strip = strip) { cards(true) } }, { YoursSide(state, act, plan(days, now, NOW), now, NOW, YoursActions(), zone = ZoneOffset.UTC) }, half) { CoverMain(state, act, strip = strip) { cards(false) } }
         /** Two sides when there is room, as the app frames them. [half] is as if the phone was half open. */
         @Composable
-        private fun Open(first: @Composable () -> Unit, second: @Composable () -> Unit, half: Boolean = false, small: @Composable () -> Unit) = BoxWithConstraints {
+        private fun Open(first: @Composable () -> Unit, second: @Composable () -> Unit, half: Boolean = false, moon: Boolean = true, small: @Composable () -> Unit) = BoxWithConstraints {
             val (w, h) = maxWidth to maxHeight
             val fold = if (!half) null else if (h > w) Fold(0.dp, h / 2 - 4.dp, w, h / 2 + 4.dp, false, true) else Fold(w / 2 - 4.dp, 0.dp, w / 2 + 4.dp, h, true, true)
             val posture = postureOf(w, h, fold.takeIf { w >= 600.dp })
-            Night(Modifier, posture.open) { Sides(posture, second) { if (posture.open) first() else small() } }
+            Night(Modifier, posture.open, moon = moon) { Sides(posture, second) { if (posture.open) first() else small() } }
         }
         private fun on(day: Int, from: Double, long: Double, name: String, about: String = "$name.") = event(name, day * 24 + from - 8, long, about)
         private val midnight = EIGHT - 8 * HOUR
@@ -202,7 +236,7 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
             val state = MainState("6:42", "Friday 15 January", dock, apps)
             val act = MainActions(day = {}, tab = {})
             Open({ NowSide(state, act, tab = Tab.Reading) { NowCards(now, NOW, NowActions(), true) } }, { ReadingPage(shelf, stops, three, now, NOW, ZoneOffset.UTC, ReadingActions()) }) {
-                ReadingPage(shelf, stops, three, now, NOW, ZoneOffset.UTC, ReadingActions(), head = { Tabs(Tab.Reading, {}, {}) }) { notice?.let { NoticeStrip(it, {}, Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) }; SearchBar(act, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Pi.colors.tile, Pi.colors.text, Pi.colors.soft) }
+                ReadingPage(shelf, stops, three, now, NOW, ZoneOffset.UTC, ReadingActions(), head = { Tabs(Tab.Reading, act) }) { notice?.let { NoticeStrip(it, {}, Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) }; SearchBar(act, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Pi.colors.tile, Pi.colors.text, Pi.colors.soft) }
             }
         }
         private fun book(opened: Opened = Opened.Here(article), item: Saved = saved[0], half: Boolean = false, stop: Stop? = null): @Composable () -> Unit {
@@ -213,7 +247,62 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
             }
         }
 
+        // ---- An invented house ----
+        private val rooms = listOf("Living room" to "Ground floor", "Kitchen" to "Ground floor", "Hall" to "Ground floor", "Studio" to "Upstairs", "Bedroom" to "Upstairs").map { (n, f) -> HouseRoom(n.lowercase(), n, f, if (f == "Upstairs") 1 else 0) }
+        private fun light(name: String, room: String, bright: Int?) = Thing("light.${name.lowercase()}", name, Kind.Light, room, if (bright == null) "off" else "on", bright, dims = true)
+        private val house = HouseNow(Reach.Live, NOW, rooms, listOf(
+            light("Ceiling", "living room", 40), light("Reading lamp by the window", "living room", 80), light("Counter", "kitchen", null), light("Desk", "studio", null), light("Bedside", "bedroom", null),
+            Thing("lock.front", "Front door", Kind.Lock, "hall", "locked"), Thing("cover.garage", "Garage", Kind.Door, null, "closed"), Thing("climate.a", "Heating", Kind.Heat, "living room", "heat", warm = 67.0, goal = 68.0, doing = "heating"),
+            Thing("scene.a", "Movie", Kind.Scene, state = "unknown"), Thing("scene.b", "Good night", Kind.Scene, state = "unknown"), Thing("scene.c", "All off", Kind.Scene, state = "unknown"),
+            Thing("switch.tv", "Television", Kind.Switch, "living room", "on"), Thing("fan.a", "Ceiling fan", Kind.Fan, "living room", "off"), Thing("sensor.a", "Temperature", Kind.Sensor, "living room", "66.4", sort = "temperature", unit = "°F"),
+            Thing("cover.b", "Blinds", Kind.Blind, "living room", "open", position = 80), Thing("light.gone", "Old lamp", Kind.Light, "living room", "unavailable"),
+        ).associateBy { it.id })
+        private val tonight = Evening(NOW, NOW + 12 * HOUR, listOf(Planned(NOW + 2 * HOUR, "House dark for the telescope", "pi", changes = listOf(Change("light.ceiling", "off"))), Planned(NOW + 9 * HOUR, "Kitchen warms up before you're awake", changes = listOf(Change("light.counter", "on", 60)))))
+        private val hourOf = { at: Long -> com.ryderdavid.pilauncher.ask.Clock(false, java.util.Locale.US).time(java.time.Instant.ofEpochMilli(at).atZone(ZoneOffset.UTC).toLocalDateTime()) }
+        private fun home(house: HouseNow, notice: Notice? = null, evening: Evening? = tonight): @Composable () -> Unit = {
+            val act = MainActions(day = {}, tab = {}, house = if (house.reach == Reach.None) "Widgets" else "House")
+            val side = @Composable { HouseSide(act, { m -> notice?.let { NoticeStrip(it, {}, m) } }) { HouseList(house, evening, NOW, hourOf, HouseActions(add = {}, connect = {}), empty = true) } }
+            Open(side, { if (house.reach == Reach.None) NowSide(MainState("6:42", "Friday 15 January", dock, apps), act, tab = Tab.House) { NowCards(now, NOW, NowActions(), true) } else Tonight(house, evening, NOW, hourOf, HouseActions()) }, moon = false, small = side)
+        }
+
+        // ---- Invented widgets ----
+        private fun kept(id: String, title: String, words: String, vararg blocks: String, role: String = "desk", at: Long? = NOW - 12 * 60_000, busy: Boolean = false, problem: String? = null) = KeptAnswer(id, title, role, 60, at, busy, problem, buildList {
+            blocks.forEachIndexed { i, b -> add(wire.parseToJsonElement("""{"type":"ACTIVITY_SNAPSHOT","messageId":"b$i","activityType":"a2ui-surface","replace":true,"content":{"a2ui_operations":[{"version":"v1.0","updateComponents":{"surfaceId":"s$i","components":[$b]}}]}}""")) }
+            if (words.isNotEmpty()) { add(wire.parseToJsonElement("""{"type":"TEXT_MESSAGE_START","messageId":"m","role":"assistant"}""")); add(wire.parseToJsonElement("""{"type":"TEXT_MESSAGE_CONTENT","messageId":"m","delta":"$words"}""")) }
+        })
+        private val answers = listOf(
+            kept("a1", "How many clear hours tonight?", "Six clear hours, from 9:40. The moon sets just before.", """{"id":"p","component":"Trend","title":"Cloud","unit":"%","points":[{"label":"8 PM","value":80},{"label":"10 PM","value":20},{"label":"12 AM","value":5},{"label":"2 AM","value":10}]}""", role = "stars"),
+            kept("a2", "Where is my parcel?", "**Two stops away.** The driver should be there before 5 this afternoon, unless traffic on the ring road gets worse.", busy = true), kept("a3", "Is the bin out?", "Yes, since this morning.", problem = "No"), kept("a4", "Price of the lens", "", at = null, busy = true),
+        ).associateBy { it.id }
+        private fun of(thing: String, size: Size, face: Face = Face.Switch) = Widget("$thing-$face", size, thing = ThingPlace(thing, thing.substringAfter('.'), face))
+        private val board = listOf(
+            of("light.desk", Size.Small), of("sensor.a", Size.Small), of("climate.a", Size.Large, Face.Dial), of("light.ceiling", Size.Large, Face.Dial), of("sensor.a", Size.Large, Face.Graph), of("scene.b", Size.Small), of("climate.a", Size.Wide),
+            Widget("a1", Size.Large, answer = AnswerPlace(sent = true)), Widget("a2", Size.Wide, answer = AnswerPlace(sent = true)), Widget("a3", Size.Small, answer = AnswerPlace(sent = true)), Widget("a4", Size.Small, answer = AnswerPlace(sent = true)),
+            Widget("w", Size.Small, app = AppPlace(1, "a/b", "Weather")), Widget("n", Size.Wide, answer = AnswerPlace("When is high tide?")),
+        )
+        private fun widgets(from: Int, to: Int): @Composable () -> Unit = {
+            val side = @Composable { HouseSide(MainActions(day = {}, tab = {}, house = "House"), { }) { Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(10.dp)) { WidgetBoard(board.subList(from, to), answers, house, NOW, hourOf, WidgetActions(lastDay = { (0..48).map { Past(NOW - (48 - it) * HOUR / 2, 60 + 6 * kotlin.math.sin(it / 7.0)) } }), HouseActions(), { _, _ -> }, { true }) } } }
+            Open(side, side, moon = false, small = side)
+        }
+        private val offered = listOf(Offers("Calendar", "com.example.a", listOf(Offer("1", "Month", Size.Large), Offer("2", "Schedule for the days to come", Size.Wide))), Offers("Weather", "com.example.b", listOf(Offer("3", "Forecast", Size.Wide))))
+        private fun adding(things: HouseNow = house, offers: List<Offers>? = offered, mac: Boolean = true): @Composable () -> Unit = { AddPage(things, offers, mac, hourOf, AddActions(), {}) { offer, m -> Text(offer.name, m) } }
+
         val screens: Map<String, @Composable () -> Unit> = mapOf(
+            "widgets-things" to widgets(0, 4),
+            "widgets-more" to widgets(4, 8),
+            "widgets-answers" to widgets(8, 13),
+            "widget-new" to adding(),
+            "widget-new-apps" to adding(HouseNow(), mac = false),
+            "widget-new-first" to adding(HouseNow(), null),
+            "widget-change" to { ChangeList("How many clear hours tonight?", Size.Large, false, false, ChangeActions(again = {}, setUp = {})) },
+            "house" to home(house, Notice("Television is off", "Turn on") {}),
+            "house-away" to home(house.copy(reach = Reach.Away, seen = NOW - 3 * HOUR)),
+            "house-open" to home(house.copy(things = house.things + mapOf("lock.front" to house.things.getValue("lock.front").copy(state = "unlocked"), "cover.garage" to house.things.getValue("cover.garage").copy(state = "opening")), lookOnly = true), evening = null),
+            "house-none" to home(HouseNow()),
+            "house-first" to home(HouseNow(Reach.Coming)),
+            "house-room" to { RoomPage(rooms[0], house, NOW, HouseActions(), {}) },
+            "house-room-away" to { RoomPage(rooms[0], house.copy(reach = Reach.Away, seen = NOW - 3 * HOUR), NOW, HouseActions(), {}) },
+            "tonight" to { Night(wide = true) { Tonight(house, tonight, NOW, hourOf, HouseActions(), close = {}) } },
             "main-tabs" to { Main(MainState("6:42", "Friday 15 January", dock, apps), MainActions(day = {}, tab = {}), days = three, now = offers) { NowCards(offers, NOW, NowActions(), it) } },
             "reading" to reading(shelf, notice = Notice("Read: Four flats are enough", "Undo") {}),
             "reading-away" to reading(shelf.copy(problem = "Your reading list can't be read on the Mac.", at = NOW - 3 * HOUR), emptyMap(), now.copy(contact = Contact.Away, seen = NOW - 3 * HOUR)),

@@ -140,6 +140,8 @@ export class Feed {
     const latest = db.get<{ id: string }>(`SELECT r.id FROM runs r JOIN conversations c ON c.id=r.conversation_id WHERE ${subject.startsWith("job:") ? "r.job_id" : "c.chat_id"}=? AND r.kind!='followup' ORDER BY r.queued_at DESC, r.rowid DESC`, id);
     if (!latest) return;
     if (subject.startsWith("talk:") && this.#watched(id)) return this.#remove(subject);
+    // A widget shows its own answers.
+    if (subject.startsWith("job:") && db.get("SELECT 1 FROM widgets WHERE job_id=?", id)) return this.#remove(subject);
     const run = this.#runs.view(latest.id);
     const job = run.job ? db.get<JobRow>("SELECT * FROM jobs WHERE id=?", run.job) : undefined;
     const row = db.get<RunRow>("SELECT * FROM runs WHERE id=?", run.id)!;

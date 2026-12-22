@@ -1,0 +1,25 @@
+# Tasks
+
+Order between groups is on the Beads board.
+
+## 1. House on the phone
+
+- [x] 1.1 Fake Home Assistant for tests, then the live connection. Tests: Mac off, Light tapped, Device does not answer, Away from home.
+- [x] 1.2 House screen and locks. Tests: Unlock, Lock.
+
+## 2. Widgets
+
+- [x] 2.1 Widget host and page. Tests: Add a widget, Widget's app removed. Try Claude's widgets and record the result in `design.md`.
+
+## 3. General actions
+
+- [x] 3.1 House action with levels, and Keeper's model with the local one as backup. Tests: Pi proposes to unlock, Paid routes unavailable, No model at all.
+- [x] 3.2 MCP action. Tests: New tool, Tool changes shape.
+
+## 4. OpenHouse
+
+- [x] 4.1 Floor plan, list and time slider. Rooms come from Home Assistant; until the owner gives a layout, draw a simple grid. Test: Slide through the night.
+
+## 5. Answers as widgets
+
+- [x] 5.1 Keep an answer on the widget page. Test: Keep as widget.

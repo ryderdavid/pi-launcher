@@ -4,11 +4,13 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import type { FastifyReply } from "fastify";
 import { z } from "zod";
 import type { Approvals } from "./approvals.ts";
 import { type Level, strictest } from "./actions/types.ts";
 import { type Core, dayOf } from "./core.ts";
 import { Evidence, label, type SourceView } from "./evidence.ts";
+import { LOCAL, localRoute, NO_MODEL } from "./local.ts";
 import { type ModelDefinition, routeName, type Work } from "./models.ts";
 import type { FromPi, Open, ToolAnswer, ToolSpec, ToPi } from "./pi/protocol.ts";
 import { HAND_OVER, PROPOSE } from "./pi/protocol.ts";
@@ -37,6 +39,7 @@ type Proc = {
 type Live = {
   run: RunRow; role: Role; proc: Proc; key: string; prompt: string; tools: Set<string>; stop: { status: RunStatus; reason: string } | null; timer: NodeJS.Timeout | undefined;
   end: Extract<FromPi, { t: "end" }> | null; text: string; lastStop: string; misfits: number; heard: Set<string>; abort: AbortController; handover: { to: string; request: string } | null;
+  /** The model on the Mac that answered last. Null when none was loaded. */ local?: string | null;
 };
 /** How long a process waits for the owner's next words, and how old it may get: its idea of the time ages with it. */
 const STAY_MS = 10 * 60_000;
@@ -183,9 +186,11 @@ export class Runs {
     const saved = conversation.session_file;
     const isNew = run.kind === "job" || !db.get("SELECT 1 FROM runs WHERE conversation_id=? AND id!=? AND started_at IS NOT NULL", conversation.id, run.id);
     const reopen = !isNew && saved !== null && existsSync(saved);
-    const plain = run.kind !== "keep" && this.#handedOver(run) === 0;
+    // The answer of a widget only looks. It has no way to propose anything.
+    const looks = run.job_id !== null && db.get("SELECT 1 FROM widgets WHERE job_id=?", run.job_id) !== undefined;
+    const plain = !looks && run.kind !== "keep" && this.#handedOver(run) === 0;
     const waiting = run.lane === "talk" && plain ? this.#idle(role, run.work, (p) => (isNew ? p.conversation === null : p.conversation === conversation.id)) : undefined;
-    const proc = waiting ?? this.#open(role, run.work, routes, { sessionFile: reopen ? saved : null, plain, only: run.kind === "keep" ? ["job.create"] : null, canHandOver: this.#handedOver(run) < HANDOVERS });
+    const proc = waiting ?? this.#open(role, run.work, routes, { sessionFile: reopen ? saved : null, plain, only: run.kind === "keep" ? ["job.create"] : null, looks, canHandOver: !looks && this.#handedOver(run) < HANDOVERS });
     clearTimeout(proc.idle);
     proc.conversation = conversation.id;
     const live: Live = {
@@ -224,7 +229,7 @@ export class Runs {
     const role = this.#core.roles.get(roleName);
     const routes = role && !this.#closed && this.url ? this.#affordable(work) : [];
     if (!role || !routes.length || this.#idle(role, work, (p) => p.conversation === null)) return;
-    this.#rest(this.#open(role, work, routes, { sessionFile: null, plain: true, only: null, canHandOver: true }));
+    this.#rest(this.#open(role, work, routes, { sessionFile: null, plain: true, only: null, looks: false, canHandOver: true }));
   }
   /** Keeps one process waiting for a while, and lets go of any other that waits. */
   #rest(proc: Proc): void {
@@ -233,17 +238,17 @@ export class Runs {
     proc.idle = setTimeout(() => !proc.live && proc.child.kill("SIGKILL"), STAY_MS).unref();
   }
 
-  #open(role: Role, work: Work, routes: ModelDefinition[], how: { sessionFile: string | null; plain: boolean; only: string[] | null; canHandOver: boolean }): Proc {
+  #open(role: Role, work: Work, routes: ModelDefinition[], how: { sessionFile: string | null; plain: boolean; only: string[] | null; /** Reads and answers, and nothing else. */ looks: boolean; canHandOver: boolean }): Proc {
     const { config, now, log } = this.#core;
     const env: NodeJS.ProcessEnv = { HOME: config.agentDir, PI_OFFLINE: "1" };
     for (const name of PASSED_ON) if (process.env[name] !== undefined) env[name] = process.env[name];
     const sessions = join(config.dataDir, "sessions");
-    const specs: ToolSpec[] = (how.only ? [] : role.tools).map((name) => {
+    const specs: ToolSpec[] = (how.only ? [] : role.tools.filter((name) => !how.looks || name !== "show_on_now")).map((name) => {
       const tool = this.#core.tools.get(name);
       if (!tool) throw new Error(`Role ${role.name} lists the tool ${name}, which does not exist.`);
       return { name, description: tool.description, parameters: jsonSchema(tool.schema) };
     });
-    const actions = how.only ?? role.actions;
+    const actions = how.looks ? [] : (how.only ?? role.actions);
     if (actions.length) specs.push(this.approvals.toolFor(actions));
     const others = how.only || !how.canHandOver ? [] : (role.handsTo ?? []).map((name) => this.#core.roles.get(name)).filter((other) => other !== undefined);
     if (others.length) specs.push(handOverTool(others));
@@ -251,7 +256,7 @@ export class Runs {
     for (const route of routes) if (route.key && this.#core.keys[route.key]) keys[route.provider] = this.#core.keys[route.key]!;
     const open: Open = {
       t: "open", cwd: config.agentDir, agentDir: config.agentDir, sessionDir: sessions, sessionFile: how.sessionFile, system: systemPrompt(role, config.rolesDir, new Date(now()), config.timeZone),
-      tools: specs, models: routes, keys, thinking: this.#core.models.thinking(work), service: this.url,
+      tools: specs, models: routes.map((route) => (route.provider === LOCAL ? localRoute(this.url) : route)), keys, thinking: this.#core.models.thinking(work), service: this.url,
     };
     // Node's own limits, on top of having no file or shell tools: it can read its code and its conversations, and nothing else.
     const limits = ["--permission", "--allow-net", ...[PACKAGE, config.agentDir, sessions].map((d) => `--allow-fs-read=${d}`), ...[config.agentDir, sessions].map((d) => `--allow-fs-write=${d}`)];
@@ -337,10 +342,11 @@ export class Runs {
         return this.#stop(live, "failed", event.error);
       case "message": {
         live.lastStop = event.stop;
+        const route = event.route.startsWith(`${LOCAL}:`) && live.local ? `${LOCAL}:${live.local}` : event.route;
         if (event.text) live.text = event.text;
         db.tx(() => {
-          db.insert("spending", { run_id: run.id, day: dayOf(now(), config.timeZone), route: event.route, cost: event.cost, at: now() });
-          db.run("UPDATE runs SET cost=cost+?, cost_unknown=max(cost_unknown,?), route=?, host=? WHERE id=?", event.cost ?? 0, event.cost === null && !event.error ? 1 : 0, event.route, event.host, run.id);
+          db.insert("spending", { run_id: run.id, day: dayOf(now(), config.timeZone), route, cost: event.cost, at: now() });
+          db.run("UPDATE runs SET cost=cost+?, cost_unknown=max(cost_unknown,?), route=?, host=? WHERE id=?", event.cost ?? 0, event.cost === null && !event.error ? 1 : 0, route, route === event.route ? event.host : null, run.id);
         });
         const free = this.#core.models.routes(run.work).some((route) => route.free && routeName(route) === event.route);
         if (!free && this.spentToday() >= config.dailyCapUsd) this.#stop(live, "capped", `Today's spending limit of $${config.dailyCapUsd} was reached.`);
@@ -393,6 +399,7 @@ export class Runs {
       : live.end?.outcome === "done" ? ["done", null]
       : live.end?.outcome === "asked" ? [live.handover ? "done" : "waiting", null]
       : live.end?.outcome === "aborted" ? ["stopped", "It was stopped."]
+      : live.local === null ? ["failed", NO_MODEL]
       : ["failed", live.end?.error ?? `Pi stopped without an answer (code ${code}). ${live.proc.complaint.split("\n").find((l) => /Error/.test(l)) ?? ""}`.trim()];
     let card: string | undefined;
     db.tx(() => {
@@ -425,6 +432,13 @@ export class Runs {
   /** Only tests need to hold a run's key outside its process. */
   keyForTest(runId: string): string {
     return this.#live.get(runId)!.key;
+  }
+  /** Asks the model on the Mac for a run, and remembers which one it was. False when none is loaded. */
+  async askLocal(runId: string, body: Record<string, unknown>, reply: FastifyReply): Promise<boolean> {
+    const live = this.#live.get(runId)!;
+    if (!this.#core.local || !this.#core.models.routes(live.run.work).some((route) => route.provider === LOCAL)) throw new ServiceError(403, "no_model", "This run may not ask that.");
+    live.local = await this.#core.local.pass(body, reply, live.abort.signal);
+    return live.local !== null;
   }
   async propose(runId: string, callId: string, args: unknown): Promise<ToolAnswer> {
     const live = this.#live.get(runId)!;

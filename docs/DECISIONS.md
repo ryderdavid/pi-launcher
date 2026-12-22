@@ -54,3 +54,16 @@ One line each: what, why, how to change it.
 - **Your Mac fetches the unread articles on your list, once each**, with their pictures. The phone never asks another site itself. Pages behind a sign-in open as the page. `vault: null` in the config turns reading off.
 - **"Tonight" goes by your calendar:** the longest free stretch between 6 and 11 in the evening, up to an hour. When the calendar isn't known it takes 30 minutes. "Deep" means 20 minutes or more.
 - **Reading and Now are pages side by side.** The Home button always goes to Now.
+- **Your phone talks to Home Assistant itself**, so lights and locks work with the Mac off. The address and key come from the Mac once and are kept encrypted on the phone. Disconnecting deletes them from the phone, but doesn't cancel the key in Home Assistant. For a lost phone, delete the key there. Put a second one in `keys.json` as `homeassistant_phone` if the phone should have its own.
+- **The key is sent only over https, or over Tailscale while its VPN is on.** At home the phone also goes through Tailscale, because Home Assistant has no https of its own.
+- **Unlocking and opening ask for your fingerprint every time; locking and closing never do.** Android's own window checks the finger, on the phone.
+- **A light that doesn't follow within three seconds goes back and says so.** Locks get 15 seconds and doors 40, and neither looks done before it is.
+- **Tapping a room turns off its lights; tapping again brings back the ones that were on.**
+- **Turning off a plain switch shows "Turn on" for a few seconds**, because something that must stay on may be behind it.
+- **Open, the house shows your list next to the rooms**, and the slider under the rooms shows the night. The drawing had the rooms across the whole screen; side by side keeps your widgets and the fold clear of each other. `homeAssistant.plan` in `connections.json` places the rooms as on a floor plan. Until then they are a grid, by floor.
+- **`pi-launcher hands-off` counts for the phone's house buttons too.**
+- **Widgets sit under the house tiles, in three sizes:** small (two share a row), wide and large. Hold one to change its size, move it or remove it; removing shows Undo.
+- **Android asks once whether Pi may show other apps' widgets.** Tick "Always allow" there and it won't ask again. No app can answer that for you.
+- **A question can be a widget.** Pi works it out again about once an hour, or once a day when it searches the web, and only if you looked at the last answer. Such a job can look, never do. It shows on every phone connected to the Mac; house and app widgets belong to one phone.
+- **When a widget's app is gone, its place stays** and offers another. If the app comes back, so does the widget.
+- **When no paid model answers, the model already loaded in LM Studio does house jobs.** Tried on 22 December: it said which lights were on, switched one on, and asked before unlocking. It takes 10 to 20 seconds. No other model is ever loaded for it.

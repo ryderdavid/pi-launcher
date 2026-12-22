@@ -2,7 +2,7 @@
 
 ## Context
 
-Home Assistant answers on the home network. Its devices and rooms have not been read yet.
+Home Assistant answers on the home network and over Tailscale. Its devices and rooms were counted on 22 December, without changing anything.
 
 ## Decisions
 
@@ -21,7 +21,15 @@ A connected MCP tool is `ask` and shows its real name and arguments. It can be `
 ### D5. Tapping is immediate
 A switch moves at once and returns with a reason if the device doesn't follow within three seconds.
 
+### D6. The phone's own way to the house
+The phone holds one websocket to Home Assistant while the home screen is in front. The service gives it the address and key (`GET /v1/house/access`), which it keeps encrypted and forgets with the pairing. The key goes out only over https, or to an address in Tailscale's own ranges while a VPN is up. One function on the phone sends commands, and it refuses while the service is set to look only. The last state is kept with its time, and when the house is away nothing in it can be tapped.
+
+### D7. The evening is worked out, never sent
+The service reads the house's own automations and Pi's jobs until morning (`GET /v1/house/evening`). The phone lays those changes over the state it has. A tap in a later moment only goes back to now.
+
 ## Risks
 
 - **Claude's widgets in another home app are unproven.** Try it, record it, and show other widgets either way.
+  - Tried on 22 December on a Galaxy A35 with Android 16. Claude offered eight widgets. "Chat" was placed and draws correctly. The four "Widget" sizes, which show something Claude made, disappeared from the list as soon as Claude's app ran: it switches them off itself, probably because nobody is signed in on that phone. So those are still unproven here. If they go while placed, the page offers the place again and takes them back when they return.
+  - Other apps on the same phone: Chrome's bookmark list loads, scrolls and answers taps; a widget with its own settings page opens it first, and backing out leaves nothing behind.
 - **Home Assistant commands during tests could switch real things.** Automated tests use a fake server. No test may touch the real house.

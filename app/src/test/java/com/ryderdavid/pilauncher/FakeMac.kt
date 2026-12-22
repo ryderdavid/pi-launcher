@@ -78,6 +78,9 @@ class FakeMac {
     @Volatile var vaultSays: Pair<String, String>? = null
     /** Does what it is asked and then loses the answer, as a line that drops does. */
     @Volatile var loseAnswers = 0
+    /** What the phone is told about reaching the house, and the plans for the evening. */
+    @Volatile var access: com.ryderdavid.pilauncher.pi.Access? = null
+    @Volatile var evening = com.ryderdavid.pilauncher.pi.Evening()
     /** The texts of sources by number. One that isn't here is gone. */
     val sources = java.util.concurrent.ConcurrentHashMap<Int, String>()
     @Volatile private var closed = false
@@ -189,6 +192,10 @@ class FakeMac {
             path == "/v1/brief" -> brief?.let { json(wire.encodeToString(it)) } ?: refusal(500, "broken", "Not now.")
             path == "/v1/brief/look" -> json("""{"run":"r1"}""", 202)
             path == "/v1/chats" -> json(chatList)
+            path == "/v1/house/access" -> access?.let { json(wire.encodeToString(it)) } ?: refusal(404, "no_house", "No house is connected on your Mac.")
+            path == "/v1/house/evening" -> json(wire.encodeToString(evening))
+            path == "/v1/widgets" -> json(wire.encodeToString(widgets.toList()))
+            path.startsWith("/v1/widgets/") -> widget(request.method, path.split("/"))
             path == "/v1/days" -> json(wire.encodeToString(days))
             "/sources/" in path -> path.substringAfterLast('/').toInt().let { n -> sources[n]?.let { json(wire.encodeToString(com.ryderdavid.pilauncher.pi.Source(n, "", text = it))) } ?: refusal(410, "source_gone", "This is no longer kept on your Mac, so it can't be checked.") }
             path == "/v1/reading" -> json(wire.encodeToString(shelf.copy(at = System.currentTimeMillis())))
@@ -203,6 +210,18 @@ class FakeMac {
         }
     }
     private fun body(request: RecordedRequest) = (request.body?.utf8()?.ifEmpty { null }?.let { wire.parseToJsonElement(it) } as? JsonObject) ?: JsonObject(emptyMap())
+
+    /** Answers kept as widgets, by the rules of the service: the same id twice is one. */
+    val widgets = java.util.concurrent.CopyOnWriteArrayList<com.ryderdavid.pilauncher.widgets.KeptAnswer>()
+    var onWidget: (JsonObject) -> com.ryderdavid.pilauncher.widgets.KeptAnswer? = { null }
+    private fun widget(method: String, path: List<String>): MockResponse {
+        val id = path[3]
+        return when {
+            method == "DELETE" -> { widgets.removeIf { it.id == id }; MockResponse.Builder().code(204).build() }
+            method == "PUT" -> (widgets.firstOrNull { it.id == id } ?: onWidget(asked.last().second)?.copy(id = id)?.also { widgets += it })?.let { json(wire.encodeToString(it)) } ?: refusal(409, "nothing_said", "There is no answer to keep yet.")
+            else -> widgets.indexOfFirst { it.id == id }.let { at -> widgets[at] = widgets[at].copy(busy = true); json(wire.encodeToString(widgets[at]), 202) }
+        }
+    }
 
     private fun reading(request: RecordedRequest, path: List<String>): MockResponse {
         val id = path[3]
@@ -263,6 +282,12 @@ class FakeLinks(var link: Link? = null) : Links {
     override val install = "install-of-the-test-phone"
 }
 
+class FakeSecret(var text: String? = null) : com.ryderdavid.pilauncher.pi.Secret {
+    override fun load() = text
+    override fun save(text: String) { this.text = text }
+    override fun forget() { text = null }
+}
+
 /** Signs with whatever [answer] says: a signature, null for "cancelled". */
 class FakeFingerprint(var answer: String? = "signed", var hasKey: Boolean = true) : Fingerprint {
     val signed = mutableListOf<String>()
@@ -276,8 +301,8 @@ class FakeFingerprint(var answer: String? = "signed", var hasKey: Boolean = true
 }
 
 /** Parts for a phone that is connected to [mac], unless [links] says otherwise. */
-fun fakeParts(context: Context, mac: FakeMac, apps: FakeApps = FakeApps(), links: FakeLinks = FakeLinks(Link(mac.url, "token-1", "phone-1", "proof-1")), fingerprint: FakeFingerprint = FakeFingerprint()) =
-    Parts(context, apps, mac.client, links, fingerprint)
+fun fakeParts(context: Context, mac: FakeMac, apps: FakeApps = FakeApps(), links: FakeLinks = FakeLinks(Link(mac.url, "token-1", "phone-1", "proof-1")), fingerprint: FakeFingerprint = FakeFingerprint(), houseKey: FakeSecret = FakeSecret()) =
+    Parts(context, apps, mac.client, links, fingerprint, houseKey = houseKey)
 
 /** Lets the main thread and the network do their work until something is true. */
 fun until(what: String, ms: Long = 10_000, check: () -> Boolean) {

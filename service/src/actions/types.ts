@@ -22,8 +22,8 @@ export type Action<S extends z.ZodType = z.ZodType, R = any, F = any> = {
   /** The usual level, and the lowest the owner can set. */
   level: Level;
   min: Level;
-  /** Some arguments are more serious than others, such as unlocking. */
-  levelFor?: (args: z.infer<S>) => Level | undefined;
+  /** Some arguments are more serious than others, such as unlocking. Without facts it must give the strictest they could mean. */
+  levelFor?: (args: z.infer<S>, facts: F | null) => Level | undefined;
   /** What the service looks up itself when this is proposed or corrected, such as who is in a conversation. Shown to
    *  the owner and covered by their yes. Pi can't fill it in. An error means the proposal can't be made. */
   prepare?: (args: z.infer<S>) => Promise<F>;

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { z } from "zod";
-import { ModelsConfig } from "./models.ts";
+import { ModelsConfig, WORK } from "./models.ts";
 import { ServiceError } from "./util.ts";
 
 const Path = z.string().min(1).transform((path) => (path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : resolve(path)));
@@ -24,6 +24,18 @@ export const Config = z.strictObject({
   search: z.strictObject({ url: z.url(), model: z.string() }).nullable().default({ url: "https://openrouter.ai/api/v1", model: "google/gemini-helium" }),
   /** The owner's Obsidian vault, for the reading list. Without a list there, reading is off. Paths are inside the vault. */
   vault: z.strictObject({ dir: Path, list: z.string().default("Resources/Reading List.md"), clippings: z.string().default("Resources/Clippings"), marks: z.string().default("Resources/Reading Highlights.md") }).nullable().default(null),
+  /** The owner's house, with the key named "homeassistant". `phoneUrl` is where phones reach it: https, or an address inside Tailscale. */
+  homeAssistant: z.strictObject({
+    url: z.url(), phoneUrl: z.url().optional(),
+    /** Plain switches that are really lights, so Pi needn't ask. */ lights: z.array(z.string()).default([]),
+    /** Heating Pi may set without asking. Otherwise a few degrees around what is set. */ heat: z.strictObject({ min: z.number(), max: z.number() }).optional(),
+    /** The floor plan: where each room is, by its id in Home Assistant, in squares of any size. Without it the rooms are drawn as a grid. */
+    plan: z.array(z.strictObject({ room: z.string(), x: z.number().min(0), y: z.number().min(0), w: z.number().positive(), h: z.number().positive() })).default([]),
+  }).nullable().default(null),
+  /** LM Studio on this Mac. Its loaded model answers these kinds of work when no paid one does. It is never made to load another. */
+  localModels: z.strictObject({ url: z.url().default("http://127.0.0.1:1234"), work: z.array(z.enum(WORK)).default(["house"]) }).nullable().default(null),
+  /** Other MCP servers over HTTP. Pi gets none of their tools until the owner ticks them. `key` names one in the keys file. */
+  servers: z.record(z.string().regex(/^[\w .-]{1,60}$/), z.strictObject({ url: z.url(), key: z.string().optional() })).default({}),
   timeZone: z.string().default(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
   /** Pi processes at once. One place is kept for the owner. */
   workers: z.number().int().min(1).max(4).default(2),
@@ -88,7 +100,10 @@ export function parseConfig(input: unknown, home = homedir()): Config {
 export function loadConfig(file: string): Config {
   assertPrivate(file);
   // The real vault is only ever the default of a service started from the owner's own config, never of a test.
-  return parseConfig({ vault: { dir: "~/ObsidianVault" }, ...JSON.parse(readFileSync(file, "utf8")) });
+  // What is connected has a file of its own, so an older version of the service can still read the main one.
+  const more = join(dirname(file), "connections.json");
+  if (existsSync(more)) assertPrivate(more);
+  return parseConfig({ vault: { dir: "~/ObsidianVault" }, localModels: {}, ...JSON.parse(readFileSync(file, "utf8")), ...(existsSync(more) ? JSON.parse(readFileSync(more, "utf8")) : {}) });
 }
 
 export type Keys = Record<string, string>;

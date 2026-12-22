@@ -1,5 +1,5 @@
 // The service, and the few things the owner does at the Mac:
-//   main.ts            run the service
+//   main.ts serve      run the service
 //   main.ts pair       show a code to scan with the phone   (--url to give another address)
 //   main.ts phones     which phones are paired
 //   main.ts revoke ID  disconnect a phone
@@ -39,11 +39,21 @@ export function drawQr(text: string): string {
   return lines.join("\n");
 }
 
+const HELP = `Pi launcher, on this Mac.
+
+  pi-launcher pair              show a code to scan with the phone
+  pi-launcher phones            which phones are connected
+  pi-launcher revoke ID         disconnect a phone
+  pi-launcher status            is it running, and what is waiting for you
+  pi-launcher hands-off on|off  on: look only, nothing real is changed. off: Pi may act, by your rules
+  pi-launcher version           which version is running`;
+
 async function main([command, ...rest]: string[]): Promise<void> {
   const config = loadConfig(defaultConfigFile());
   const date = (at: number) => new Date(at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
   switch (command) {
     case undefined:
+      return console.log(HELP);
     case "serve": {
       const service = await new Service({ config, keys: loadKeys(config.keysFile), handsOff: () => existsSync(handsOffFile()) }).start();
       for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => void service.stop().then(() => process.exit(0)));

@@ -11,9 +11,14 @@ const text = (error: unknown): string => (error instanceof Error ? error.message
 
 /** The host that answered, as OpenRouter names it in its stream. Pi doesn't pass it on. */
 let answeredBy: string | null = null;
+/** The key of the run that is going on, and the service it belongs to. */
+let runKey = "";
+let service = "";
 const plainFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
-  const response = await plainFetch(input, init);
+  // The model on the Mac is asked through the service, with the key of this run.
+  const own = service && String(input instanceof Request ? input.url : input).startsWith(`${service}/run/`);
+  const response = await plainFetch(input, own ? { ...init, headers: { ...Object.fromEntries(new Headers(init?.headers)), authorization: `Bearer ${runKey}` } } : init);
   if (!response.body || !response.headers.get("content-type")?.includes("event-stream")) return response;
   answeredBy = null;
   const decoder = new TextDecoder();
@@ -61,6 +66,7 @@ const nothingSaved: CreateModelRuntimeOptions["credentials"] = {
 const isOurMistake = (error: string): boolean => /(?<!\d)(400|413|422)(?!\d)/.test(error) && !/credit|balance|quota|billing/i.test(error);
 
 async function open(init: Open) {
+  service = init.service;
   const runtime = await ModelRuntime.create({ credentials: nothingSaved, modelsPath: null, allowModelNetwork: false, refreshOnCreate: false });
   for (const provider of new Set(init.models.map((m) => m.provider))) {
     const models = init.models.filter((m) => m.provider === provider);
@@ -83,7 +89,6 @@ async function open(init: Open) {
   });
 
   let asked = false;
-  let runKey = "";
   const call = async (path: string, body: unknown, signal: AbortSignal | undefined): Promise<ToolAnswer> => {
     const response = await plainFetch(`${init.service}/run/${path}`, {
       method: "POST", headers: { authorization: `Bearer ${runKey}`, "content-type": "application/json" }, body: JSON.stringify(body), signal: signal ?? null,

@@ -8,9 +8,15 @@ export const NEED_SEARCH = ["search_web"];
 /** Left out until mail and calendar are connected, so Pi doesn't offer what can't work. */
 export const NEED_FASTMAIL = ["search_mail", "read_mail", ...CALENDAR, "mail.send", "mail.draft", "mail.archive", "mail.mark", ...EVENTS];
 
+/** Left out until Home Assistant is connected. */
+export const NEED_HOUSE = ["look_at_house", "house.do"];
+/** Left out until another MCP server is connected. */
+export const NEED_SERVERS = ["find_tools", "read_with_tool", "tool.use"];
+const SERVERS = ["find_tools", "read_with_tool"];
+
 export const ROLES: Role[] = [
   {
-    name: "desk", title: "Desk", work: "desk", tools: ["search_mail", "read_mail", ...CALENDAR, ...SHOW], actions: ["mail.send", "mail.draft", "mail.archive", "mail.mark", ...EVENTS, "list.add", "outbox.append", "job.create"], floor: "direct", handsTo: ["scout", "keeper"],
+    name: "desk", title: "Desk", work: "desk", tools: ["search_mail", "read_mail", ...CALENDAR, ...SERVERS, ...SHOW], actions: ["mail.send", "mail.draft", "mail.archive", "mail.mark", ...EVENTS, "list.add", "outbox.append", "job.create", "tool.use"], floor: "direct", handsTo: ["scout", "keeper"],
     about: `You help the owner with their day: mail, calendar, lists and plans.
 
 - Read a conversation before you answer it. Write replies the way the owner writes: short, warm, plain.
@@ -29,9 +35,12 @@ export const ROLES: Role[] = [
 - When a page is open beside you, answer about that page first, and name it.`,
   },
   {
-    name: "keeper", title: "Keeper", work: "house", tools: [...CALENDAR, ...SHOW], actions: [...EVENTS, "list.add", "outbox.append", "job.create"], floor: "direct", handsTo: ["desk", "scout"],
+    name: "keeper", title: "Keeper", work: "house", tools: ["look_at_house", ...CALENDAR, ...SERVERS, ...SHOW], actions: ["house.do", ...EVENTS, "list.add", "outbox.append", "job.create", "tool.use"], floor: "direct", handsTo: ["desk", "scout"],
     about: `You look after the house, parcels and appointments.
 
+- Use look_at_house before you say how the house is or change something in it. It gives the ids you need.
+- When the owner tells you to switch, dim, lock or heat something, do it with house.do. Don't ask first: what needs their yes or fingerprint asks by itself.
+- Then say in a few words what changed. Don't list what stayed the same.
 - Check the calendar before you name or accept any time.
 - To let the owner pick a time, show Slots with real times, and put the message in it with {choice} where the time goes. Their calendar is drawn behind the times for you. If you have a phone number, put it in, and the owner sends it as a text from their own phone.`,
   },

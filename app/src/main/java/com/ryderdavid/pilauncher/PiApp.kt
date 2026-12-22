@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Process
 import android.util.Log
@@ -14,14 +15,19 @@ import com.ryderdavid.pilauncher.apps.PhoneApps
 import com.ryderdavid.pilauncher.pi.Chats
 import com.ryderdavid.pilauncher.pi.Client
 import com.ryderdavid.pilauncher.pi.Fingerprint
+import com.ryderdavid.pilauncher.pi.House
 import com.ryderdavid.pilauncher.pi.KeystoreLinks
+import com.ryderdavid.pilauncher.pi.KeystoreSecret
 import com.ryderdavid.pilauncher.pi.Links
 import com.ryderdavid.pilauncher.pi.Mac
 import com.ryderdavid.pilauncher.pi.PhoneFingerprint
 import com.ryderdavid.pilauncher.pi.Reading
+import com.ryderdavid.pilauncher.pi.SafeWay
+import com.ryderdavid.pilauncher.pi.Secret
 import com.ryderdavid.pilauncher.pi.Store
 import com.ryderdavid.pilauncher.safe.CrashGuard
 import com.ryderdavid.pilauncher.safe.SafeActivity
+import com.ryderdavid.pilauncher.widgets.Widgets
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +73,7 @@ class PiApp : Application() {
     }
 }
 
-class Parts(context: Context, apps: Apps? = null, client: Client = Client(), links: Links? = null, fingerprint: Fingerprint? = null, io: CoroutineDispatcher = Dispatchers.IO) {
+class Parts(context: Context, apps: Apps? = null, client: Client = Client(), links: Links? = null, fingerprint: Fingerprint? = null, io: CoroutineDispatcher = Dispatchers.IO, houseKey: Secret? = null) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val apps: Apps = apps ?: PhoneApps(context, scope).also { it.start() }
     val habits = Habits(context.getSharedPreferences("habits", Context.MODE_PRIVATE))
@@ -75,9 +81,15 @@ class Parts(context: Context, apps: Apps? = null, client: Client = Client(), lin
     /** The screen in front, for Android's fingerprint window. */
     var screen: Activity? = null
     private val store = Store(context)
-    val mac = Mac(scope, store, links ?: KeystoreLinks(context.getSharedPreferences("link", Context.MODE_PRIVATE)), client, fingerprint ?: PhoneFingerprint { screen }, Build.MODEL, io)
+    private val prints = fingerprint ?: PhoneFingerprint { screen }
+    private val network = context.getSystemService(ConnectivityManager::class.java)
+    val mac = Mac(scope, store, links ?: KeystoreLinks(context.getSharedPreferences("link", Context.MODE_PRIVATE)), client, prints, Build.MODEL, io)
+    /** The emulator has no Tailscale of its own and uses the Mac's, so only the trial app goes without. */
+    private val vpn = { BuildConfig.DEBUG || network?.getNetworkCapabilities(network.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+    val house = House(scope, store, mac, houseKey ?: KeystoreSecret(context.getSharedPreferences("link", Context.MODE_PRIVATE), "house"), prints, way = SafeWay(vpn), io = io)
+    val widgets = Widgets(context, scope, store, mac, { screen }, io)
     val chats = Chats(scope, store, mac, io)
-    val reading = Reading(scope, store, mac, File(context.noBackupFilesDir, "reading"), io, free = { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false })
+    val reading = Reading(scope, store, mac, File(context.noBackupFilesDir, "reading"), io, free = { network?.isActiveNetworkMetered == false })
     val alerts = Alerts(context, mac).also { alerts -> mac.onChange = alerts::follow }
 
     fun healthyAfter(guard: CrashGuard) = scope.launch { delay(CrashGuard.HEALTHY); guard.healthy() }

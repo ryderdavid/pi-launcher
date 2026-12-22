@@ -1,5 +1,6 @@
 // Which model does which kind of work. The choices are data in config; this file only checks them.
 import { z } from "zod";
+import { localRoute } from "./local.ts";
 import { ServiceError } from "./util.ts";
 
 export const WORK = ["quick", "desk", "research", "checks", "house"] as const;
@@ -45,8 +46,11 @@ export const routeName = (model: Pick<ModelDefinition, "provider" | "id">): stri
 export class Models {
   readonly #byRoute = new Map<string, ModelDefinition>();
   readonly #config: ModelsConfig;
-  constructor(config: ModelsConfig) {
+  readonly #local: readonly Work[];
+  /** `local` is the work that the model loaded on the Mac may do, after every other route. */
+  constructor(config: ModelsConfig, local: readonly Work[] = []) {
     this.#config = config;
+    this.#local = local;
     for (const model of config.definitions) {
       const route = routeName(model);
       if (/(^|[^a-z])latest$/i.test(model.id)) throw new ServiceError(500, "model_alias", `Model ${route} is an alias. Use an exact id.`);
@@ -63,7 +67,7 @@ export class Models {
   }
   /** Routes for a kind of work, usual one first. */
   routes(work: Work): ModelDefinition[] {
-    return this.#config.work[work].map((route) => this.#byRoute.get(route)!);
+    return [...this.#config.work[work].map((route) => this.#byRoute.get(route)!), ...(this.#local.includes(work) ? [localRoute()] : [])];
   }
   thinking(work: Work): string {
     return this.#config.thinking[work] ?? "off";
