@@ -24,8 +24,10 @@ import { NEED_FASTMAIL, NEED_SEARCH, ROLES } from "./roster.ts";
 import { Brief } from "./brief.ts";
 import { calendarActions } from "./actions/calendar.ts";
 import { mailActions } from "./actions/mail.ts";
+import { Reading, type Web } from "./reading.ts";
 import { Fastmail } from "./sources/fastmail.ts";
 import { Mcp } from "./sources/mcp.ts";
+import { Vault } from "./sources/vault.ts";
 import { mailTools } from "./tools/mail.ts";
 import { Runs } from "./runs.ts";
 import { type Tool, Tools } from "./tools/types.ts";
@@ -48,6 +50,8 @@ export type Options = {
   pushWaits?: number[];
   /** True while nothing outside this Mac may be changed. */
   handsOff?: () => boolean;
+  /** Fetches articles and their pictures. Tests use their own. */
+  web?: Web;
 };
 
 export class Service {
@@ -59,6 +63,7 @@ export class Service {
   readonly feed: Feed;
   readonly chats: Chats;
   readonly brief: Brief;
+  readonly reading: Reading;
   readonly handsOff: () => boolean;
   readonly api: FastifyInstance;
   readonly #tickMs: number;
@@ -98,6 +103,7 @@ export class Service {
     this.runs.found = (run, source) => this.chats.found(run, source.n);
     this.feed = new Feed(this.core, this.approvals, this.runs, (chat) => this.chats.watched(chat));
     this.brief = new Brief(this.core, this.jobs, this.runs, this.approvals, fastmail);
+    this.reading = new Reading(this.core, config.vault ? new Vault(config.vault, this.handsOff) : undefined, options.web);
     this.chats.watchedChanged = (chat) => this.feed.watchedChanged(chat);
     const push = new Push(this.core, this.phones, options.push ?? (config.firebaseFile ? firebaseSender(config.firebaseFile) : undefined), options.pushWaits);
     this.feed.wake = (subject, loud) => push.wake(subject, loud);
@@ -126,6 +132,7 @@ export class Service {
     this.jobs.tick();
     this.runs.pump();
     this.feed.tick();
+    this.reading.tick();
     if (this.core.now() - this.#tidied > 3_600_000) {
       this.#tidied = this.core.now();
       this.runs.tidy();
@@ -139,6 +146,7 @@ export class Service {
   async #stop(): Promise<void> {
     clearInterval(this.#timer);
     await this.runs.close();
+    await this.reading.close();
     await this.approvals.close();
     this.chats.close();
     this.feed.close();

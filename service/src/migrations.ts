@@ -108,4 +108,15 @@ ALTER TABLE chats ADD COLUMN floor TEXT;
 -- The pages whose text a Pi conversation already has.
 CREATE TABLE heard (conversation_id TEXT NOT NULL REFERENCES conversations(id), n INTEGER NOT NULL, PRIMARY KEY (conversation_id, n)) STRICT, WITHOUT ROWID;
 `,
+  `
+-- The words of the articles on the reading list, and what the owner kept from them.
+CREATE TABLE articles (
+  id TEXT PRIMARY KEY, url TEXT NOT NULL, state TEXT NOT NULL, title TEXT, blocks TEXT, words INTEGER NOT NULL DEFAULT 0, why TEXT,
+  tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, seen_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE marks (
+  id TEXT PRIMARY KEY, item TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, block INTEGER, at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX marks_item ON marks(item, at);
+`,
 ];

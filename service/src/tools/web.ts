@@ -28,28 +28,39 @@ export async function assertPublic(url: URL): Promise<void> {
 
 const MAX_BYTES = 3_000_000;
 
+/** Another server's answer that isn't a page: 404, 403 and the like. */
+export class Refused extends Error {}
+type Wanted = { accept: string; types: RegExp; most: number; /** Too big is refused instead of cut. */ whole?: boolean };
+const PAGE: Wanted = { accept: "text/html,text/plain,application/xhtml+xml,application/json;q=0.8,*/*;q=0.1", types: /text|json|xml/, most: MAX_BYTES };
+
 export async function fetchPublic(address: string, signal?: AbortSignal): Promise<{ url: URL; type: string; body: string }> {
+  const { bytes, ...page } = await getPublic(address, PAGE, signal);
+  return { ...page, body: bytes.toString("utf8") };
+}
+export async function getPublic(address: string, wanted: Wanted, signal?: AbortSignal): Promise<{ url: URL; type: string; bytes: Buffer }> {
   let url = new URL(address);
   const limit = AbortSignal.any([AbortSignal.timeout(20_000), ...(signal ? [signal] : [])]);
   for (let hops = 0; hops < 6; hops++) {
     await assertPublic(url);
-    const response = await fetch(url, { redirect: "manual", signal: limit, headers: { "user-agent": "Mozilla/5.0 (compatible; PageReader/1.0)", accept: "text/html,text/plain,application/xhtml+xml,application/json;q=0.8,*/*;q=0.1" } });
+    const response = await fetch(url, { redirect: "manual", signal: limit, headers: { "user-agent": "Mozilla/5.0 (compatible; PageReader/1.0)", accept: wanted.accept } });
     const next = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
     if (next) {
       await response.body?.cancel();
       url = new URL(next, url);
       continue;
     }
-    if (!response.ok) throw new Error(`The page answered ${response.status}.`);
+    if (!response.ok) throw new Refused(`The page answered ${response.status}.`);
     const type = response.headers.get("content-type") ?? "";
-    if (!/text|json|xml/.test(type)) throw new Error(`That is a ${type.split(";")[0] || "file"}, not a page that can be read.`);
+    if (!wanted.types.test(type)) throw new Refused(`That is a ${type.split(";")[0] || "file"}, not a page that can be read.`);
     const chunks: Uint8Array[] = [];
     let size = 0;
     for await (const chunk of response.body ?? []) {
       chunks.push(chunk);
-      if ((size += chunk.length) > MAX_BYTES) break;
+      if ((size += chunk.length) <= wanted.most) continue;
+      if (wanted.whole) throw new Refused("That is too big.");
+      break;
     }
-    return { url, type, body: Buffer.concat(chunks).toString("utf8") };
+    return { url, type, bytes: Buffer.concat(chunks) };
   }
   throw new Error("The page keeps sending us somewhere else.");
 }

@@ -49,3 +49,6 @@ One line each: what, why, how to change it.
 - **Scout's web searches go through OpenRouter**, for about a cent each, with the key that is already there. `search: null` in the config turns them off.
 - **What an answer was based on is kept for 30 days.** After that the answer stays, and its reasons say they can't be checked any more.
 - **An offer can be dragged onto your days when it holds at most three things.** The button does the same, and Undo works either way.
+- **What you keep from articles goes into one note, `Resources/Reading Highlights.md`**, with a heading for each article. `vault.marks` in the config moves it. It is made the first time you keep something.
+- **An article you read is ticked where it stands.** It isn't moved to "Done", so only its own line changes.
+- **Your Mac fetches the unread articles on your list, once each**, with their pictures. The phone never asks another site itself. Pages behind a sign-in open as the page. `vault: null` in the config turns reading off.

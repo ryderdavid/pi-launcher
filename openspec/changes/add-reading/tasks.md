@@ -4,7 +4,7 @@ Order between groups is on the Beads board.
 
 ## 1. Vault
 
-- [ ] 1.1 Record the list's real format, then read it and write safely against a copy. Tests: Mark as read, Edited meanwhile.
+- [x] 1.1 Record the list's real format, then read it and write safely against a copy. Tests: Mark as read, Edited meanwhile.
 
 ## 2. Reading
 
