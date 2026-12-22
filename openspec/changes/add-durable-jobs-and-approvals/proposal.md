@@ -37,7 +37,7 @@ None. This is the first change.
 
 ## Impact
 
-**Code home:** this repository, `service/` and `packages/pi-launcher-roles/`. Copies the SDK host from `pi-android` 74ae1f6 and the test harness from `pi-studio-extensions`, with their notices.
+**Code home:** this repository, `service/`. It uses the Pi SDK 1.10.0 directly.
 
 **Dependencies:** Pi SDK 1.10.0 pinned here, `fastify`, `zod`, `typebox`. SQLite comes with Node.
 

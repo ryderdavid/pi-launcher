@@ -2,7 +2,7 @@
 
 ## This repository
 
-The launcher service, its Pi package and the Android home app. Building the app? `docs/BUILD.md` is the brief: read it first, and again whenever you lose context. Then `docs/STATUS.md`. For the design, read `docs/handover/README.md` and `docs/REVIEW.md`.
+The launcher service (`service/`) and the Android home app (`app/`). Building the app? `docs/BUILD.md` is the brief: read it first, and again whenever you lose context. Then `docs/STATUS.md`. For the design, read `docs/handover/README.md` and `docs/REVIEW.md`.
 
 ### Boundaries
 

@@ -17,6 +17,10 @@ The service SHALL store a job's role, prompt, schedule and limits, and SHALL run
 - **WHEN** a client asks for a job to run
 - **THEN** it is queued and the answer holds the run's id
 
+#### Scenario: Same tap sent twice
+- **WHEN** a client asks again with the same tap id because the first answer was lost
+- **THEN** it gets the first run, and no second run starts
+
 ### Requirement: The owner does not wait behind scheduled jobs
 The service SHALL run at most two jobs at a time by default, and SHALL keep one place for runs the owner started and for follow-ups. A run the owner started SHALL be started at once when that place is free, not at the next clock check.
 
@@ -67,6 +71,10 @@ The owner SHALL be able to continue a run that was timed out, interrupted or sto
 #### Scenario: Continue after the time limit
 - **WHEN** the owner continues a run that was timed out
 - **THEN** a new run reopens the same conversation and carries on
+
+#### Scenario: Cut off before Pi heard
+- **WHEN** a run was cut off before its message was saved in the conversation, and the owner continues it
+- **THEN** Pi is told that message, not only to carry on
 
 ### Requirement: Restarts are honest
 At start-up the service SHALL mark runs that were under way as interrupted. It SHALL run a job again by itself only when the job is marked repeatable, and at most once per interruption.

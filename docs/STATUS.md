@@ -2,8 +2,9 @@
 
 One page, replaced each time. The brief is `docs/BUILD.md`.
 
-- **Works:** nothing yet. The plan is complete: ten OpenSpec changes and the board.
-- **Latest build:** none.
-- **Spent on model calls:** $0 of $25.
-- **Known to need care:** the app is already in Firebase and its addresses are reachable. Pi 1.10.0 drops OpenRouter routing rules in one of its request formats (step 1, design D14).
-- **Next:** step 1, group 1.
+- **Works:** the service's core (step 1): jobs, limits, approvals, undo, follow-ups. 81 tests cover its 67 scenarios. 50 kills at random moments lost nothing and repeated nothing. Reliable enough to build on.
+- **Still running:** the one-hour real run (task 6.4).
+- **Latest build:** no app yet.
+- **Spent on model calls:** about $0.05 of $25.
+- **Known to need care:** Google models go through OpenRouter only, with no backup route. The project's drive stopped answering for two minutes on 22 December while a macOS pop-up was open; it came back by itself.
+- **Next:** step 2, the home app.

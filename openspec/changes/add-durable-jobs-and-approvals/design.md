@@ -2,22 +2,15 @@
 
 ## Context
 
-Observed in the code (paths are in `pi-android` at 74ae1f6 unless noted):
+Observed in Pi SDK 1.10.0 (`node_modules/@earendil-works/pi-coding-agent`), and proved in `service/test/host-assumptions.test.ts`:
 
-- `sdk-host/controller.mjs` always binds a UI, so `ctx.hasUI` is true with no client. `ui/context.mjs` `confirm()` calls `hub.ask` with no timeout, and `hub.mjs` then waits forever.
-- `pi-remote-daemon/src/confirm-gate.ts` matches tool names. Its default list does not match `HassUnlock`, `call_service`, `bash` or `write`.
-- `session.open` passes `tools`, `noTools`, `builtins` and `resources` to the SDK (`controller.mjs`). `docs/sdk-host/protocol.md` does not list `tools` or `noTools`.
-- SDK 1.10.0 `dist/core/sdk.d.ts`: MCP tools stay registered for codemode and tool search unless the list has an `mcp__` entry.
-- `catalog.tools` returns both `active` and `callable` tool names. `catalog.setTools` and `sdk.call` can change a live session.
-- SDK `docs/extensions.md`: a tool result with `terminate: true` ends the run only when every result in the batch does. `turn_end` fires after a message's tool calls have finished.
-- `sdk-host/controller.mjs` can open a saved conversation file through `SessionManager.open`. The SDK appends to that file as the conversation goes.
-- The agent folder holds the credentials. A new one starts signed out.
+- `createAgentSession` takes a list of tool names, our own tools and a resource loader. A loader that returns nothing switches off every discovered extension, skill, prompt and context file. MCP, codemode and tool search are off by default in SDK sessions.
+- `getActiveToolNames()` and `getCallableToolNames()` report what the model can reach.
+- A tool result with `terminate: true` ends the run only when every result in the message has it. `turn_end` fires after a message's tool calls have finished.
+- `SessionManager.open` reopens a saved conversation in a new process. The file is first written when the first answer arrives, then after every message. So a message can be lost in a kill, and the service checks the file before it tells Pi to carry on.
+- Cost arrives with each assistant message. OpenRouter's own figure replaces the listed price when it is sent.
 
-Assumed, to be proved by the first tasks:
-
-- The host bundle runs unchanged with a different `--pi-dir`, `--agent-dir` and an extension of ours.
-- Usage and cost arrive with each assistant message for the chosen provider.
-- A conversation whose process was stopped at `turn_end` reopens cleanly in a new process.
+Pi Studio's SDK host was the first plan. It always binds a UI whose questions wait forever, and it offers `sdk.call`, which can change a live session. Both would have to be fenced off.
 
 ## Goals / Non-Goals
 
@@ -42,7 +35,8 @@ A card is `pending`, then `decided`, `declined` or `expired`. Each item is `pend
 Each card carries a digest of its items, their exact arguments and their levels. A decision must send that digest back. An edit is a separate call that checks the new arguments, works out the level again and returns a new card with a new digest. The launcher can chain the two, so "edit and approve" is one tap, unless the level went up. The earlier version is kept. The re-check runs just before acting, and a failed one gives `failed` with the reason and no action. Pi's own words (`why`) are shown apart from the card, marked as Pi's, and never replace the arguments.
 
 ### D5. Role limits are set and then verified
-The service, never a client, sends `session.open` with an explicit `tools` list, `builtins: {mcp:false, codemode:false, tool-search:false}`, and no discovered extensions, skills or context files. It then reads `catalog.tools`. If `active` or `callable` holds anything outside the role's list, the run fails before any prompt. The process gets a minimal environment built from a list, not a copy of the service's.
+Each run is one small process of our own (`service/src/pi/process.ts`) that uses the SDK directly, with an explicit tool list and nothing discovered. It reports its active and callable tools, and if either holds anything outside the role's list, the service ends the run before any prompt. Every tool, read-only ones included, is carried out by the service, so the process holds no credentials but its model key. It gets a minimal environment built from a list, and Node's permission flags let it read only its own code and conversations.
+*Instead of:* a copy of Pi Studio's SDK host. It does much more than a run needs, and all of that would have to be switched off and kept off.
 
 ### D6. Own everything
 Port 4310 on 127.0.0.1, config in `~/.config/pi-launcher/`, data in `~/.local/share/pi-launcher/`, its own agent folder, its own token, its own pinned SDK. Tests replace every path with a temporary one and refuse to start if a path is inside `~/.pi`.
@@ -71,19 +65,35 @@ After a decision the service queues one follow-up run that reopens the same conv
 A follow-up can only come from the owner's decision, so it cannot loop by itself. The owner's note is passed on as the owner's words; results are passed on as data.
 
 ### D13. How a proposal reaches the service
-The extension calls the service on loopback with a key made for that run. The key can only propose, only for its own run, and stops working when the run ends. The tool call's id is saved, so a repeated call returns the first answer and does nothing twice.
+The process calls the service on loopback with a key made for that run. The key can only propose, only for its own run, and stops working when the run ends. The tool call's id is saved, so a repeated call returns the first answer and does nothing twice.
+
+A request that starts something carries an id made for that tap. If the answer is lost and the phone asks again, the first answer comes back.
 
 ### D14. Models
-The owner's choices are in the handover under Models. They live in the service's config and in a `models.json` in its own agent folder, never in code.
+The owner's choices are in the handover under Models. They live in the service's config, which holds a full definition of each model, and never in code. Keys are in a separate private file and reach a Pi process through its input, not its environment.
 
 Observed in Pi 1.10.0:
 
 - `openRouterRouting` (such as `require_parameters`) is sent only by the `openai-completions` format (`pi-ai/dist/api/openai-completions.js`). The `anthropic-messages` format ignores it without a warning, and Pi's own list uses that format for Haiku 5.5. So every model called through OpenRouter is defined as `openai-completions`, and the service checks this at start.
 - `google/gemini-helium` and `anthropic/claude-sonnet-5.6` are not in Pi's list and need a full definition, with prices, or their cost would be unknown.
 
-Desk goes straight to Anthropic (`claude-sonnet-5-6`), with OpenRouter as its backup. The other kinds go through OpenRouter, with Google or Anthropic direct as theirs. Direct calls have no routing rules to send. On 22 December the owner dropped an earlier rule that Desk must use zero-retention hosts. OpenAI is available for comparisons, but no kind of work uses it by default.
+Desk goes straight to Anthropic (`claude-sonnet-5-6`), with OpenRouter as its backup. The other kinds go through OpenRouter, with Anthropic direct as the backup for Haiku. Direct calls have no routing rules to send. On 22 December the owner dropped an earlier rule that Desk must use zero-retention hosts. OpenAI is available for comparisons, but no kind of work uses it by default.
 
-A direct call to each model with these rules and a small schema worked on 22 December. That did not go through Pi: task 3.5 does. A proposal is a tool call, not `response_format`, so the check on it is the action's own schema.
+Checked through Pi on 22 December, one small proposal per route, under 2 cents in all:
+
+| Route | Answered by | Time | Result |
+|---|---|---|---|
+| OpenRouter Helium | Google | 3.4 s | proposed correctly |
+| OpenRouter Hydrogen | Google | 3.9 s | proposed correctly |
+| Anthropic Sonnet 5.6 | Anthropic | 2.1 s | proposed correctly. Its thinking can't be switched off, so the lowest level is used |
+| OpenRouter Sonnet 5.6 | Claude Platform on AWS | 2.3 s | proposed correctly |
+| OpenRouter Neon | Google | 4.1 s | proposed correctly |
+| OpenRouter Haiku 5.5 | Claude Platform on AWS | 2.4 s | proposed correctly |
+| Anthropic Haiku 5.5 | Anthropic | 2.0 s | proposed correctly |
+| Google direct Helium | none | | 503, too busy, twice |
+| Google direct Neon | none | | 429, the key has no quota for this model |
+
+The owner then decided (22 December) that Google models go through OpenRouter only. Quick questions and long research have no backup route for now. A proposal is a tool call, not `response_format`, so the check on it is the action's own schema.
 
 ## Risks / Trade-offs
 
@@ -91,10 +101,20 @@ A direct call to each model with these rules and a small schema worked on 22 Dec
 - **An action wrongly marked `direct`** → the service refuses to start if a `direct` action has no undo, and the minimum level is fixed in code.
 - **Two Pi processes on a Mac short of swap** → measured in 6.4; one worker is a config change.
 
-- **`terminate` or cost data behaves differently than documented** → tasks 1.3 and 4.4 prove it before more is built.
-- **The host bundle is a copy** → record its commit and hash, and test that they match.
-- **Same macOS user** → a flaw in the SDK or our extension could still read files. Accepted for now. Giving Pi no built-in tools is the main defence.
+- **`terminate` or cost data behaves differently than documented** → task 1.3 proves it before more is built.
+- **An SDK update changes behaviour** → the version is pinned, and `host-assumptions.test.ts` fails first.
+- **Same macOS user** → giving Pi no built-in tools is the main defence, and Node's permission flags are the second. They are not a sandbox against hostile code.
 - **An `unknown` action needs a person** → right for sending and spending. Actions that are safe to repeat could opt out later.
+
+## Owner's steps, counted
+
+| Case | Taps |
+|---|---|
+| Add to a list | 0. It is done at once, with undo |
+| Approve one message | 1 |
+| Approve four of five replies and correct one | 3 and the typing: untick one, open one to correct it, approve. The launcher sends the edit and the yes together |
+
+No step is left over.
 
 ## Rollout
 
