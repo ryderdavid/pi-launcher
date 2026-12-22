@@ -257,7 +257,7 @@ private fun Ask(parts: Parts, id: String, now: Now, time: Long, cards: NowAction
     val act = remember(id) {
         AskActions(
             say = { chats.say(it, id) }, stop = chats::stop, giveTo = { chats.giveTo(it.id) }, again = chats::again, takeBack = chats::takeBack, carryOn = chats::carryOn, set = chats::put, fresh = fresh, openChat = openChat,
-            studio = { chats.open.value?.let { context.shareWithStudio(summary(it)) } }, lookEarlier = chats::refresh,
+            studio = { chats.open.value?.let { context.shareWithStudio(summary(it)) } }, lookEarlier = chats::refresh, look = { parts.mac.look() },
         )
     }
     AskScreen(shown, blocks, now, earlier, time, act, cards, close, strip = { modifier -> now.notice?.let { NoticeStrip(it, cards.hush, modifier) } })

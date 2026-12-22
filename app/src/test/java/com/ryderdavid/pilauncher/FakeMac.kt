@@ -42,6 +42,8 @@ import java.util.Collections
 class FakeMac {
     private val server = MockWebServer()
     @Volatile var offline = false
+    /** Only the line with news is down, so the app can't notice by itself that the Mac is back. */
+    @Volatile var noNews = false
     @Volatile var revoked = false
     @Volatile var feed = "feed-1"
     private var version = 0L
@@ -55,7 +57,7 @@ class FakeMac {
     @Volatile var code = "a-good-code-that-is-long"
     @Volatile var settings = Settings()
 
-    val client = Client(OkHttpClient.Builder().addInterceptor { if (offline) throw IOException("offline") else it.proceed(it.request()) }.build())
+    val client = Client(OkHttpClient.Builder().addInterceptor { if (offline || (noNews && it.request().url.encodedPath == "/v1/feed")) throw IOException("offline") else it.proceed(it.request()) }.build())
     val url: String get() = "http://127.0.0.1:${server.port}/"
     fun link(secret: String = code) = "pilauncher://pair?u=${java.net.URLEncoder.encode(url, "UTF-8")}&c=$secret"
 
@@ -67,9 +69,11 @@ class FakeMac {
     }
     @Volatile var chatList = "[]"
     @Volatile private var closed = false
-    fun close() { closed = true; drop(); server.close() }
+    fun close() { closed = true; drop(); synchronized(this) { hold = 1; (this as Object).notifyAll() }; server.close() }
 
     @Synchronized fun put(entry: Entry) { entries[entry.subject] = entry.copy(version = ++version); (this as Object).notifyAll() }
+    /** News that a held request doesn't hear about. */
+    @Synchronized fun quietly(entry: Entry) { entries[entry.subject] = entry.copy(version = ++version) }
     @Synchronized fun remove(subject: String) = put(Entry(subject, gone = true))
     @Synchronized fun card(subject: String) = entries.getValue(subject).card!!
     fun decisions() = asked.filter { it.first.endsWith("/decide") }.map { it.second }
@@ -87,6 +91,8 @@ class FakeMac {
     /** What happens when the owner says something: conversation, run, words, and the whole request. */
     @Volatile var onSay: (String, String, String, JsonObject) -> MockResponse? = { _, _, _, _ -> null }
 
+    /** How long a request for news is held when there is none. */
+    var hold = 150L
     private val posts = HashMap<String, (String) -> Unit>()
     /** Does something when a post to a path that ends like this comes in. It is given the id in the path. */
     fun onPost(end: String, then: (String) -> Unit) { posts[end] = then }
@@ -154,7 +160,7 @@ class FakeMac {
             path == "/v1/feed" -> {
                 val since = request.url.queryParameter("since")!!.toLong()
                 val reset = since > 0 && request.url.queryParameter("feed") != feed
-                if (since >= version && !reset && request.url.queryParameter("wait") != "0") (this as Object).wait(150)
+                if (since >= version && !reset && request.url.queryParameter("wait") != "0") (this as Object).wait(hold)
                 val news = entries.values.filter { it.version > (if (reset) 0 else since) }
                 json("""{"feed":"$feed","version":$version,"reset":$reset,"entries":${wire.encodeToString(news)}}""")
             }

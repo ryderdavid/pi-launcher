@@ -83,6 +83,7 @@ import com.ryderdavid.pilauncher.now.EntryRow
 import com.ryderdavid.pilauncher.now.NowActions
 import com.ryderdavid.pilauncher.pi.BlockState
 import com.ryderdavid.pilauncher.pi.ChatLine
+import com.ryderdavid.pilauncher.pi.Contact
 import com.ryderdavid.pilauncher.pi.Check
 import com.ryderdavid.pilauncher.pi.Now
 import com.ryderdavid.pilauncher.pi.Part
@@ -106,7 +107,7 @@ import com.ryderdavid.pilauncher.ui.ago
 class AskActions(
     val say: (String) -> Unit = {}, val stop: () -> Unit = {}, val giveTo: (Role) -> Unit = {}, val again: (String) -> Unit = {}, /** Gives back the words that never arrived. */ val takeBack: (String) -> String? = { null },
     val carryOn: (String) -> Unit = {}, val set: (key: String, name: String, state: BlockState) -> Unit = { _, _, _ -> },
-    val fresh: () -> Unit = {}, val openChat: (String) -> Unit = {}, val studio: () -> Unit = {}, val lookEarlier: () -> Unit = {},
+    val fresh: () -> Unit = {}, val openChat: (String) -> Unit = {}, val studio: () -> Unit = {}, val lookEarlier: () -> Unit = {}, val look: suspend () -> Unit = {},
 )
 
 @Composable
@@ -166,7 +167,7 @@ private fun ShowPart(part: Part, last: Boolean, talk: Talk, blocks: Map<String, 
                 AnswerBlock(block, blocks[key] ?: BlockState(), BlockActions({ act.set(key, name, it) }, act.say, { id -> now.entries["item:$id"]?.item?.takeIf { it.canUndo }?.let { item -> { cards.undo(item) } } }))
             }
         }
-        is Part.Entry -> EntryPart(part.key, now, time, cards)
+        is Part.Entry -> EntryPart(part.key, now, time, cards, act.look)
         is Part.Passed -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             RoleMark(Role.of(part.to), 28.dp); Text("${Role.of(part.from).title} passed this to ${Role.of(part.to).title}", style = Type.body, color = Pi.colors.soft)
         }
@@ -253,10 +254,14 @@ private fun Pulse(on: Boolean, content: @Composable () -> Unit) {
 
 /** The real card or what was done, as Now shows it. The conversation only says which one. */
 @Composable
-private fun EntryPart(key: String, now: Now, time: Long, act: NowActions) {
+private fun EntryPart(key: String, now: Now, time: Long, act: NowActions, look: suspend () -> Unit) {
     val entry = now.entries[key]
+    // The conversation can be ahead of Now. Nothing is said about a card before Now was asked for it.
+    var looked by remember(key) { mutableStateOf(false) }
+    if (entry == null) LaunchedEffect(key) { look(); looked = true }
     when {
-        entry == null -> Text(if (key.startsWith("card:")) "This no longer waits for you." else "This is done.", style = Type.note, color = Pi.colors.soft, modifier = Modifier.padding(horizontal = 4.dp))
+        entry == null && !looked -> Unit
+        entry == null -> Text(if (now.contact != Contact.Good) "This shows when your Mac can be reached." else if (key.startsWith("card:")) "This no longer waits for you." else "This is done.", style = Type.note, color = Pi.colors.soft, modifier = Modifier.padding(horizontal = 4.dp))
         entry.section == "needs" -> DecideCard(entry, now.replies[key], now.hints[key], null, act)
         else -> Card(color = Pi.colors.tile, padding = PaddingValues(horizontal = 16.dp, vertical = 2.dp)) { EntryRow(entry, time, act) }
     }
