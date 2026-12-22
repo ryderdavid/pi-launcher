@@ -9,19 +9,28 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import com.ryderdavid.pilauncher.FakeMac.Companion.item
+import com.ryderdavid.pilauncher.FakeMac.Companion.needs
 import com.ryderdavid.pilauncher.apps.Habits
 import com.ryderdavid.pilauncher.apps.Search
+import com.ryderdavid.pilauncher.pi.FeedPage
+import com.ryderdavid.pilauncher.pi.Link
+import com.ryderdavid.pilauncher.pi.Store
 import com.ryderdavid.pilauncher.safe.CrashGuard
 import com.ryderdavid.pilauncher.safe.SafeActivity
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -44,7 +53,19 @@ class HomeAppTest {
     private val app get() = RuntimeEnvironment.getApplication() as PiApp
     private val apps = FakeApps()
 
-    @Before fun fakeApps() { app.makeParts = { Parts(it, apps) } }
+    private val mac = FakeMac()
+    private var links = FakeLinks()
+
+    @Before fun fakeApps() { app.makeParts = { fakeParts(it, mac, apps, links) } }
+    @After fun close() = mac.close()
+    private fun see(text: String) = until("\"$text\"") { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    /** The app as it was used an hour ago, and then closed. */
+    private fun usedBefore() {
+        links = FakeLinks(Link(mac.url, "token-1", "phone-1"))
+        val store = Store(app)
+        store.apply(FeedPage("feed-1", 1, entries = listOf(needs("a", item("i1", "Thursday works.")).copy(version = 1))), System.currentTimeMillis() - 3_700_000)
+        store.close()
+    }
 
     private fun start() = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)).setup()
 
@@ -121,6 +142,60 @@ class HomeAppTest {
         assertTrue("a crash only Android noticed counts", native.start())
     }
 
+    @Test fun `Cold start offline`() {
+        usedBefore()
+        mac.offline = true
+        start()
+        // In the first picture, before any waiting.
+        rule.onNodeWithText("Thursday works.").assertExists()
+        see("Your Mac can't be reached. From an hour ago.")
+        rule.onNodeWithContentDescription("All apps").performClick()
+        rule.onNodeWithText("Weather").performClick()
+        assertEquals(listOf("Weather"), apps.opened)
+    }
+
+    @Test fun `Service returns`() {
+        usedBefore()
+        mac.offline = true
+        start()
+        see("can't be reached")
+        rule.onNodeWithText("Edit").performClick()
+        rule.onNode(hasSetTextAction() and hasText("Thursday works.")).performTextReplacement("Friday, I mean.")
+        mac.put(needs("a", item("i1", "Thursday works.")))
+        mac.put(needs("b", item("i2", "Lunch?", title = "Send this to Sam?")))
+        mac.offline = false
+        until("the news", 40_000) { app.parts.mac.now.value.needs.size == 2 }
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction() and hasText("Friday, I mean.")).assertExists()
+        rule.onNodeWithContentDescription("Back").performClick()
+        see("One more needs you")
+        rule.onAllNodesWithText("can't be reached", substring = true).assertCountEquals(0)
+    }
+
+    @Test fun `Damaged saved content`() {
+        usedBefore()
+        val file = app.getDatabasePath("now.db")
+        file.writeBytes(ByteArray(8192) { (it * 31).toByte() })
+        mac.put(needs("b", item("i2", "Fetched again", title = "Send this to Sam?")))
+        start()
+        rule.onNodeWithContentDescription("All apps").assertIsDisplayed()
+        see("Fetched again")
+        assertTrue("the damaged file is set aside", java.io.File(file.path + ".damaged").exists())
+    }
+
+    @Test fun `Nothing connected`() {
+        start()
+        rule.onNodeWithText("Connect Pi").assertExists()
+        assertTrue("nothing made up is shown", app.parts.mac.now.value.entries.isEmpty())
+        rule.onNodeWithText("Connect").performClick()
+        see("pi-launcher pair")
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("All apps").performClick()
+        rule.onNodeWithText("Books").performClick()
+        assertEquals(listOf("Books"), apps.opened)
+        assertEquals("and nothing was asked of any Mac", 0, mac.asked.size)
+    }
+
     @Test fun `Resized while in use`() {
         val home = start()
         rule.onNodeWithContentDescription("Search").performClick()
@@ -143,7 +218,7 @@ class HomeAppTest {
         for (screen in ScreensTest.screens.keys) {
             shown = screen
             rule.waitForIdle()
-            rule.checkReadable(screen, frame, mayShorten = { it in FakeApps.NAMES })
+            rule.checkReadable(screen, frame, ScreensTest::mayShorten)
         }
     }
 

@@ -17,7 +17,7 @@ function writeLists(context: ActionContext, lines: ListLine[]): void {
 }
 
 export const outboxAppend: Action = action({
-  name: "outbox.append",
+  name: "outbox.append", label: "Add to the outbox",
   description: "Put a short note in the outbox file on the Mac.",
   schema: z.strictObject({ text: z.string().trim().min(1).max(4000) }),
   level: "ask",
@@ -31,7 +31,7 @@ export const outboxAppend: Action = action({
 });
 
 export const listAdd: Action = action({
-  name: "list.add",
+  name: "list.add", label: "Add to a list",
   description: 'Add one line to one of the owner\'s own lists, such as "shopping" or "to do".',
   schema: z.strictObject({ list: z.string().trim().min(1).max(40).default("to do"), text: z.string().trim().min(1).max(300) }),
   level: "direct",

@@ -178,9 +178,9 @@ export class Approvals {
     const set = this.#core.db.get<{ level: Level }>("SELECT level FROM levels WHERE action=?", action.name)?.level;
     return strictest(set ?? action.level, action.min, action.levelFor?.(args), floor);
   }
-  levels(): { action: string; description: string; level: Level; usual: Level; min: Level }[] {
+  levels(): { action: string; label: string; description: string; level: Level; usual: Level; min: Level }[] {
     const set = new Map(this.#core.db.all<{ action: string; level: Level }>("SELECT * FROM levels").map((row) => [row.action, row.level]));
-    return this.#core.actions.all().map((a) => ({ action: a.name, description: a.description, level: strictest(set.get(a.name) ?? a.level, a.min), usual: a.level, min: a.min }));
+    return this.#core.actions.all().map((a) => ({ action: a.name, label: a.label ?? a.name, description: a.description, level: strictest(set.get(a.name) ?? a.level, a.min), usual: a.level, min: a.min }));
   }
   setLevel(name: string, level: Level): void {
     const action = this.#core.actions.get(name);

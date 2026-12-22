@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,13 +34,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role as SemanticRole
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -89,7 +95,7 @@ fun IconTap(path: String, label: String, onClick: () -> Unit, modifier: Modifier
 
 /** A row that opens or does something. */
 @Composable
-fun TapRow(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, detail: String? = null, start: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = { Glyph(Paths.chevron, 18.dp, Pi.colors.soft) }) {
+fun TapRow(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, detail: String? = null, start: (@Composable () -> Unit)? = null, lines: Int = Int.MAX_VALUE, end: (@Composable RowScope.() -> Unit)? = { Glyph(Paths.chevron, 18.dp, Pi.colors.soft) }) {
     Row(
         modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = SemanticRole.Button, onClick = onClick).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -97,7 +103,7 @@ fun TapRow(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, de
         start?.invoke()
         Column(Modifier.weight(1f)) {
             Text(title, style = Type.row)
-            if (detail != null) Text(detail, style = Type.note, color = Pi.colors.soft, modifier = Modifier.padding(top = 1.dp))
+            if (detail != null) Text(detail, style = Type.note, color = Pi.colors.soft, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
         }
         end?.invoke(this)
     }
@@ -148,3 +154,35 @@ fun Heading(text: String, modifier: Modifier = Modifier) = Text(text, style = Ty
 
 @Composable
 fun Space(width: Dp) = Box(Modifier.width(width))
+
+/** A place to write, with its name above it. */
+@Composable
+fun WriteBox(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "", long: Boolean = false, named: Boolean = true, keyboard: KeyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) {
+    Column(modifier.fillMaxWidth()) {
+        if (named) Text(label, style = Type.note, color = Pi.colors.soft, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+        BasicTextField(
+            value, onChange, Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Pi.colors.tile).semantics { contentDescription = label }, textStyle = Type.row.copy(color = Pi.colors.text, fontWeight = FontWeight(400), lineHeight = Type.body.lineHeight),
+            cursorBrush = SolidColor(Pi.colors.text), singleLine = !long, keyboardOptions = keyboard,
+        ) { field ->
+            // All of the box can be tapped, not only the line of text in it.
+            Box(Modifier.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 14.dp)) {
+                if (value.isEmpty()) Text(hint, style = Type.row.copy(fontWeight = FontWeight(400)), color = Pi.colors.soft)
+                field()
+            }
+        }
+    }
+}
+
+/** How long ago, the way a person says it. */
+fun ago(at: Long, now: Long): String {
+    val minutes = ((now - at) / 60_000).coerceAtLeast(0)
+    return when {
+        minutes < 1 -> "just now"
+        minutes == 1L -> "a minute ago"
+        minutes < 60 -> "$minutes minutes ago"
+        minutes < 120 -> "an hour ago"
+        minutes < 24 * 60 -> "${minutes / 60} hours ago"
+        minutes < 48 * 60 -> "yesterday"
+        else -> "${minutes / (24 * 60)} days ago"
+    }
+}

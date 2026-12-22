@@ -1,14 +1,25 @@
 package com.ryderdavid.pilauncher
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import android.os.Process
 import android.util.Log
+import com.ryderdavid.pilauncher.alerts.Alerts
 import com.ryderdavid.pilauncher.apps.Apps
 import com.ryderdavid.pilauncher.apps.Habits
 import com.ryderdavid.pilauncher.apps.PhoneApps
+import com.ryderdavid.pilauncher.pi.Client
+import com.ryderdavid.pilauncher.pi.Fingerprint
+import com.ryderdavid.pilauncher.pi.KeystoreLinks
+import com.ryderdavid.pilauncher.pi.Links
+import com.ryderdavid.pilauncher.pi.Mac
+import com.ryderdavid.pilauncher.pi.PhoneFingerprint
+import com.ryderdavid.pilauncher.pi.Store
 import com.ryderdavid.pilauncher.safe.CrashGuard
 import com.ryderdavid.pilauncher.safe.SafeActivity
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -53,10 +64,15 @@ class PiApp : Application() {
     }
 }
 
-class Parts(context: Context, apps: Apps? = null) {
+class Parts(context: Context, apps: Apps? = null, client: Client = Client(), links: Links? = null, fingerprint: Fingerprint? = null, io: CoroutineDispatcher = Dispatchers.IO) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val apps: Apps = apps ?: PhoneApps(context, scope).also { it.start() }
     val habits = Habits(context.getSharedPreferences("habits", Context.MODE_PRIVATE))
+
+    /** The screen in front, for Android's fingerprint window. */
+    var screen: Activity? = null
+    val mac = Mac(scope, Store(context), links ?: KeystoreLinks(context.getSharedPreferences("link", Context.MODE_PRIVATE)), client, fingerprint ?: PhoneFingerprint { screen }, Build.MODEL, io)
+    val alerts = Alerts(context, mac).also { alerts -> mac.onChange = alerts::follow }
 
     fun healthyAfter(guard: CrashGuard) = scope.launch { delay(CrashGuard.HEALTHY); guard.healthy() }
 }

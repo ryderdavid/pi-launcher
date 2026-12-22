@@ -12,6 +12,8 @@ export type ActionContext = { itemId: string; now: number; dataDir: string };
 
 export type Action<S extends z.ZodType = z.ZodType, R = any> = {
   name: string;
+  /** For the owner, in Settings: "Add to a list". */
+  label?: string;
   /** For Pi: what it does and when to use it. */
   description: string;
   schema: S;

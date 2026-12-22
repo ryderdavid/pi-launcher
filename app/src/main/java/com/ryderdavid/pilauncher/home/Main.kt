@@ -3,6 +3,7 @@ package com.ryderdavid.pilauncher.home
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -61,20 +62,21 @@ val WIDE = 600.dp
 data class MainState(val time: String, val date: String, val dock: List<AppEntry> = emptyList(), val apps: List<AppEntry> = emptyList(), /** Goes up each time Home is pressed. */ val homePresses: Int = 0)
 
 @Immutable
-class MainActions(val open: (AppEntry) -> Unit = {}, val hold: (AppEntry) -> Unit = {}, val allApps: () -> Unit = {}, val search: () -> Unit = {})
+class MainActions(val open: (AppEntry) -> Unit = {}, val hold: (AppEntry) -> Unit = {}, val allApps: () -> Unit = {}, val search: () -> Unit = {}, val settings: () -> Unit = {})
 
 @Composable
-fun MainScreen(state: MainState, act: MainActions, modifier: Modifier = Modifier, cards: @Composable ColumnScope.() -> Unit = {}) = OnNight {
+fun MainScreen(state: MainState, act: MainActions, modifier: Modifier = Modifier, strip: @Composable (Modifier) -> Unit = {}, cards: @Composable ColumnScope.(roomy: Boolean) -> Unit = {}) = OnNight {
     // Home is where back ends. Without this, Android would close the home screen and start it again.
     BackHandler {}
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= WIDE
         val scroll = rememberScrollState()
         LaunchedEffect(state.homePresses) { if (state.homePresses > 0) scroll.animateScrollTo(0) }
-        Night(Modifier.fillMaxSize().swipeUp(act.allApps), wide) {
+        Night(Modifier.fillMaxSize().swipeUp(act.allApps).pointerInput(Unit) { detectTapGestures(onLongPress = { act.settings() }) }, wide) {
             if (wide) Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    Column(Modifier.weight(1f).verticalScroll(scroll)) { Clock(state, small = true); Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(9.dp), content = cards) }
+                    Column(Modifier.weight(1f).verticalScroll(scroll)) { Clock(state, small = true); Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(9.dp)) { cards(true) } }
+                    strip(Modifier.padding(top = 8.dp))
                     SearchBar(act, Modifier.padding(vertical = 11.dp))
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -84,10 +86,15 @@ fun MainScreen(state: MainState, act: MainActions, modifier: Modifier = Modifier
                     Dock(state.dock, act, Modifier.padding(vertical = 8.dp))
                 }
             } else Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Column(Modifier.weight(1f).verticalScroll(scroll)) {
-                    Clock(state, small = false)
-                    Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 9.dp), Arrangement.spacedBy(9.dp), content = cards)
+                // Cards rest just above the dock, near the thumb, and scroll once there are many.
+                BoxWithConstraints(Modifier.weight(1f)) {
+                    val room = maxHeight
+                    Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = room), Arrangement.SpaceBetween) {
+                        Clock(state, small = false)
+                        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 9.dp), Arrangement.spacedBy(9.dp)) { cards(false) }
+                    }
                 }
+                strip(Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
                 Dock(state.dock, act, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 SearchBar(act, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp))
             }

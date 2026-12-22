@@ -61,10 +61,10 @@ import com.ryderdavid.pilauncher.ui.TapRow
 import com.ryderdavid.pilauncher.ui.Type
 
 @Composable
-fun AppsScreen(apps: List<AppEntry>, open: (AppEntry) -> Unit, hold: (AppEntry) -> Unit, search: () -> Unit, close: () -> Unit, modifier: Modifier = Modifier, grid: LazyGridState = rememberLazyGridState()) = OnNight {
+fun AppsScreen(apps: List<AppEntry>, open: (AppEntry) -> Unit, hold: (AppEntry) -> Unit, search: () -> Unit, close: () -> Unit, modifier: Modifier = Modifier, settings: () -> Unit = {}, grid: LazyGridState = rememberLazyGridState()) = OnNight {
     BackHandler(onBack = close)
     Column(modifier.fillMaxSize().background(Ink.night).windowInsetsPadding(WindowInsets.safeDrawing)) {
-        PageHead("Apps", close, close = true) { IconTap(Paths.search, "Search", search) }
+        PageHead("Apps", close, close = true) { IconTap(Paths.sliders, "Settings", settings); IconTap(Paths.search, "Search", search) }
         LazyVerticalGrid(
             GridCells.Adaptive(82.dp), Modifier.weight(1f), grid, PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),

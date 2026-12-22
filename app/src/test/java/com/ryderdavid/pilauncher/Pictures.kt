@@ -41,11 +41,12 @@ fun ComposeContentTestRule.photograph(screen: String, frame: Frame) = onRoot().c
 
 /**
  * True when some of the text can't be seen. Compose's own hasVisualOverflow also says yes for text
- * that is narrower than the room it was offered, so the real edges are measured here.
+ * that is narrower than the room it was offered, and centred lines are measured from the edge of that
+ * room. So each line's own width is compared here.
  */
 fun isCut(text: TextLayoutResult): Boolean {
     val last = text.lineCount - 1
-    return (0..last).any { text.isLineEllipsized(it) || text.getLineRight(it) > text.size.width + 1 } ||
+    return (0..last).any { text.isLineEllipsized(it) || text.getLineRight(it) - text.getLineLeft(it) > text.size.width + 1 } ||
         text.getLineBottom(last) > text.size.height + 1 || text.getLineEnd(last) < text.layoutInput.text.length
 }
 

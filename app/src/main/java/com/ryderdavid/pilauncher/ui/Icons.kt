@@ -46,7 +46,9 @@ enum class Role(val id: String, val title: String, val color: Color, val path: S
 @Composable
 fun RoleMark(role: Role, size: Dp = 30.dp, modifier: Modifier = Modifier) {
     val shape = remember(role) { PathParser().parsePathString(role.path).toPath().apply { fillType = PathFillType.EvenOdd } }
-    Box(modifier.size(size).background(role.color, CircleShape), Alignment.Center) {
+    // Pi's own dark mark would vanish on a dark page.
+    val back = if (role == Role.Pi && com.ryderdavid.pilauncher.ui.Pi.colors.dark) com.ryderdavid.pilauncher.ui.Pi.colors.tile else role.color
+    Box(modifier.size(size).background(back, CircleShape), Alignment.Center) {
         Canvas(Modifier.size(size * .68f)) {
             val k = this.size.width / 24f
             scale(k, k, pivot = androidx.compose.ui.geometry.Offset.Zero) { drawPath(shape, Color.White, style = Fill) }

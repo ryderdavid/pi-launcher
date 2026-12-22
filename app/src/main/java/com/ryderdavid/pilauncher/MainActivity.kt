@@ -1,14 +1,23 @@
 package com.ryderdavid.pilauncher
 
+import android.Manifest
+import android.app.NotificationManager
+import android.app.TimePickerDialog
+import android.app.role.RoleManager
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
-import android.provider.Settings
+import android.provider.Settings as AndroidSettings
 import android.text.format.DateFormat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -22,7 +31,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.ryderdavid.pilauncher.alerts.Alerts
+import com.ryderdavid.pilauncher.alerts.Pushes
 import com.ryderdavid.pilauncher.apps.AppEntry
 import com.ryderdavid.pilauncher.apps.Habits
 import com.ryderdavid.pilauncher.apps.Search
@@ -32,16 +47,37 @@ import com.ryderdavid.pilauncher.home.MainActions
 import com.ryderdavid.pilauncher.home.MainScreen
 import com.ryderdavid.pilauncher.home.MainState
 import com.ryderdavid.pilauncher.home.SearchScreen
+import com.ryderdavid.pilauncher.now.ConnectPage
+import com.ryderdavid.pilauncher.now.DonePage
+import com.ryderdavid.pilauncher.now.EntryPage
+import com.ryderdavid.pilauncher.now.NoticeStrip
+import com.ryderdavid.pilauncher.now.NowActions
+import com.ryderdavid.pilauncher.now.NowCards
+import com.ryderdavid.pilauncher.now.SettingsActions
+import com.ryderdavid.pilauncher.now.SettingsPage
+import com.ryderdavid.pilauncher.pi.Contact
+import com.ryderdavid.pilauncher.pi.Level
+import com.ryderdavid.pilauncher.pi.Notice
+import com.ryderdavid.pilauncher.pi.Now
+import com.ryderdavid.pilauncher.pi.Pairing
 import com.ryderdavid.pilauncher.safe.SafeActivity
 import com.ryderdavid.pilauncher.ui.LocalApps
 import com.ryderdavid.pilauncher.ui.PiTheme
-import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var homePresses by mutableIntStateOf(0)
+    /** A place to go that came from outside: a notification, a link or Android's own settings. */
+    private var asked by mutableStateOf<String?>(null)
+    private val parts by lazy { (application as PiApp).parts }
+    private var ready = false
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) { parts.scope.launch { parts.mac.hurry() } }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,47 +87,107 @@ class MainActivity : ComponentActivity() {
             finish()
             return
         }
+        ready = true
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
-        setContent { PiTheme { CompositionLocalProvider(LocalApps provides app.parts.apps) { Home(app.parts, homePresses) } } }
+        if (savedInstanceState == null) asked = placeIn(intent)
+        Pushes.start(this, parts.mac)
+        setContent { PiTheme { CompositionLocalProvider(LocalApps provides app.parts.apps) { Home(app.parts, homePresses, asked) { asked = null } } } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == Intent.ACTION_MAIN) homePresses++
+        if (intent.action == Intent.ACTION_MAIN) homePresses++ else asked = placeIn(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!ready) return
+        parts.screen = this
+        parts.alerts.watching = true
+        parts.mac.follow()
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
+    }
+    override fun onStop() {
+        super.onStop()
+        if (!ready) return
+        if (parts.screen === this) parts.screen = null
+        parts.alerts.watching = false
+        parts.mac.rest()
+        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
+    }
+
+    private fun placeIn(intent: Intent): String? = when (intent.action) {
+        Alerts.OPEN -> intent.data?.schemeSpecificPart?.let { ENTRY + it }
+        Intent.ACTION_VIEW -> intent.data?.takeIf { it.scheme == "pilauncher" }?.let { "$CONNECT:$it" }
+        Intent.ACTION_APPLICATION_PREFERENCES -> SETTINGS
+        else -> null
     }
 }
 
-private enum class Screen { Main, Apps, Search }
+// Places, as text, so they survive everything Android does to a screen.
+private const val MAIN = "main"
+private const val APPS = "apps"
+private const val SEARCH = "search"
+private const val DONE = "done"
+private const val SETTINGS = "settings"
+private const val CONNECT = "connect"
+private const val ENTRY = "entry:"
 
 @Composable
-private fun Home(parts: Parts, homePresses: Int) {
-    var screen by rememberSaveable { mutableStateOf(Screen.Main) }
+private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Unit) {
+    var path by rememberSaveable { mutableStateOf(listOf(MAIN)) }
+    val place = path.last()
+    val go = { to: String -> if (path.last() != to) path = path + to }
+    val back = { if (path.size > 1) path = path.dropLast(1) }
     var typed by rememberSaveable { mutableStateOf("") }
     var held by remember { mutableStateOf<AppEntry?>(null) }
-    LaunchedEffect(homePresses) { if (homePresses > 0) { screen = Screen.Main; typed = ""; held = null } }
+    LaunchedEffect(homePresses) { if (homePresses > 0) { path = listOf(MAIN); typed = ""; held = null } }
+    LaunchedEffect(asked) { if (asked != null) { path = listOf(MAIN, asked); went() } }
 
     val apps by parts.apps.all.collectAsStateWithLifecycle()
     val dockIds by parts.habits.dock.collectAsStateWithLifecycle()
+    val now by parts.mac.now.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val dock = remember(apps, dockIds) { dockIds?.mapNotNull { id -> apps.firstOrNull { it.id == id } } ?: firstDock(context.packageManager, apps) }
     val open = { app: AppEntry ->
         if (parts.apps.open(app)) parts.habits.opened(app.id)
-        held = null; typed = ""; screen = Screen.Main
+        held = null; typed = ""; path = listOf(MAIN)
     }
-    val now = rememberMinute()
-    val clock = remember(now) {
+    val minute = rememberMinute()
+    val clock = remember(minute) {
         val pattern = if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm"
-        SimpleDateFormat(pattern, Locale.getDefault()).format(now) to SimpleDateFormat(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), Locale.getDefault()).format(now)
+        SimpleDateFormat(pattern, Locale.getDefault()).format(minute) to SimpleDateFormat(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), Locale.getDefault()).format(minute)
     }
-    BarIcons(light = screen != Screen.Search || isSystemInDarkTheme())
-    when (screen) {
-        Screen.Main -> MainScreen(MainState(clock.first, clock.second, dock, apps, homePresses), MainActions(open, { held = it }, { screen = Screen.Apps }, { screen = Screen.Search }))
-        Screen.Apps -> AppsScreen(apps, open, { held = it }, { screen = Screen.Search }, { screen = Screen.Main })
-        Screen.Search -> {
+    val mac = parts.mac
+    val act = remember(parts) {
+        NowActions(
+            connect = { go(CONNECT) }, open = { go(ENTRY + it.subject) },
+            yes = { entry, choice -> parts.scope.launch { if (mac.approve(entry, choice) && path.last() == ENTRY + entry.subject) back() } },
+            no = mac::decline, takeBack = { mac.takeBack(it.subject) }, undo = { mac.undo(it.id) }, stop = { mac.stop(it.id) },
+            settle = { item, answer -> parts.scope.launch { mac.settle(item, answer) } },
+            carryOn = { it.run?.let { run -> mac.carryOn(run.id) } }, stopRun = { it.run?.let { run -> mac.stopRun(run.id) } },
+            allDone = { go(DONE) }, hush = { mac.notice(null) },
+        )
+    }
+    BarIcons(light = place == MAIN || place == APPS || isSystemInDarkTheme())
+    when {
+        place == APPS -> AppsScreen(apps, open, { held = it }, { go(SEARCH) }, back, settings = { go(SETTINGS) })
+        place == SEARCH -> {
             val found = remember(typed, apps) { Search.find(apps, typed, { it.name }, { parts.habits.score(it.id) }).take(if (typed.isBlank()) 8 else 30) }
-            SearchScreen(typed, found, { typed = it }, open, { held = it }, { typed = ""; screen = Screen.Main })
+            SearchScreen(typed, found, { typed = it }, open, { held = it }, { typed = ""; back() })
         }
+        place == DONE -> DonePage(now, minute.time, act, back)
+        place == SETTINGS -> Settings(parts, now, minute.time, { go(CONNECT) }, back)
+        place.startsWith(CONNECT) -> Connect(parts, place.substringAfter("$CONNECT:", "").ifEmpty { null }, back)
+        place.startsWith(ENTRY) -> {
+            val entry = now.entries[place.removePrefix(ENTRY)]
+            if (entry == null) LaunchedEffect(place) { back() } else EntryPage(entry, now, minute.time, act, back)
+        }
+        else -> MainScreen(
+            MainState(clock.first, clock.second, dock, apps, homePresses), MainActions(open, { held = it }, { go(APPS) }, { go(SEARCH) }, { go(SETTINGS) }),
+            strip = { modifier -> now.notice?.let { NoticeStrip(it, act.hush, modifier) } },
+        ) { roomy -> NowCards(now, minute.time, act, roomy) }
     }
     held?.let { app ->
         val inDock = dock.any { it.id == app.id }
@@ -101,6 +197,64 @@ private fun Home(parts: Parts, homePresses: Int) {
             held = null
         }, { held = null })
     }
+}
+
+@Composable
+private fun Connect(parts: Parts, link: String?, close: () -> Unit) {
+    val context = LocalContext.current
+    var busy by remember { mutableStateOf(false) }
+    var problem by rememberSaveable { mutableStateOf<String?>(null) }
+    val alerts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { close() }
+    val connect = { text: String ->
+        busy = true; problem = null
+        parts.scope.launch {
+            when (val result = parts.mac.pair(text)) {
+                // The first moment at which an alert makes sense to be asked about.
+                Pairing.Done -> { parts.mac.notice(Notice("Connected to your Mac")); alerts.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                is Pairing.Failed -> problem = result.why
+            }
+            busy = false
+        }
+        Unit
+    }
+    ConnectPage(link?.let { hostOf(it) }, busy, problem, scan = {
+        problem = null
+        GmsBarcodeScanning.getClient(context, GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()).startScan()
+            .addOnSuccessListener { it.rawValue?.let(connect) }
+            .addOnFailureListener { problem = "The scanner couldn't open. Use the phone's camera on the code, or paste the link." }
+    }, use = { connect(it ?: link!!) }, close = close)
+}
+
+private fun hostOf(link: String) = Uri.parse(link).getQueryParameter("u")?.let { Uri.parse(it).host } ?: "an unknown address"
+
+@Composable
+private fun Settings(parts: Parts, now: Now, time: Long, connect: () -> Unit, close: () -> Unit) {
+    val context = LocalContext.current
+    val mac = parts.mac
+    var settings by remember { mutableStateOf<com.ryderdavid.pilauncher.pi.Settings?>(null) }
+    var levels by remember { mutableStateOf<List<Level>?>(null) }
+    LaunchedEffect(now.contact) { if (now.contact == Contact.Good) { settings = mac.settings(); levels = mac.levels() } }
+    val change = { next: com.ryderdavid.pilauncher.pi.Settings -> val before = settings; settings = next; parts.scope.launch { settings = mac.change(next) ?: before }; Unit }
+    val roles = remember { context.getSystemService(RoleManager::class.java) }
+    val shade = remember { context.getSystemService(NotificationManager::class.java) }
+    // Both can change in Android's own screens, so they are read again on return.
+    var looks by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { looks++; onPauseOrDispose {} }
+    val isHome = remember(looks) { roles.isRoleHeld(RoleManager.ROLE_HOME) }
+    val alertsOn = remember(looks) { shade.areNotificationsEnabled() }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { looks++ }
+    SettingsPage(
+        mac.paired?.let { Uri.parse(it.url).host }, now, settings, levels, alertsOn, isHome, BuildConfig.VERSION_NAME, time,
+        SettingsActions(
+            connect = connect, disconnect = { mac.disconnect(); close() }, quiet = { quiet -> settings?.let { change(it.copy(quiet = quiet)) } },
+            pickTime = { from, then -> TimePickerDialog(context, { _, h, m -> then("%02d:%02d".format(Locale.ROOT, h, m)) }, from.take(2).toInt(), from.takeLast(2).toInt(), DateFormat.is24HourFormat(context)).show() },
+            urgent = { action, on -> settings?.let { change(it.copy(urgent = if (on) it.urgent + action else it.urgent - action)) } },
+            level = { level, on -> val to = if (on) "direct" else "ask"; levels = levels?.map { if (it.action == level.action) it.copy(level = to) else it }; mac.setLevel(level.action, to) },
+            alerts = { ask.launch(Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)) },
+            homeApp = { ask.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME)) },
+        ),
+        close,
+    )
 }
 
 /** Status bar icons that can be read on what is behind them. */
@@ -123,7 +277,7 @@ private fun rememberMinute(): Date {
 /** Phone, messages, camera, browser and settings, whichever apps the owner uses for them. */
 private fun firstDock(packages: android.content.pm.PackageManager, apps: List<AppEntry>): List<AppEntry> = listOf(
     Intent(Intent.ACTION_DIAL), Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:")), Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
-    Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com")), Intent(Settings.ACTION_SETTINGS),
+    Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com")), Intent(AndroidSettings.ACTION_SETTINGS),
 ).mapNotNull { wanted ->
     val name = packages.resolveActivity(wanted, 0)?.activityInfo?.packageName
     apps.firstOrNull { it.packageName == name && !it.work }
