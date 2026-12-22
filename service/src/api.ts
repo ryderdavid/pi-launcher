@@ -153,6 +153,9 @@ export function buildApi(service: Service): FastifyInstance {
       waiting: approvals.list("pending").length, unknown: approvals.list("unknown").length,
     }));
 
+    scope.get("/v1/brief", () => service.brief.view());
+    scope.post("/v1/brief/look", (_request, reply) => reply.code(202).send({ run: service.brief.look() }));
+
     scope.get("/v1/jobs", () => jobs.list());
     scope.post("/v1/jobs", (request, reply) => reply.code(201).send(once(service, request, () => jobs.create(request.body))));
     scope.get<Id>("/v1/jobs/:id", (request) => ({ ...jobs.view(request.params.id), runs: runs.list({ job: request.params.id }) }));

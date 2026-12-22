@@ -89,4 +89,11 @@ CREATE TABLE events (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX events_run ON events(run_id, type);
 `,
+  `
+-- What the service found out itself about something proposed, such as who is in a conversation.
+ALTER TABLE items ADD COLUMN facts TEXT;
+-- Conversations in which mail, notes or the calendar were read, and the web addresses that came up in them.
+ALTER TABLE chats ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE links (chat_id TEXT NOT NULL REFERENCES chats(id), url TEXT NOT NULL, PRIMARY KEY (chat_id, url)) STRICT, WITHOUT ROWID;
+`,
 ];

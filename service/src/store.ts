@@ -29,7 +29,7 @@ export type CardRow = {
 export type ItemStatus = "pending" | "approved" | "executing" | "done" | "failed" | "unknown" | "skipped" | "undoing" | "undone";
 export type ItemRow = {
   id: string; run_id: string; card_id: string | null; position: number; action: string; args: string; level: Level; status: ItemStatus;
-  unknown_of: "do" | "undo" | null; reason: string | null; result: string | null; not_before: number | null; created_at: number; updated_at: number;
+  facts: string | null; unknown_of: "do" | "undo" | null; reason: string | null; result: string | null; not_before: number | null; created_at: number; updated_at: number;
 };
 export type JobRow = {
   id: string; title: string; role: string; work: Work; prompt: string; schedule: string; repeatable: number; minutes: number | null; turns: number | null;

@@ -1,0 +1,98 @@
+// A small client for one MCP server over HTTP. It knows the difference between "didn't happen" and "can't tell".
+import { UnknownOutcome } from "../actions/types.ts";
+
+/** The other side couldn't be asked at all. */
+export class Unreachable extends Error {}
+
+const NEVER_LEFT = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
+type Answer = { result?: any; error?: { code: number; message: string } };
+
+export class Mcp {
+  readonly #url: string;
+  readonly #key: string;
+  readonly #name: string;
+  readonly #timeoutMs: number;
+  #session: Promise<string | null> | undefined;
+  #id = 0;
+  constructor(name: string, url: string, key: string, timeoutMs = 25_000) {
+    this.#name = name;
+    this.#url = url;
+    this.#key = key;
+    this.#timeoutMs = timeoutMs;
+  }
+
+  read(tool: string, args: object, signal?: AbortSignal): Promise<any> {
+    return this.#call(tool, args, false, signal);
+  }
+  /** When the line drops after this was sent, nobody knows whether it happened, and it says so. */
+  write(tool: string, args: object): Promise<any> {
+    return this.#call(tool, args, true);
+  }
+
+  async #call(tool: string, args: object, writes: boolean, signal?: AbortSignal, again = true): Promise<any> {
+    const session = await this.#open();
+    const sent = await this.#post({ jsonrpc: "2.0", id: ++this.#id, method: "tools/call", params: { name: tool, arguments: args } }, session, writes, signal);
+    if (sent.status === 404 && session && again) {
+      // The session ran out before the call was looked at, so asking again is safe.
+      this.#session = undefined;
+      return this.#call(tool, args, writes, signal, false);
+    }
+    const { result, error } = this.#good(sent, writes);
+    if (error) {
+      if (writes && error.code === -32603) throw this.#unsure();
+      throw new Error(`${this.#name} said no: ${error.message.slice(0, 300)}`);
+    }
+    const text = result?.content?.find((part: any) => part.type === "text")?.text ?? "";
+    if (result?.isError) throw new Error(`${this.#name} said no: ${text.slice(0, 300)}`);
+    const found = result?.structuredContent ?? parse(text);
+    // Lists come wrapped in one place and bare in the other.
+    return found && Array.isArray(found.items) && Object.keys(found).length === 1 ? found.items : found;
+  }
+
+  #open(): Promise<string | null> {
+    this.#session ??= (async () => {
+      const hello = await this.#post({ jsonrpc: "2.0", id: ++this.#id, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "mcp-client", version: "1" } } }, null, false);
+      this.#good(hello, false);
+      if (hello.session) await this.#post({ jsonrpc: "2.0", method: "notifications/initialized" }, hello.session, false);
+      return hello.session;
+    })().catch((error) => {
+      this.#session = undefined;
+      throw error;
+    });
+    return this.#session;
+  }
+
+  async #post(body: object, session: string | null, writes: boolean, signal?: AbortSignal): Promise<{ status: number; session: string | null; text: string }> {
+    try {
+      const response = await fetch(this.#url, {
+        method: "POST", body: JSON.stringify(body), redirect: "error", signal: AbortSignal.any([AbortSignal.timeout(this.#timeoutMs), ...(signal ? [signal] : [])]),
+        headers: { authorization: `Bearer ${this.#key}`, "content-type": "application/json", accept: "application/json, text/event-stream", ...(session ? { "mcp-session-id": session } : {}) },
+      });
+      return { status: response.status, session: response.headers.get("mcp-session-id"), text: await response.text() };
+    } catch (error: any) {
+      if (signal?.aborted) throw new Error("Stopped.");
+      if (writes && !NEVER_LEFT.has(error?.cause?.code)) throw this.#unsure();
+      throw new Unreachable(`${this.#name} can't be reached.`);
+    }
+  }
+  #good({ status, text }: { status: number; text: string }, writes: boolean): Answer {
+    if (status === 401 || status === 403) throw new Unreachable(`${this.#name} no longer accepts the key on the Mac.`);
+    if (status === 429) throw new Unreachable(`${this.#name} is busy. Try again in a few minutes.`);
+    if (status >= 500) throw writes ? this.#unsure() : new Unreachable(`${this.#name} isn't working right now.`);
+    if (status >= 400) throw new Error(`${this.#name} refused this (${status}).`);
+    const answer = parse(/^data: (.*)$/m.exec(text)?.[1] ?? text);
+    if (!answer) throw writes ? this.#unsure() : new Unreachable(`${this.#name} gave an answer that can't be read.`);
+    return answer;
+  }
+  #unsure(): UnknownOutcome {
+    return new UnknownOutcome(`The line to ${this.#name} dropped partway.`);
+  }
+}
+
+function parse(text: string): any {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}

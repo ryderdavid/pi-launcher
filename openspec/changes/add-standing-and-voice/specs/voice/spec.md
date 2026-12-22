@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines speaking and listening.
+Defines speaking to Pi and hearing it answer, and what is never done by voice alone.
 
 ## ADDED Requirements
 

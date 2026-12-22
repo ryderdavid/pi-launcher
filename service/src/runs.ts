@@ -431,10 +431,30 @@ export class Runs {
     const parsed = tool.schema.safeParse(args);
     if (!parsed.success) return { text: `That doesn't fit: ${parsed.error.issues[0]!.message}`, failed: true };
     try {
-      return { text: await tool.run(parsed.data, { runId, role: live.role.name, signal: live.abort.signal }) };
+      const chat = this.#core.db.get<{ id: string; private: number }>("SELECT c.id, c.private FROM chats c JOIN conversations v ON v.chat_id=c.id WHERE v.id=?", live.run.conversation_id)!;
+      const address = tool.opens?.(parsed.data);
+      if (address && chat.private && !this.#seen(chat.id, address))
+        return { text: "Mail or other private things were read in this conversation, so only web addresses that were in them, or that the owner gave, can be opened here. Tell the owner the address you wanted, so they can ask about it in a new conversation.", failed: true };
+      const text = await tool.run(parsed.data, { runId, role: live.role.name, signal: live.abort.signal });
+      if (tool.private)
+        this.#core.db.tx(() => {
+          this.#core.db.run("UPDATE chats SET private=1 WHERE id=?", chat.id);
+          for (const url of addresses(text)) this.#core.db.run("INSERT OR IGNORE INTO links(chat_id,url) VALUES(?,?)", chat.id, url);
+        });
+      return { text };
     } catch (error) {
       return { text: message(error), failed: true };
     }
+  }
+
+  /** Something injected could have Pi put private text into an address. One that was there before can't hold any. */
+  #seen(chatId: string, address: string): boolean {
+    const [url] = addresses(address);
+    const { db } = this.#core;
+    if (!url) return false;
+    if (db.get("SELECT 1 FROM links WHERE chat_id=? AND url=?", chatId, url)) return true;
+    const own = db.all<{ text: string | null }>("SELECT CASE WHEN r.said IS NOT NULL THEN r.said WHEN r.kind IN ('owner','job') THEN r.prompt END text FROM runs r JOIN conversations v ON v.id=r.conversation_id WHERE v.chat_id=?", chatId);
+    return own.some(({ text }) => text && addresses(text).includes(url));
   }
 
   #pass(live: Live, args: unknown): ToolAnswer {
@@ -516,4 +536,15 @@ function startedAt(pid: number): string | null {
   } catch {
     return null;
   }
+}
+/** The web addresses in a text, all written the same way. */
+export function addresses(text: string): string[] {
+  const out = new Set<string>();
+  for (const [found] of text.matchAll(/https?:\/\/[^\s<>"'`|\\^{}]+/gi))
+    try {
+      const url = new URL(found.replace(/[).,;:!?\]]+$/, ""));
+      url.hash = "";
+      out.add(url.href);
+    } catch {}
+  return [...out];
 }

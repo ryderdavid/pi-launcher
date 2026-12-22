@@ -19,7 +19,13 @@ import { Feed } from "./feed.ts";
 import { Phones } from "./phones.ts";
 import { firebaseSender, Push, type Sender } from "./push.ts";
 import { type Role, Roles } from "./roles.ts";
-import { ROLES } from "./roster.ts";
+import { NEED_FASTMAIL, ROLES } from "./roster.ts";
+import { Brief } from "./brief.ts";
+import { calendarActions } from "./actions/calendar.ts";
+import { mailActions } from "./actions/mail.ts";
+import { Fastmail } from "./sources/fastmail.ts";
+import { Mcp } from "./sources/mcp.ts";
+import { mailTools } from "./tools/mail.ts";
 import { Runs } from "./runs.ts";
 import { type Tool, Tools } from "./tools/types.ts";
 import { showOnNow } from "./tools/now.ts";
@@ -49,6 +55,7 @@ export class Service {
   readonly phones: Phones;
   readonly feed: Feed;
   readonly chats: Chats;
+  readonly brief: Brief;
   readonly api: FastifyInstance;
   readonly #tickMs: number;
   #timer: NodeJS.Timeout | undefined;
@@ -58,10 +65,14 @@ export class Service {
   constructor(options: Options) {
     const { config } = options;
     for (const dir of [config.dataDir, config.agentDir, join(config.dataDir, "sessions")]) mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const roles = options.roles ?? ROLES;
+    const now = options.now ?? Date.now;
+    const { fastmail: mailKey } = options.keys ?? {};
+    const fastmail = new Fastmail(mailKey ? new Mcp("Fastmail", config.fastmailUrl, mailKey) : undefined, config.timeZone);
+    const here = (name: string) => fastmail.connected || !NEED_FASTMAIL.includes(name);
+    const roles = (options.roles ?? ROLES).map((role) => ({ ...role, tools: role.tools.filter(here), actions: role.actions.filter(here) }));
     this.core = {
-      config, keys: options.keys ?? {}, models: new Models(config.models), actions: new Actions([...(options.actions ?? [outboxAppend, listAdd]), jobCreate(() => this.jobs, config.timeZone, roles.map((role) => role.name))]), tools: new Tools([...(options.tools ?? [readPage]), showOnNow((role, news) => this.feed.tell(role, news)), showBlocks((run, blocks) => this.chats.show(run, blocks))]),
-      roles: new Roles(roles), log: options.log ?? createLog(), bus: newBus(), now: options.now ?? Date.now, checkProof: options.checkProof ?? ((proof, about) => this.phones.checkProof(proof, about)),
+      config, keys: options.keys ?? {}, models: new Models(config.models), actions: new Actions([...(options.actions ?? [outboxAppend, listAdd]), ...mailActions(fastmail), ...calendarActions(fastmail, config.timeZone), jobCreate(() => this.jobs, config.timeZone, roles.map((role) => role.name))]), tools: new Tools([...(options.tools ?? [readPage]), ...mailTools(fastmail, now, config.timeZone), showOnNow((role, news) => this.feed.tell(role, news)), showBlocks((run, blocks) => this.chats.show(run, blocks), (block) => this.brief.fill(block))]),
+      roles: new Roles(roles), log: options.log ?? createLog(), bus: newBus(), now, checkProof: options.checkProof ?? ((proof, about) => this.phones.checkProof(proof, about)),
       db: new Db(join(config.dataDir, "launcher.db")),
     };
     this.core.bus.setMaxListeners(0);
@@ -77,6 +88,7 @@ export class Service {
     this.phones = new Phones(this.core);
     this.chats = new Chats(this.core, this.runs);
     this.feed = new Feed(this.core, this.approvals, this.runs, (chat) => this.chats.watched(chat));
+    this.brief = new Brief(this.core, this.jobs, this.runs, this.approvals, fastmail);
     this.chats.watchedChanged = (chat) => this.feed.watchedChanged(chat);
     const push = new Push(this.core, this.phones, options.push ?? (config.firebaseFile ? firebaseSender(config.firebaseFile) : undefined), options.pushWaits);
     this.feed.wake = (subject, loud) => push.wake(subject, loud);
@@ -89,6 +101,7 @@ export class Service {
     this.approvals.recover();
     this.chats.recover();
     this.feed.recover();
+    this.brief.setUp();
     this.url = await this.api.listen({ host: "127.0.0.1", port: this.core.config.port });
     this.runs.url = this.url;
     this.core.log("started", { port: Number(new URL(this.url).port) });
@@ -100,6 +113,7 @@ export class Service {
   tick(): void {
     this.core.db.run("DELETE FROM requests WHERE at<?", this.core.now() - 2 * 86_400_000);
     this.approvals.expireOld();
+    this.approvals.due();
     this.jobs.tick();
     this.runs.pump();
     this.feed.tick();

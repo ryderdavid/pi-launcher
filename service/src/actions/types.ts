@@ -6,11 +6,11 @@ export const strictest = (...levels: (Level | undefined)[]): Level =>
   LEVELS[Math.max(...levels.map((level) => (level ? LEVELS.indexOf(level) : 0)))]!;
 
 /** What the owner sees. Written by the service from the real arguments, never by Pi. */
-export type Shown = { title: string; lines: string[]; verb: string };
+export type Shown = { title: string; lines: string[]; verb: string; /** What the owner should notice before saying yes. */ warn?: string[] };
 
-export type ActionContext = { itemId: string; now: number; dataDir: string };
+export type ActionContext = { itemId: string; now: number; dataDir: string; /** What `prepare` found. */ facts: unknown };
 
-export type Action<S extends z.ZodType = z.ZodType, R = any> = {
+export type Action<S extends z.ZodType = z.ZodType, R = any, F = any> = {
   name: string;
   /** For the owner, in Settings: "Add to a list". */
   label?: string;
@@ -22,17 +22,26 @@ export type Action<S extends z.ZodType = z.ZodType, R = any> = {
   min: Level;
   /** Some arguments are more serious than others, such as unlocking. */
   levelFor?: (args: z.infer<S>) => Level | undefined;
-  show: (args: z.infer<S>) => Shown;
+  /** What the service looks up itself when this is proposed or corrected, such as who is in a conversation. Shown to
+   *  the owner and covered by their yes. Pi can't fill it in. An error means the proposal can't be made. */
+  prepare?: (args: z.infer<S>) => Promise<F>;
+  show: (args: z.infer<S>, facts: F | null) => Shown;
   /** The text arguments the owner can correct on the card. */
   editable?: { key: string; label: string; long?: boolean }[];
   /** Looked at again just before acting. A sentence means: don't. */
   recheck?: (args: z.infer<S>, context: ActionContext) => string | undefined | Promise<string | undefined>;
   execute: (args: z.infer<S>, context: ActionContext) => R | Promise<R>;
   undo?: (args: z.infer<S>, result: R, context: ActionContext) => void | Promise<void>;
+  /** Some can't be undone with these arguments. */
+  canUndo?: (args: z.infer<S>, facts: F | null) => boolean;
   /** Direct without an undo is refused at start-up unless it says why that is safe. */
   safeWithoutUndo?: string;
-  /** The owner can stop it for this long after saying yes. */
-  delayMs?: number;
+  /** The owner can stop it for this long after saying yes, or after it was proposed when it doesn't ask. */
+  delayMs?: number | ((args: z.infer<S>, facts: F | null) => number);
+  /** After it was stopped, such as to keep the words. What it returns is shown. */
+  stopped?: (args: z.infer<S>, context: ActionContext) => string | Promise<string>;
+  /** Asks when nobody is there, until the owner chooses "Always do this". */
+  askUnattended?: boolean;
   expiresMs?: number;
 };
 
@@ -44,7 +53,7 @@ export class Actions {
   constructor(actions: Action[]) {
     for (const action of actions) {
       if (action.level === "direct" || action.min === "direct") {
-        if (!action.undo && !action.safeWithoutUndo) throw new Error(`Action ${action.name} can be direct but has no undo.`);
+        if (!action.undo && !(action.safeWithoutUndo && (action.delayMs || !action.askUnattended))) throw new Error(`Action ${action.name} can be direct but has no undo.`);
       }
       if (strictest(action.level, action.min) !== action.level) throw new Error(`Action ${action.name} starts below its own minimum.`);
       this.#all.set(action.name, action);
@@ -59,4 +68,4 @@ export class Actions {
 }
 
 /** For defining actions with their argument types intact. */
-export const action = <S extends z.ZodType, R>(definition: Action<S, R>): Action => definition as unknown as Action;
+export const action = <S extends z.ZodType, R, F>(definition: Action<S, R, F>): Action => definition as unknown as Action;

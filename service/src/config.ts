@@ -18,6 +18,8 @@ export const Config = z.strictObject({
   publicUrl: z.url().optional(),
   /** Lets the service wake phones through Firebase. Without it they catch up when opened. */
   firebaseFile: Path.optional(),
+  /** Where Fastmail answers. The key named "fastmail" in the keys file turns mail and calendar on. */
+  fastmailUrl: z.url().default("https://api.fastmail.com/mcp"),
   timeZone: z.string().default(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
   /** Pi processes at once. One place is kept for the owner. */
   workers: z.number().int().min(1).max(4).default(2),

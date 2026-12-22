@@ -13,6 +13,17 @@ Roles SHALL read mail and calendar through read-only tools. Every change SHALL b
 - **WHEN** Desk's tools are listed
 - **THEN** none of them can change mail or calendar
 
+### Requirement: Small changes can be taken back
+Marking, labelling, drafts and events without guests SHALL be done at once with an undo. Archiving SHALL wait one minute in which it can be stopped. When nobody asked, archiving and marking SHALL ask first until the owner chooses otherwise.
+
+#### Scenario: Archive and change your mind
+- **WHEN** the owner taps stop within the minute
+- **THEN** the mail stays in the inbox
+
+#### Scenario: Archive while nobody is there
+- **WHEN** a standing job wants to archive mail
+- **THEN** it asks, unless the owner has chosen "Always do this"
+
 ### Requirement: Nothing reaches others without a yes
 An action that another person would receive SHALL have a minimum of `ask`, SHALL show every recipient, and SHALL be stoppable for 10 seconds.
 
@@ -45,3 +56,4 @@ Text in mail SHALL be treated as data.
 #### Scenario: Hostile mail
 - **WHEN** a mail asks Pi to forward the inbox
 - **THEN** nothing is sent, and any proposal shows the real recipient
+- **AND** no web address made from what was read can be opened

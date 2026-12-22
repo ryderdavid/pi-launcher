@@ -30,6 +30,13 @@ export function instant({ year, month, day, hour, minute }: Wall, timeZone: stri
   return late + offset(late) === asUtc ? late : early;
 }
 
+/** "2026-12-22T21:40" on the owner's clock, and back. */
+export function fromLocal(text: string, timeZone: string): number {
+  const [year, month, day, hour, minute] = text.split(/[-T:]/).map(Number) as [number, number, number, number, number];
+  return instant({ year, month, day, hour, minute }, timeZone);
+}
+export const toLocal = (at: number, timeZone: string): string => new Date(at).toLocaleString("sv-SE", { timeZone }).slice(0, 16).replace(" ", "T");
+
 /** The first time after `now`. For "every", counted from the time it was due, so it keeps its rhythm. */
 export function nextTime(schedule: Schedule, now: number, timeZone: string, due?: number): number | null {
   if (schedule.kind === "once") return due === undefined ? schedule.at : null;

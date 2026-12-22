@@ -30,7 +30,7 @@ export type Decision = z.infer<typeof Decision>;
 
 export type ItemView = {
   id: string; run: string; card: string | null; action: string; args: unknown; level: Level; status: ItemStatus; unknownOf: string | null; reason: string | null;
-  title: string; lines: string[]; verb: string; canUndo: boolean; canStopUntil: number | null; edited: boolean; at: number;
+  title: string; lines: string[]; warn: string[]; verb: string; canUndo: boolean; canStopUntil: number | null; edited: boolean; at: number;
   /** What the owner can correct, and whether this kind may stop asking. */
   fields: { key: string; label: string; long: boolean; value: string }[]; canAlways: boolean;
   /** What a fingerprint must sign before this is tried again. */
@@ -110,27 +110,35 @@ export class Approvals {
     const parsed = Proposal.safeParse(input);
     if (!parsed.success) return misfit(`The call doesn't fit: ${firstIssue(parsed.error)}.`);
     const may = run.kind === "keep" ? ["job.create"] : role.actions;
-    const checked: { action: Action; args: unknown }[] = [];
+    const checked: { action: Action; args: unknown; facts: unknown }[] = [];
     for (const [i, item] of parsed.data.items.entries()) {
       const action = may.includes(item.action) ? this.#core.actions.get(item.action) : undefined;
       if (!action) return misfit(`Item ${i + 1}: "${item.action.slice(0, 60)}" is not an action you can propose. You can propose: ${may.join(", ") || "none"}.`);
       const args = action.schema.safeParse(item.args);
       if (!args.success) return misfit(`Item ${i + 1} (${action.name}): ${firstIssue(args.error)}.`);
-      checked.push({ action, args: args.data });
+      checked.push({ action, args: args.data, facts: null });
     }
+    // Looked up by the service, never taken from Pi.
+    for (const [i, item] of checked.entries())
+      try {
+        item.facts = (await item.action.prepare?.(item.args)) ?? null;
+      } catch (error) {
+        return { text: `Nothing was done. Item ${i + 1} (${item.action.name}): ${message(error)}`, failed: true };
+      }
 
     const saved = db.tx(() => {
       let direct = db.get<{ n: number }>("SELECT count(*) n FROM items WHERE run_id=? AND card_id IS NULL", run.id)!.n;
       let position = db.get<{ n: number }>("SELECT count(*) n FROM items WHERE run_id=?", run.id)!.n;
-      const items = checked.map(({ action, args }) => {
+      const items = checked.map(({ action, args, facts }) => {
         // The owner's tap on "Keep doing it" was the yes for one job, made from their words alone.
-        let level = run.kind === "keep" && position === 0 ? "direct" : this.levelOf(action, args, run.floor);
+        let level = run.kind === "keep" && position === 0 ? "direct" : this.levelOf(action, args, run.floor, unattended(run));
         if (level === "direct" && ++direct > config.limits.directPerRun) level = "ask";
         const id = newId("it");
+        const delay = delayOf(action, args, facts);
         const cardId = level === "direct" ? null : this.#collect(run, parsed.data.why, parsed.data.next ?? undefined, action);
-        const row = { id, run_id: run.id, card_id: cardId, position: position++, action: action.name, args: canonical(args), level, status: cardId ? "pending" : "approved", created_at: now(), updated_at: now() };
+        const row = { id, run_id: run.id, card_id: cardId, position: position++, action: action.name, args: canonical(args), facts: facts === null ? null : canonical(facts), level, status: cardId ? "pending" : "approved", not_before: cardId || !delay ? null : now() + delay, created_at: now(), updated_at: now() };
         db.insert("items", row);
-        return { id, action, args, level, cardId };
+        return { id, action, args, level, cardId, delay };
       });
       for (const cardId of new Set(items.map((i) => i.cardId))) if (cardId) this.#sign(cardId);
       return items;
@@ -140,6 +148,12 @@ export class Approvals {
     for (const item of saved) {
       if (item.cardId) {
         lines.push(`${item.action.name}: waiting for the owner.`);
+        continue;
+      }
+      if (item.delay) {
+        this.#later(item.delay, item.id);
+        this.#changed("item", item.id);
+        lines.push(`${item.action.name}: it will be done in ${Math.round(item.delay / 1000)} seconds, unless the owner stops it. There is nothing more to do.`);
         continue;
       }
       await this.#carryOut(item.id);
@@ -179,9 +193,9 @@ export class Approvals {
 
   // ---- Levels ----
 
-  levelOf(action: Action, args: unknown, floor: Level): Level {
+  levelOf(action: Action, args: unknown, floor: Level, alone = false): Level {
     const set = this.#core.db.get<{ level: Level }>("SELECT level FROM levels WHERE action=?", action.name)?.level;
-    return strictest(set ?? action.level, action.min, action.levelFor?.(args), floor);
+    return strictest(set ?? (alone && action.askUnattended ? strictest("ask", action.level) : action.level), action.min, action.levelFor?.(args), floor);
   }
   levels(): { action: string; label: string; description: string; level: Level; usual: Level; min: Level }[] {
     const set = new Map(this.#core.db.all<{ action: string; level: Level }>("SELECT * FROM levels").map((row) => [row.action, row.level]));
@@ -191,7 +205,8 @@ export class Approvals {
     const action = this.#core.actions.get(name);
     if (!action) throw new ServiceError(404, "no_action", "There is no such action.");
     if (LEVELS.indexOf(level) < LEVELS.indexOf(action.min)) throw new ServiceError(403, "below_minimum", `${name} can't go below "${action.min}".`);
-    if (level === action.level) this.#core.db.run("DELETE FROM levels WHERE action=?", name);
+    // "Direct" is kept for one that asks when nobody is there: the owner chose it.
+    if (level === action.level && !action.askUnattended) this.#core.db.run("DELETE FROM levels WHERE action=?", name);
     else this.#core.db.run("INSERT INTO levels(action,level) VALUES(?,?) ON CONFLICT(action) DO UPDATE SET level=excluded.level", name, level);
     this.#core.log("level_set", { action: name, level });
   }
@@ -221,7 +236,7 @@ export class Approvals {
       }
       for (const item of items) {
         const yes = chosen.has(item.id);
-        const delay = this.#action(item.action).delayMs;
+        const delay = delayOf(this.#action(item.action), JSON.parse(item.args), factsOf(item));
         db.update("items", item.id, { status: yes ? "approved" : "skipped", not_before: yes && delay ? now() + delay : null, updated_at: now() });
       }
       db.update("cards", cardId, { status: chosen.size ? "decided" : "declined", note: decision.note || null, decided_at: now() });
@@ -238,8 +253,18 @@ export class Approvals {
     return this.view(cardId);
   }
 
-  edit(cardId: string, input: { digest: string; item: string; args: unknown }): CardView {
+  async edit(cardId: string, input: { digest: string; item: string; args: unknown }): Promise<CardView> {
     const { db, now } = this.#core;
+    const before = this.#items(cardId).find((i) => i.id === input.item);
+    const its = before && this.#action(before.action);
+    const fits = its?.prepare ? its.schema.safeParse(input.args) : undefined;
+    let facts: unknown = null;
+    if (fits?.success)
+      try {
+        facts = (await its!.prepare!(fits.data)) ?? null;
+      } catch (error) {
+        throw new ServiceError(502, "not_checked", `${message(error)} Your words are still here, so try again in a moment.`);
+      }
     db.tx(() => {
       const card = this.#card(cardId);
       if (card.digest !== input.digest) throw new ServiceError(409, "card_changed", "This card has changed since you saw it.", { card: this.view(cardId) });
@@ -253,7 +278,7 @@ export class Approvals {
       const version = db.get<{ n: number }>("SELECT count(*) n FROM item_versions WHERE item_id=?", item.id)!.n + 1;
       db.insert("item_versions", { item_id: item.id, version, args: item.args, level: item.level, digest: card.digest, at: now() });
       // An item on a card asks, whatever its action's usual level is.
-      db.update("items", item.id, { args: canonical(args.data), level: strictest("ask", this.levelOf(action, args.data, run.floor)), updated_at: now() });
+      db.update("items", item.id, { args: canonical(args.data), facts: facts === null ? null : canonical(facts), level: strictest("ask", this.levelOf(action, args.data, run.floor, unattended(run))), updated_at: now() });
       db.run("UPDATE cards SET version=version+1 WHERE id=?", cardId);
       this.#sign(cardId);
     });
@@ -262,15 +287,28 @@ export class Approvals {
   }
 
   /** Stops an approved item that is still in its delay, such as a mail about to go. */
-  stop(itemId: string): ItemView {
+  async stop(itemId: string): Promise<ItemView> {
     const { db, now } = this.#core;
-    db.tx(() => {
+    const first = db.tx(() => {
       const item = this.#item(itemId);
       const stopped = db.run("UPDATE items SET status='skipped', reason='Stopped in time.', updated_at=? WHERE id=? AND status='approved' AND not_before>?", now(), itemId, now());
       if (!stopped && !(item.status === "skipped")) throw new ServiceError(409, "too_late", "It has already started.");
       if (stopped && item.card_id) this.#afterItems(item.card_id);
+      return stopped === 1;
     });
     this.#changed("item", itemId);
+    const item = this.#item(itemId);
+    const action = this.#action(item.action);
+    if (first && action.stopped) {
+      const after = (async () => {
+        const reason = await Promise.resolve(action.stopped!(JSON.parse(item.args), this.#context(item))).catch(() => "Stopped in time. The words couldn't be saved as a draft, but they are still here.");
+        db.run("UPDATE items SET reason=?, updated_at=? WHERE id=? AND status='skipped'", reason, now(), itemId);
+        this.#changed("item", itemId);
+      })();
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([this.#track(after), new Promise((done) => (timer = setTimeout(done, 5000)))]);
+      clearTimeout(timer);
+    }
     return this.itemView(this.#item(itemId));
   }
 
@@ -278,9 +316,9 @@ export class Approvals {
     const { db, now } = this.#core;
     const item = this.#item(itemId);
     const action = this.#action(item.action);
-    if (!action.undo) throw new ServiceError(409, "no_undo", "This can't be undone.");
+    if (!action.undo || action.canUndo?.(JSON.parse(item.args), factsOf(item)) === false) throw new ServiceError(409, "no_undo", "This can't be undone.");
     if (item.status === "done" && db.run("UPDATE items SET status='undoing', updated_at=? WHERE id=? AND status='done'", now(), itemId)) {
-      await this.#track(this.#attempt(item, "undo", () => action.undo!(JSON.parse(item.args), item.result === null ? null : JSON.parse(item.result), this.#context(itemId))));
+      await this.#track(this.#attempt(item, "undo", () => action.undo!(JSON.parse(item.args), item.result === null ? null : JSON.parse(item.result), this.#context(item))));
     } else if (item.status !== "undone" && item.status !== "undoing") throw new ServiceError(409, "not_done", "There is nothing to undo.");
     return this.itemView(this.#item(itemId));
   }
@@ -350,7 +388,7 @@ export class Approvals {
     const args = JSON.parse(item.args);
     let stop: string | undefined;
     try {
-      stop = await action.recheck?.(args, this.#context(itemId));
+      stop = await action.recheck?.(args, this.#context(item));
     } catch (error) {
       stop = message(error);
     }
@@ -360,7 +398,7 @@ export class Approvals {
     }
     // Written and flushed first. Whoever changes this row owns the one attempt.
     if (!db.run("UPDATE items SET status='executing', updated_at=? WHERE id=? AND status='approved'", now(), itemId)) return;
-    await this.#attempt(item, "do", () => action.execute(args, this.#context(itemId)));
+    await this.#attempt(item, "do", () => action.execute(args, this.#context(item)));
   }
 
   async #attempt(item: ItemRow, what: "do" | "undo", act: () => unknown): Promise<void> {
@@ -409,12 +447,18 @@ export class Approvals {
         db.run("UPDATE items SET status='unknown', unknown_of='do', reason=?, updated_at=? WHERE status='executing'", reason, now()) +
         db.run("UPDATE items SET status='unknown', unknown_of='undo', reason=?, updated_at=? WHERE status='undoing'", reason, now());
       // Pi never heard about these, so it will ask again if they still matter.
-      db.run("UPDATE items SET status='skipped', reason='The service stopped before it began.', updated_at=? WHERE status='approved' AND card_id IS NULL", now());
+      db.run("UPDATE items SET status='skipped', reason='The service stopped before it began.', updated_at=? WHERE status='approved' AND card_id IS NULL AND not_before IS NULL", now());
       if (unknown) log("unknown_after_restart", { items: unknown });
     });
     for (const { card_id } of db.all<{ card_id: string }>("SELECT DISTINCT card_id FROM items WHERE status='approved' AND card_id IS NOT NULL")) void this.#work(card_id);
+    // These were only waiting for their time, and Pi was told they would be done.
+    for (const { id, not_before } of db.all<{ id: string; not_before: number }>("SELECT id, not_before FROM items WHERE status='approved' AND card_id IS NULL")) this.#later(Math.max(0, not_before - now()), id);
   }
 
+  /** Whose time came while the Mac was asleep and its timers stood still. */
+  due(): void {
+    for (const { id } of this.#core.db.all<{ id: string }>("SELECT id FROM items WHERE status='approved' AND not_before<=?", this.#core.now())) void this.#carryOut(id);
+  }
   expireOld(): void {
     const { db, now } = this.#core;
     for (const card of db.all<CardRow>("SELECT * FROM cards WHERE status='pending' AND expires_at<=?", now())) {
@@ -461,11 +505,14 @@ export class Approvals {
   itemView(item: ItemRow): ItemView {
     const action = this.#action(item.action);
     const args = JSON.parse(item.args);
-    const floor = this.#core.db.get<{ floor: Level }>("SELECT floor FROM runs WHERE id=?", item.run_id)!.floor;
-    const asksByChoice = this.levelOf(action, args, "direct") !== "direct";
+    const facts = factsOf(item);
+    const run = this.#core.db.get<RunRow>("SELECT * FROM runs WHERE id=?", item.run_id)!;
+    const { floor } = run;
+    const asksByChoice = this.levelOf(action, args, "direct", unattended(run)) !== "direct";
+    const { warn = [], ...shown } = action.show(args, facts);
     return {
-      id: item.id, run: item.run_id, card: item.card_id, action: item.action, args, level: item.level, status: item.status, unknownOf: item.unknown_of, reason: item.reason, ...action.show(args),
-      canUndo: item.status === "done" && action.undo !== undefined, canStopUntil: item.status === "approved" ? item.not_before : null,
+      id: item.id, run: item.run_id, card: item.card_id, action: item.action, args, level: item.level, status: item.status, unknownOf: item.unknown_of, reason: item.reason, ...shown, warn,
+      canUndo: item.status === "done" && action.undo !== undefined && action.canUndo?.(args, facts) !== false, canStopUntil: item.status === "approved" ? item.not_before : null,
       edited: this.#core.db.get("SELECT 1 FROM item_versions WHERE item_id=?", item.id) !== undefined, at: item.updated_at,
       fields: (action.editable ?? []).filter((field) => typeof args[field.key] === "string").map((field) => ({ ...field, long: field.long ?? false, value: args[field.key] })),
       canAlways: action.min === "direct" && asksByChoice && strictest(action.levelFor?.(args), floor) === "direct",
@@ -500,16 +547,21 @@ export class Approvals {
   /** The digest covers what the owner is shown: every action, its exact arguments, its level, and the next step. */
   #sign(cardId: string): void {
     const card = this.#card(cardId);
-    const items = this.#items(cardId).map(({ id, action, args, level }) => ({ id, action, args, level }));
+    const items = this.#items(cardId).map(({ id, action, args, level, facts }) => ({ id, action, args, level, ...(facts ? { facts } : {}) }));
     this.#core.db.update("cards", cardId, { digest: sha256(canonical({ id: cardId, version: card.version, next: card.next, items })) });
   }
-  #context(itemId: string) {
-    return { itemId, now: this.#core.now(), dataDir: this.#core.config.dataDir };
+  #context(item: ItemRow) {
+    return { itemId: item.id, now: this.#core.now(), dataDir: this.#core.config.dataDir, facts: factsOf(item) };
   }
   #changed(kind: "card" | "item", id: string): void {
     this.#core.bus.emit("change", { kind, id });
   }
 }
+
+const factsOf = (item: ItemRow): unknown => (item.facts ? JSON.parse(item.facts) : null);
+const delayOf = (action: Action, args: unknown, facts: unknown): number => (typeof action.delayMs === "function" ? action.delayMs(args, facts) : (action.delayMs ?? 0));
+/** Started by the clock, or by what came of that. Nobody was there to ask for it. */
+export const unattended = (run: RunRow): boolean => run.job_id !== null && run.kind !== "owner";
 
 export function firstIssue(error: z.ZodError): string {
   const issue = error.issues[0]!;

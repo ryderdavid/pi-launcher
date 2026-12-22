@@ -14,7 +14,7 @@ const KEEP_GONE = 30 * 86_400_000;
 export type Section = "needs" | "underway" | "done";
 export type Body = {
   section: Section; kind: "card" | "item" | "run" | "news"; role: string; title: string; detail: string | null;
-  card?: CardView; item?: ItemView; run?: Pick<RunView, "id" | "status" | "canContinue" | "startedAt"> & { chat: string }; progress?: number | null;
+  /** Opens the morning brief instead of its own page. */ brief?: true; card?: CardView; item?: ItemView; run?: Pick<RunView, "id" | "status" | "canContinue" | "startedAt"> & { chat: string }; progress?: number | null;
 };
 export type Entry = Body & { subject: string; version: number; at: number; /** "held" waits for the end of quiet hours. */ alert: Alert };
 type Alert = "none" | "held" | "sent";
@@ -74,6 +74,9 @@ export class Feed {
   #chatOf(run: { conversation_id: string }): string {
     return this.#core.db.get<ConversationRow>("SELECT * FROM conversations WHERE id=?", run.conversation_id)!.chat_id!;
   }
+  #isBrief(job: string | null): boolean {
+    return job !== null && job === this.#meta("brief_job");
+  }
   /** What the owner is looking at doesn't need a line on Now as well. Once seen, it is gone for good. */
   watchedChanged(chatId: string): void {
     const subject = `talk:${chatId}`;
@@ -104,7 +107,9 @@ export class Feed {
     const working = next !== null && (next.status === "queued" || next.status === "running");
     const is = (...status: string[]) => card.items.some((item) => status.includes(item.status));
     const title = card.items.length === 1 ? card.items[0]!.title : `${card.items.length} things to check`;
-    const base = { kind: "card" as const, role: card.role, title, card };
+    const brief = this.#isBrief(db.get<RunRow>("SELECT * FROM runs WHERE id=?", card.run)!.job_id);
+    const n = card.items.length;
+    const base = { kind: "card" as const, role: card.role, title: brief ? `${n === 1 ? "One small thing" : `${n} small things`} to clear` : title, card, ...(brief ? { brief: true as const } : {}) };
     if (card.status === "pending") return this.#put(`card:${id}`, { ...base, section: "needs", detail: card.fromPi.why });
     if (card.status === "expired") return this.#put(`card:${id}`, { ...base, section: "done", detail: "It expired. Nothing was done." });
     if (is("unknown")) return this.#put(`card:${id}`, { ...base, section: "needs", detail: "This may or may not have happened. Please check." });
@@ -123,6 +128,8 @@ export class Feed {
     const role = this.#core.db.get<RunRow>("SELECT * FROM runs WHERE id=?", item.run)!.role;
     const base = { kind: "item" as const, role, title: item.title, item };
     if (item.status === "unknown") this.#put(`item:${id}`, { ...base, section: "needs", detail: "This may or may not have happened. Please check." });
+    else if (item.status === "approved" && item.canStopUntil) this.#put(`item:${id}`, { ...base, section: "underway", detail: null });
+    else if (item.status === "skipped" && item.reason) this.#put(`item:${id}`, { ...base, section: "done", detail: item.reason });
     else if (item.status === "done" || item.status === "undone" || item.status === "failed") this.#put(`item:${id}`, { ...base, section: "done", detail: item.status === "failed" ? item.reason : item.status === "undone" ? "Undone" : "Done without asking" });
   }
 
@@ -139,7 +146,7 @@ export class Feed {
     const chat = this.#chatOf(row);
     const { title } = db.get<{ title: string }>("SELECT title FROM chats WHERE id=?", chat)!;
     const { status, canContinue, startedAt } = run;
-    const base = { kind: "run" as const, role: run.role, title: job?.title ?? title, run: { id: run.id, status, canContinue, startedAt, chat } };
+    const base = { kind: "run" as const, role: run.role, title: job?.title ?? title, ...(this.#isBrief(run.job) ? { brief: true as const } : {}), run: { id: run.id, status, canContinue, startedAt, chat } };
     if (status === "waiting") return this.#remove(subject); // Its card says it all.
     if (status === "queued") return this.#put(subject, { ...base, section: "underway", detail: row.reason ?? "Waiting for its turn" });
     if (status === "running") return this.#put(subject, { ...base, section: "underway", detail: "Working on it" });

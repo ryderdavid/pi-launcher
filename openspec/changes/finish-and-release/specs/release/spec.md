@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines what the owner receives.
+Defines what the owner receives: one app to install, with a way to update and a way back.
 
 ## ADDED Requirements
 
