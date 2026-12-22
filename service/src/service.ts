@@ -29,6 +29,8 @@ import { Fastmail } from "./sources/fastmail.ts";
 import { House } from "./sources/house.ts";
 import { Mcp } from "./sources/mcp.ts";
 import { Connected } from "./connected.ts";
+import { route } from "./chat/routing.ts";
+import { Widgets } from "./widgets.ts";
 import { Evenings } from "./evening.ts";
 import { houseAction } from "./actions/house.ts";
 import { houseTools } from "./tools/house.ts";
@@ -74,6 +76,7 @@ export class Service {
   readonly house: House;
   readonly evenings: Evenings;
   readonly connected: Connected;
+  readonly widgets: Widgets;
   readonly handsOff: () => boolean;
   readonly api: FastifyInstance;
   readonly #tickMs: number;
@@ -114,6 +117,8 @@ export class Service {
     this.approvals = new Approvals(this.core, ({ from, cardId, prompt }) => this.runs.followUp(from, cardId, prompt));
     this.runs.approvals = this.approvals;
     this.jobs = new Jobs(this.core, this.runs);
+    this.widgets = new Widgets(this.core, this.jobs, this.runs);
+    this.widgets.route = (question) => route(question, (name) => this.core.roles.get(name));
     this.evenings = new Evenings(this.core, this.house, this.jobs);
     this.phones = new Phones(this.core);
     this.chats = new Chats(this.core, this.runs);

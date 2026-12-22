@@ -48,6 +48,10 @@ export function without(said: string[], sources: { n: number; title: string; url
 export const keep = (request: string, role: string): string =>
   `The owner wants this done regularly, and has already said yes to that. Their words:\n${request}\n\nCall propose_action once with job.create: give it a short title, a request that is complete in itself, and a time. If they named no time, pick the one that suits it best. The role is "${role}" unless another fits clearly better. Then say in one short sentence what will happen and when.`;
 
+/** An answer that lives on the home screen and is worked out again without the owner there. */
+export const asWidget = (said: string[]): string =>
+  `This answer stands on the owner's home screen as a small widget, and is worked out again from time to time. They aren't here now, so don't ask anything, don't offer anything, and don't greet them.\n\nWhat they asked, in order:\n${said.map((s) => `- ${s}`).join("\n")}\n\nLook again at what is true now, and answer the last of these. Show it with one or two blocks when they fit, or in at most two short sentences. If nothing has changed, say how things stand.`;
+
 export const CARRY_ON = "You were stopped before you finished. Carry on from where you were. Don't repeat what is done.";
 
 export function startAgain(request: string, history: string, prompt: string): string {

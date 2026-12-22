@@ -12,6 +12,7 @@ import { changeSettings, Settings, settings } from "./settings.ts";
 import { HandsOff, Unreachable } from "./sources/mcp.ts";
 import { NO_MODEL } from "./local.ts";
 import { ServiceError, VERSION } from "./util.ts";
+import { NewWidget } from "./widgets.ts";
 
 const same = (a: string, b: string): boolean => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 export const bearer = (request: FastifyRequest): string => /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1] ?? "";
@@ -176,6 +177,15 @@ export function buildApi(service: Service): FastifyInstance {
     scope.get("/v1/days", () => service.brief.days());
     scope.get("/v1/brief", () => service.brief.view());
     scope.post("/v1/brief/look", (_request, reply) => reply.code(202).send({ run: service.brief.look() }));
+
+    const { widgets } = service;
+    scope.get<{ Querystring: { look?: string } }>("/v1/widgets", (request) => widgets.list(request.query.look === "true"));
+    scope.put<Id>("/v1/widgets/:id", (request) => widgets.add(check(z.string().regex(/^[\w-]{8,64}$/), request.params.id), check(NewWidget, request.body)));
+    scope.post<Id>("/v1/widgets/:id/again", (request, reply) => reply.code(202).send(widgets.again(request.params.id)));
+    scope.delete<Id>("/v1/widgets/:id", (request, reply) => {
+      widgets.remove(request.params.id);
+      return reply.code(204).send();
+    });
 
     scope.get("/v1/house/access", () => service.houseAccess());
     scope.get("/v1/house/evening", () => service.evenings.view());

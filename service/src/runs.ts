@@ -186,9 +186,11 @@ export class Runs {
     const saved = conversation.session_file;
     const isNew = run.kind === "job" || !db.get("SELECT 1 FROM runs WHERE conversation_id=? AND id!=? AND started_at IS NOT NULL", conversation.id, run.id);
     const reopen = !isNew && saved !== null && existsSync(saved);
-    const plain = run.kind !== "keep" && this.#handedOver(run) === 0;
+    // The answer of a widget only looks. It has no way to propose anything.
+    const looks = run.job_id !== null && db.get("SELECT 1 FROM widgets WHERE job_id=?", run.job_id) !== undefined;
+    const plain = !looks && run.kind !== "keep" && this.#handedOver(run) === 0;
     const waiting = run.lane === "talk" && plain ? this.#idle(role, run.work, (p) => (isNew ? p.conversation === null : p.conversation === conversation.id)) : undefined;
-    const proc = waiting ?? this.#open(role, run.work, routes, { sessionFile: reopen ? saved : null, plain, only: run.kind === "keep" ? ["job.create"] : null, canHandOver: this.#handedOver(run) < HANDOVERS });
+    const proc = waiting ?? this.#open(role, run.work, routes, { sessionFile: reopen ? saved : null, plain, only: run.kind === "keep" ? ["job.create"] : null, looks, canHandOver: !looks && this.#handedOver(run) < HANDOVERS });
     clearTimeout(proc.idle);
     proc.conversation = conversation.id;
     const live: Live = {
@@ -227,7 +229,7 @@ export class Runs {
     const role = this.#core.roles.get(roleName);
     const routes = role && !this.#closed && this.url ? this.#affordable(work) : [];
     if (!role || !routes.length || this.#idle(role, work, (p) => p.conversation === null)) return;
-    this.#rest(this.#open(role, work, routes, { sessionFile: null, plain: true, only: null, canHandOver: true }));
+    this.#rest(this.#open(role, work, routes, { sessionFile: null, plain: true, only: null, looks: false, canHandOver: true }));
   }
   /** Keeps one process waiting for a while, and lets go of any other that waits. */
   #rest(proc: Proc): void {
@@ -236,17 +238,17 @@ export class Runs {
     proc.idle = setTimeout(() => !proc.live && proc.child.kill("SIGKILL"), STAY_MS).unref();
   }
 
-  #open(role: Role, work: Work, routes: ModelDefinition[], how: { sessionFile: string | null; plain: boolean; only: string[] | null; canHandOver: boolean }): Proc {
+  #open(role: Role, work: Work, routes: ModelDefinition[], how: { sessionFile: string | null; plain: boolean; only: string[] | null; /** Reads and answers, and nothing else. */ looks: boolean; canHandOver: boolean }): Proc {
     const { config, now, log } = this.#core;
     const env: NodeJS.ProcessEnv = { HOME: config.agentDir, PI_OFFLINE: "1" };
     for (const name of PASSED_ON) if (process.env[name] !== undefined) env[name] = process.env[name];
     const sessions = join(config.dataDir, "sessions");
-    const specs: ToolSpec[] = (how.only ? [] : role.tools).map((name) => {
+    const specs: ToolSpec[] = (how.only ? [] : role.tools.filter((name) => !how.looks || name !== "show_on_now")).map((name) => {
       const tool = this.#core.tools.get(name);
       if (!tool) throw new Error(`Role ${role.name} lists the tool ${name}, which does not exist.`);
       return { name, description: tool.description, parameters: jsonSchema(tool.schema) };
     });
-    const actions = how.only ?? role.actions;
+    const actions = how.looks ? [] : (how.only ?? role.actions);
     if (actions.length) specs.push(this.approvals.toolFor(actions));
     const others = how.only || !how.canHandOver ? [] : (role.handsTo ?? []).map((name) => this.#core.roles.get(name)).filter((other) => other !== undefined);
     if (others.length) specs.push(handOverTool(others));
