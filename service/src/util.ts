@@ -34,3 +34,9 @@ export const sha256 = (text: string): string => createHash("sha256").update(text
 export const newSecret = (): string => randomBytes(32).toString("base64url");
 export const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 export const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+/** One line, cut at a length. */
+export const short = (text: string, most: number): string => {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length <= most ? line : `${line.slice(0, most - 1).trimEnd()}…`;
+};

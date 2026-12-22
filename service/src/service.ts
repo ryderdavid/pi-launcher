@@ -4,7 +4,10 @@ import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { Actions, type Action } from "./actions/types.ts";
 import { listAdd, outboxAppend } from "./actions/files.ts";
+import { jobCreate } from "./actions/jobs.ts";
 import { buildApi } from "./api.ts";
+import { showBlocks } from "./chat/blocks.ts";
+import { Chats } from "./chat/chats.ts";
 import { Approvals } from "./approvals.ts";
 import type { Config, Keys } from "./config.ts";
 import { type Core, newBus, type ProofCheck } from "./core.ts";
@@ -45,26 +48,36 @@ export class Service {
   readonly jobs: Jobs;
   readonly phones: Phones;
   readonly feed: Feed;
+  readonly chats: Chats;
   readonly api: FastifyInstance;
   readonly #tickMs: number;
   #timer: NodeJS.Timeout | undefined;
+  #stopped: Promise<void> | undefined;
   url = "";
 
   constructor(options: Options) {
     const { config } = options;
     for (const dir of [config.dataDir, config.agentDir, join(config.dataDir, "sessions")]) mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const roles = options.roles ?? ROLES;
     this.core = {
-      config, keys: options.keys ?? {}, models: new Models(config.models), actions: new Actions(options.actions ?? [outboxAppend, listAdd]), tools: new Tools([...(options.tools ?? [readPage]), showOnNow((role, news) => this.feed.tell(role, news))]),
-      roles: new Roles(options.roles ?? ROLES), log: options.log ?? createLog(), bus: newBus(), now: options.now ?? Date.now, checkProof: options.checkProof ?? ((proof, about) => this.phones.checkProof(proof, about)),
+      config, keys: options.keys ?? {}, models: new Models(config.models), actions: new Actions([...(options.actions ?? [outboxAppend, listAdd]), jobCreate(() => this.jobs, config.timeZone, roles.map((role) => role.name))]), tools: new Tools([...(options.tools ?? [readPage]), showOnNow((role, news) => this.feed.tell(role, news)), showBlocks((run, blocks) => this.chats.show(run, blocks))]),
+      roles: new Roles(roles), log: options.log ?? createLog(), bus: newBus(), now: options.now ?? Date.now, checkProof: options.checkProof ?? ((proof, about) => this.phones.checkProof(proof, about)),
       db: new Db(join(config.dataDir, "launcher.db")),
     };
     this.core.bus.setMaxListeners(0);
+    // A role with a name that doesn't exist would only show up when someone speaks to it.
+    for (const role of this.core.roles.all()) {
+      const missing = [...role.tools.filter((name) => !this.core.tools.get(name)), ...role.actions.filter((name) => !this.core.actions.get(name))];
+      if (missing.length) throw new Error(`Role ${role.name} names something that doesn't exist: ${missing.join(", ")}.`);
+    }
     this.runs = new Runs(this.core, options.processFile);
     this.approvals = new Approvals(this.core, ({ from, cardId, prompt }) => this.runs.followUp(from, cardId, prompt));
     this.runs.approvals = this.approvals;
     this.jobs = new Jobs(this.core, this.runs);
     this.phones = new Phones(this.core);
-    this.feed = new Feed(this.core, this.approvals, this.runs);
+    this.chats = new Chats(this.core, this.runs);
+    this.feed = new Feed(this.core, this.approvals, this.runs, (chat) => this.chats.watched(chat));
+    this.chats.watchedChanged = (chat) => this.feed.watchedChanged(chat);
     const push = new Push(this.core, this.phones, options.push ?? (config.firebaseFile ? firebaseSender(config.firebaseFile) : undefined), options.pushWaits);
     this.feed.wake = (subject, loud) => push.wake(subject, loud);
     this.api = buildApi(this);
@@ -74,6 +87,7 @@ export class Service {
   async start(): Promise<this> {
     this.runs.recover();
     this.approvals.recover();
+    this.chats.recover();
     this.feed.recover();
     this.url = await this.api.listen({ host: "127.0.0.1", port: this.core.config.port });
     this.runs.url = this.url;
@@ -91,10 +105,15 @@ export class Service {
     this.feed.tick();
   }
 
-  async stop(): Promise<void> {
+  /** Safe to call twice. */
+  stop(): Promise<void> {
+    return (this.#stopped ??= this.#stop());
+  }
+  async #stop(): Promise<void> {
     clearInterval(this.#timer);
     await this.runs.close();
     await this.approvals.close();
+    this.chats.close();
     this.feed.close();
     await this.api.close();
     this.core.db.close();

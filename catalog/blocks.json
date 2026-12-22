@@ -1,0 +1,946 @@
+{
+ "a2ui": "1.0",
+ "catalogId": "pi.launcher/v1",
+ "components": {
+  "Timeline": {
+   "about": "Things that happen in order, sized by time: a plan for tonight, a day.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "items": {
+      "minItems": 1,
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 60
+        },
+        "start": {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d$",
+         "description": "Local time, like 2026-12-22T21:40"
+        },
+        "end": {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d$",
+         "description": "Local time, like 2026-12-22T21:40"
+        },
+        "tone": {
+         "description": "Colour, by meaning",
+         "type": "string",
+         "enum": [
+          "plain",
+          "good",
+          "warm",
+          "alert",
+          "cool"
+         ]
+        }
+       },
+       "required": [
+        "label",
+        "start"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "Compare": {
+   "about": "Two to four options, ranked by what the owner weighs. Give each option a score from 0 to 100 for every want.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "wants": {
+      "minItems": 1,
+      "maxItems": 4,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 24
+        },
+        "weight": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 100
+        }
+       },
+       "required": [
+        "name",
+        "weight"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "options": {
+      "minItems": 2,
+      "maxItems": 4,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 40
+        },
+        "facts": {
+         "default": [],
+         "maxItems": 3,
+         "type": "array",
+         "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+         }
+        },
+        "scores": {
+         "minItems": 1,
+         "maxItems": 4,
+         "type": "array",
+         "items": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+         }
+        },
+        "why": {
+         "description": "One sentence, shown when this option is first",
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200
+        }
+       },
+       "required": [
+        "name",
+        "scores"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "button": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+       },
+       "say": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "description": "What the owner says to you by tapping it, in their words. {choice} becomes what is chosen in the block."
+       }
+      },
+      "required": [
+       "label",
+       "say"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "wants",
+     "options"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "Slots": {
+   "about": "Times to choose from.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "slots": {
+      "minItems": 2,
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 30
+      }
+     },
+     "button": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+       },
+       "say": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "description": "What the owner says to you by tapping it, in their words. {choice} becomes what is chosen in the block."
+       }
+      },
+      "required": [
+       "label",
+       "say"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "slots"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "Ticks": {
+   "about": "A list to tick off or choose from.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "items": {
+      "minItems": 1,
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 120
+        },
+        "done": {
+         "default": false,
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "text"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "button": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+       },
+       "say": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "description": "What the owner says to you by tapping it, in their words. {choice} becomes what is chosen in the block."
+       }
+      },
+      "required": [
+       "label",
+       "say"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "Ask": {
+   "about": "One yes or no question about what the owner wants. For doing something, call propose_action instead.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "effect": {
+      "description": "What a yes leads to",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+     },
+     "yes": {
+      "default": "Yes",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 24
+     },
+     "no": {
+      "default": "No",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 24
+     }
+    },
+    "required": [
+     "question"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "Trend": {
+   "about": "One number over time, with an optional limit.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "unit": {
+      "default": "",
+      "description": "Goes before the number for money, such as $, and after it otherwise",
+      "type": "string",
+      "maxLength": 6
+     },
+     "points": {
+      "minItems": 2,
+      "maxItems": 60,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 20
+        },
+        "value": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "label",
+        "value"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "limit": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 30
+       },
+       "value": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "label",
+       "value"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "points"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "Dial": {
+   "about": "One value to turn up or down, such as a temperature.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+     },
+     "value": {
+      "type": "number"
+     },
+     "min": {
+      "type": "number"
+     },
+     "max": {
+      "type": "number"
+     },
+     "step": {
+      "default": 1,
+      "type": "number",
+      "exclusiveMinimum": 0
+     },
+     "unit": {
+      "default": "",
+      "type": "string",
+      "maxLength": 6
+     },
+     "button": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+       },
+       "say": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "description": "What the owner says to you by tapping it, in their words. {choice} becomes what is chosen in the block."
+       }
+      },
+      "required": [
+       "label",
+       "say"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "title",
+     "value",
+     "min",
+     "max"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "Switches": {
+   "about": "Steps in a plan that the owner can turn on or off.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "items": {
+      "minItems": 1,
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 60
+        },
+        "on": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "label",
+        "on"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "button": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+       },
+       "say": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "description": "What the owner says to you by tapping it, in their words. {choice} becomes what is chosen in the block."
+       }
+      },
+      "required": [
+       "label",
+       "say"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "Draft": {
+   "about": "Words in the owner's name, which they can change before they go.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+     },
+     "button": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+       },
+       "say": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "description": "What the owner says to you by tapping it, in their words. {choice} becomes what is chosen in the block."
+       }
+      },
+      "required": [
+       "label",
+       "say"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "Progress": {
+   "about": "How far something is.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "done": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+     },
+     "of": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+     },
+     "detail": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "title",
+     "done",
+     "of"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "Pick": {
+   "about": "One choice of two to six, when it is a matter of taste.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "options": {
+      "minItems": 2,
+      "maxItems": 6,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 40
+        },
+        "detail": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 60
+        },
+        "colour": {
+         "type": "string",
+         "pattern": "^#[0-9a-fA-F]{6}$"
+        }
+       },
+       "required": [
+        "label"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "button": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+       },
+       "say": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "description": "What the owner says to you by tapping it, in their words. {choice} becomes what is chosen in the block."
+       }
+      },
+      "required": [
+       "label",
+       "say"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "options"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "Receipt": {
+   "about": "What was done, with a way back.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "item": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "item"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ "examples": [
+  {
+   "component": "Timeline",
+   "title": "Tonight",
+   "items": [
+    {
+     "label": "Cool down",
+     "start": "2026-12-22T20:45",
+     "end": "2026-12-22T21:40"
+    },
+    {
+     "label": "Hydrogen",
+     "start": "2026-12-22T21:40",
+     "end": "2026-12-23T00:00",
+     "tone": "alert"
+    },
+    {
+     "label": "Oxygen",
+     "start": "2026-12-23T00:00",
+     "end": "2026-12-23T02:00",
+     "tone": "cool"
+    }
+   ]
+  },
+  {
+   "component": "Timeline",
+   "title": "Thursday",
+   "items": [
+    {
+     "label": "Leave for the station",
+     "start": "2026-12-24T07:50"
+    },
+    {
+     "label": "Train to the coast",
+     "start": "2026-12-24T08:12",
+     "end": "2026-12-24T10:05",
+     "tone": "cool"
+    },
+    {
+     "label": "Lunch with the whole family at the harbour",
+     "start": "2026-12-24T12:30",
+     "end": "2026-12-24T14:00",
+     "tone": "warm"
+    }
+   ]
+  },
+  {
+   "component": "Compare",
+   "title": "Filter wheels",
+   "wants": [
+    {
+     "name": "Low price",
+     "weight": 30
+    },
+    {
+     "name": "Light",
+     "weight": 20
+    },
+    {
+     "name": "More slots",
+     "weight": 90
+    }
+   ],
+   "options": [
+    {
+     "name": "5 slot",
+     "facts": [
+      "$199",
+      "900 g"
+     ],
+     "scores": [
+      70,
+      45,
+      20
+     ],
+     "why": "The middle road: cheaper, with room for full-size filters."
+    },
+    {
+     "name": "7 slot",
+     "facts": [
+      "$279",
+      "1.1 kg"
+     ],
+     "scores": [
+      25,
+      25,
+      95
+     ],
+     "why": "You own six filters, and swapping them in the cold gets old fast."
+    },
+    {
+     "name": "8 slot mini",
+     "facts": [
+      "$179",
+      "500 g"
+     ],
+     "scores": [
+      85,
+      95,
+      45
+     ],
+     "why": "Lightest and cheapest, but you would need smaller filters."
+    }
+   ],
+   "button": {
+    "label": "Watch it for a sale",
+    "say": "Watch the price of the {choice} for me"
+   }
+  },
+  {
+   "component": "Slots",
+   "title": "Dentist",
+   "slots": [
+    "Fri 8:30",
+    "Fri 3:15",
+    "Wed 11:00",
+    "Mon 10:30"
+   ],
+   "button": {
+    "label": "Ask for this time",
+    "say": "Ask the dentist for {choice}"
+   }
+  },
+  {
+   "component": "Ticks",
+   "title": "Before you go",
+   "items": [
+    {
+     "text": "Reply to Priya",
+     "done": true
+    },
+    {
+     "text": "Nudge the vendor",
+     "done": true
+    },
+    {
+     "text": "Decline the webinar",
+     "done": false
+    }
+   ],
+   "button": {
+    "label": "Do the ticked ones",
+    "say": "Please do these: {choice}"
+   }
+  },
+  {
+   "component": "Ask",
+   "question": "Hold the $214 fare?",
+   "effect": "It stays yours until tomorrow at noon, for free.",
+   "yes": "Hold it",
+   "no": "No"
+  },
+  {
+   "component": "Trend",
+   "title": "Flight to Lisbon",
+   "unit": "$",
+   "points": [
+    {
+     "label": "Mon",
+     "value": 268
+    },
+    {
+     "label": "Tue",
+     "value": 255
+    },
+    {
+     "label": "Wed",
+     "value": 271
+    },
+    {
+     "label": "Thu",
+     "value": 240
+    },
+    {
+     "label": "Fri",
+     "value": 228
+    },
+    {
+     "label": "Sat",
+     "value": 214
+    }
+   ],
+   "limit": {
+    "label": "Your limit",
+    "value": 220
+   }
+  },
+  {
+   "component": "Dial",
+   "title": "Living room",
+   "value": 68,
+   "min": 60,
+   "max": 78,
+   "step": 1,
+   "unit": "°",
+   "button": {
+    "label": "Set it",
+    "say": "Set the living room to {choice}"
+   }
+  },
+  {
+   "component": "Switches",
+   "title": "Tonight",
+   "items": [
+    {
+     "label": "Dew heater on at 9:15",
+     "on": true
+    },
+    {
+     "label": "House lights off at 9:30",
+     "on": true
+    }
+   ],
+   "button": {
+    "label": "Schedule tonight",
+    "say": "Schedule these for tonight: {choice}"
+   }
+  },
+  {
+   "component": "Draft",
+   "to": "Dr. Okafor's office",
+   "text": "Could we move Thursday to Friday 8:30? Any time that morning would work for me too.",
+   "button": {
+    "label": "Send it",
+    "say": "Send this: {choice}"
+   }
+  },
+  {
+   "component": "Progress",
+   "title": "Two stops away",
+   "done": 8,
+   "of": 10,
+   "detail": "Should arrive around 4:20"
+  },
+  {
+   "component": "Pick",
+   "title": "Which colour for the hall?",
+   "options": [
+    {
+     "label": "Wine",
+     "detail": "Warm and dark",
+     "colour": "#7c1f2b"
+    },
+    {
+     "label": "Teal",
+     "detail": "Calm",
+     "colour": "#2f8d92"
+    },
+    {
+     "label": "Peach",
+     "detail": "Bright",
+     "colour": "#f3a071"
+    }
+   ],
+   "button": {
+    "label": "Go with it",
+    "say": "I like {choice} best"
+   }
+  },
+  {
+   "component": "Pick",
+   "options": [
+    {
+     "label": "Thai"
+    },
+    {
+     "label": "Pizza"
+    },
+    {
+     "label": "Something at home"
+    }
+   ]
+  },
+  {
+   "component": "Receipt",
+   "text": "Dentist moved to Friday 8:30",
+   "item": "it_example"
+  }
+ ]
+}

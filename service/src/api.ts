@@ -4,6 +4,7 @@ import fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import { LEVELS } from "./actions/types.ts";
 import { Decision } from "./approvals.ts";
+import { RunInput } from "./chat/chats.ts";
 import { Pairing } from "./phones.ts";
 import type { Service } from "./service.ts";
 import { changeSettings, Settings, settings } from "./settings.ts";
@@ -34,7 +35,7 @@ export function once<T>(service: Service, request: FastifyRequest, make: () => T
 type Id = { Params: { id: string } };
 
 export function buildApi(service: Service): FastifyInstance {
-  const api = fastify({ logger: false, bodyLimit: 1_000_000 });
+  const api = fastify({ logger: false, bodyLimit: 1_000_000, forceCloseConnections: true });
   const { core } = service;
 
   api.setErrorHandler((error: any, _request, reply) => {
@@ -79,7 +80,7 @@ export function buildApi(service: Service): FastifyInstance {
       if (!phone) throw new ServiceError(401, "unauthorized", "This phone is no longer connected. Connect it again to carry on.");
       request.phone = phone.id;
     });
-    const { jobs, runs, approvals, phones, feed } = service;
+    const { jobs, runs, approvals, phones, feed, chats } = service;
     /** For what only someone at the Mac may do. */
     const fromMac = (request: any) => {
       if (request.phone) throw new ServiceError(403, "mac_only", "This can only be done on the Mac.");
@@ -114,6 +115,35 @@ export function buildApi(service: Service): FastifyInstance {
       await feed.next(wait * 1000, gone.signal);
       return feed.since(since, known);
     });
+
+    // Live chat. A run starts with AG-UI's own input; following it is ours, because AG-UI can't rejoin a stream.
+    scope.post("/v1/chats/run", (request, reply) => {
+      const input = check(RunInput, request.body);
+      const started = chats.say(input);
+      if (!/event-stream/.test(request.headers.accept ?? "")) return reply.code(202).send(started);
+      reply.hijack();
+      chats.follow(started.chat, 0, reply.raw, started.run);
+    });
+    scope.get<{ Params: { id: string }; Querystring: { after?: string } }>("/v1/chats/:id/events", (request, reply) => {
+      const { after } = check(z.object({ after: z.coerce.number().int().min(0).default(0) }), request.query);
+      chats.view(request.params.id);
+      reply.hijack();
+      chats.follow(request.params.id, after, reply.raw);
+    });
+    scope.get("/v1/chats", () => chats.list());
+    scope.get<Id>("/v1/chats/:id", (request) => chats.view(request.params.id));
+    scope.post<Id>("/v1/chats/:id/role", (request, reply) => reply.code(202).send(chats.giveTo(request.params.id, check(z.strictObject({ role: z.string() }), request.body).role)));
+    scope.post<Id>("/v1/chats/:id/stop", (request) => {
+      chats.stop(request.params.id);
+      return chats.view(request.params.id);
+    });
+    // Sent when the bar opens, so the answer doesn't wait for a process to start.
+    scope.post("/v1/talk/warm", (request, reply) => {
+      const { chat } = check(z.strictObject({ chat: z.string().optional() }), request.body);
+      if (!chat) runs.warm("desk", "quick");
+      return reply.code(202).send({});
+    });
+    scope.get("/v1/roles", () => core.roles.all().map(({ name, title, about }) => ({ name, title, about })));
 
     scope.get("/v1/settings", () => settings(core));
     scope.patch("/v1/settings", (request) => changeSettings(core, check(Settings.partial(), request.body)));

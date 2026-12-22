@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { z } from "zod";
@@ -17,7 +17,8 @@ describe("role-isolation", () => {
     await world.run("x", { role: "scout" });
     await world.run("x", { role: "desk" });
     const names = world.model.asked.map((a) => a.body.tools.map((t: any) => t.function?.name ?? t.name).toSorted());
-    assert.deepEqual(names, [["propose_action", "read_page", "show_on_now"], ["propose_action", "show_on_now"]]);
+    assert.deepEqual(names, [["hand_over", "propose_action", "read_page", "show_blocks", "show_on_now"], ["hand_over", "propose_action", "show_blocks", "show_on_now"]]);
+    assert.equal(existsSync(join(world.sandbox.agent, "auth.json")), false, "keys are handed over in memory and never written down");
   });
 
   test("Action outside the role", async () => {

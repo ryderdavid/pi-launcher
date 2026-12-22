@@ -12,6 +12,7 @@ export const showOnNow = (tell: (role: string, news: News) => void): Tool =>
       title: z.string().trim().min(1).max(100), detail: z.string().trim().max(200).optional(),
       state: z.enum(["live", "done"]).describe("done when there is nothing more to wait for"), progress: z.number().min(0).max(1).optional(),
     }),
+    label: ({ title }) => `On Now: ${title}`,
     run: async (news, { role }) => {
       tell(role, news);
       return "Shown.";

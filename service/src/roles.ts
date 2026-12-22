@@ -15,6 +15,8 @@ export type Role = {
   actions: string[];
   /** Nothing this role proposes goes below this level. */
   floor: Level;
+  /** Roles it may pass work to. */
+  handsTo?: string[];
 };
 
 const RULES = `You are {title}, one of the assistants in the owner's phone launcher. You run on their Mac.

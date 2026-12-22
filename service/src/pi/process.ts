@@ -1,10 +1,10 @@
-// The Pi process. The service starts one for each run. It has only the tools it is given, and each of
+// The Pi process. The service starts one for each run, and keeps one open for talking. It has only the tools it is given, and each of
 // them is carried out by the service. It holds no files, no shell, no extensions and no skills.
 import { createInterface } from "node:readline";
 import {
-  createAgentSession, createExtensionRuntime, ModelRuntime, type ResourceLoader, SessionManager, SettingsManager, type ToolDefinition,
+  createAgentSession, createExtensionRuntime, type CreateModelRuntimeOptions, ModelRuntime, type ResourceLoader, SessionManager, SettingsManager, type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
-import { type FromPi, type Open, PROPOSE, type ToolAnswer, type ToPi } from "./protocol.ts";
+import { type FromPi, type Go, type Open, PROPOSE, type ToolAnswer, type ToPi } from "./protocol.ts";
 
 const send = (event: FromPi): void => void process.stdout.write(`${JSON.stringify(event)}\n`);
 const text = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -46,11 +46,22 @@ function resources(system: string): ResourceLoader {
   };
 }
 
+/**
+ * Keys come with "open" and stay in memory. Pi's usual store is a file with a lock on it, which every
+ * process would share, and a killed one can leave the lock behind.
+ */
+const nothingSaved: CreateModelRuntimeOptions["credentials"] = {
+  read: async () => undefined,
+  list: async () => [],
+  modify: async (_provider, change) => change(undefined),
+  delete: async () => {},
+};
+
 /** A failure that another route could avoid: no credit, no connection, or a host in trouble. */
 const isOurMistake = (error: string): boolean => /(?<!\d)(400|413|422)(?!\d)/.test(error) && !/credit|balance|quota|billing/i.test(error);
 
 async function open(init: Open) {
-  const runtime = await ModelRuntime.create({ authPath: `${init.agentDir}/auth.json`, modelsPath: null, allowModelNetwork: false, refreshOnCreate: false });
+  const runtime = await ModelRuntime.create({ credentials: nothingSaved, modelsPath: null, allowModelNetwork: false, refreshOnCreate: false });
   for (const provider of new Set(init.models.map((m) => m.provider))) {
     const models = init.models.filter((m) => m.provider === provider);
     runtime.registerProvider(provider, {
@@ -72,9 +83,10 @@ async function open(init: Open) {
   });
 
   let asked = false;
+  let runKey = "";
   const call = async (path: string, body: unknown, signal: AbortSignal | undefined): Promise<ToolAnswer> => {
     const response = await plainFetch(`${init.service}/run/${path}`, {
-      method: "POST", headers: { authorization: `Bearer ${init.runKey}`, "content-type": "application/json" }, body: JSON.stringify(body), signal: signal ?? null,
+      method: "POST", headers: { authorization: `Bearer ${runKey}`, "content-type": "application/json" }, body: JSON.stringify(body), signal: signal ?? null,
     });
     const answer: any = await response.json();
     if (!response.ok) throw new Error(answer.message ?? `The service answered ${response.status}.`);
@@ -184,7 +196,10 @@ async function open(init: Open) {
 
   return {
     session,
-    async go(prompt: string) {
+    async go({ prompt, runKey: key }: Go) {
+      asked = false;
+      lastError = null;
+      runKey = key;
       try {
         await session.prompt(prompt);
         await session.waitForIdle();
@@ -216,8 +231,8 @@ input.on("line", async (line) => {
       send({ t: "open_failed", reason: command.sessionFile && !(error instanceof TypeError) ? "session" : "other", error: text(error) });
     }
   } else if (command.t === "go") {
-    await opened!.go(command.prompt);
-    process.stdout.write("", () => process.exit(0));
+    await opened!.go(command);
+    if (!command.stay) process.stdout.write("", () => process.exit(0));
   } else if (command.t === "steer") await opened!.session.steer(command.text);
   else if (command.t === "abort") {
     // Stopped before it was ready: there is nothing to end tidily.

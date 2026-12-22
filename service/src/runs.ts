@@ -1,19 +1,21 @@
-// Starts one Pi process for each run, watches its limits and records how it ended.
+// Gives each run a Pi process, watches its limits and records how it ended. Work gets a new process
+// every time. Talk keeps its last one open for a while, so the next answer starts at once.
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { z } from "zod";
 import type { Approvals } from "./approvals.ts";
-import type { Level } from "./actions/types.ts";
+import { type Level, strictest } from "./actions/types.ts";
 import { type Core, dayOf } from "./core.ts";
 import { type ModelDefinition, routeName, type Work } from "./models.ts";
 import type { FromPi, Open, ToolAnswer, ToolSpec, ToPi } from "./pi/protocol.ts";
-import { PROPOSE } from "./pi/protocol.ts";
-import { CARRY_ON, outcomes, startAgain } from "./prompts.ts";
+import { HAND_OVER, PROPOSE } from "./pi/protocol.ts";
+import { CARRY_ON, handover, outcomes, startAgain } from "./prompts.ts";
 import { type Role, systemPrompt } from "./roles.ts";
-import type { CardRow, ConversationRow, ItemRow, JobRow, RunKind, RunRow, RunStatus } from "./store.ts";
+import type { CardRow, ConversationRow, ItemRow, JobRow, Lane, RunKind, RunRow, RunStatus } from "./store.ts";
 import { jsonSchema } from "./tools/types.ts";
-import { message, newId, newSecret, ServiceError } from "./util.ts";
+import { message, newId, newSecret, ServiceError, short } from "./util.ts";
 
 const PROCESS = new URL("./pi/process.ts", import.meta.url).pathname;
 const PACKAGE = realpathSync(new URL("..", import.meta.url).pathname);
@@ -21,13 +23,25 @@ const PACKAGE = realpathSync(new URL("..", import.meta.url).pathname);
 const PASSED_ON = ["PATH", "LANG", "TZ", "TMPDIR"];
 
 type NewRun = {
-  kind: RunKind; role: string; work: Work; prompt: string; jobId?: string | null; conversationId?: string; floor?: Level;
-  minutes?: number | null; turns?: number | null; cardId?: string; continues?: string; replaces?: string;
+  id?: string; kind: RunKind; role: string; work: Work; prompt: string; jobId?: string | null; conversationId?: string; floor?: Level; lane?: Lane;
+  minutes?: number | null; turns?: number | null; cardId?: string; continues?: string; replaces?: string; chatId?: string; said?: string | null; fromRun?: string | null; title?: string;
+};
+/** One Pi process. Its role, tools and conversation never change. */
+type Proc = {
+  child: ChildProcess; role: Role; work: Work; allowed: Set<string>; open: Open; conversation: string | null; sessionFile: string | null; ready: boolean; live: Live | null;
+  /** Nothing about it is special to one run, so another may use it. */
+  plain: boolean; bornAt: number; idle: NodeJS.Timeout | undefined; complaint: string; closed: Promise<void>;
 };
 type Live = {
-  run: RunRow; role: Role; child: ChildProcess; key: string; tools: Set<string>; stop: { status: RunStatus; reason: string } | null;
-  end: Extract<FromPi, { t: "end" }> | null; text: string; lastStop: string; misfits: number; heard: Set<string>; abort: AbortController; done: Promise<void>;
+  run: RunRow; role: Role; proc: Proc; key: string; prompt: string; tools: Set<string>; stop: { status: RunStatus; reason: string } | null; timer: NodeJS.Timeout | undefined;
+  end: Extract<FromPi, { t: "end" }> | null; text: string; lastStop: string; misfits: number; heard: Set<string>; abort: AbortController; handover: { to: string; request: string } | null;
 };
+/** How long a process waits for the owner's next words, and how old it may get: its idea of the time ages with it. */
+const STAY_MS = 10 * 60_000;
+const OLDEST_MS = 60 * 60_000;
+const TALKS = 2;
+/** Work can be passed on this many times, so roles can't send each other in circles. */
+const HANDOVERS = 2;
 
 export type RunView = {
   id: string; job: string | null; conversation: string; kind: RunKind; role: string; work: Work; status: RunStatus; reason: string | null; result: string | null;
@@ -43,6 +57,7 @@ export class Runs {
   /** Where Pi processes reach the service. Set once it is listening. */
   url = "";
   readonly #live = new Map<string, Live>();
+  readonly #procs = new Set<Proc>();
   readonly #processFile: string;
   #closed = false;
 
@@ -59,14 +74,20 @@ export class Runs {
     const role = this.#core.roles.get(input.role);
     if (!role) throw new ServiceError(400, "no_role", `There is no role "${input.role}".`);
     const { limits } = config;
-    const id = newId("run");
+    const id = input.id ?? newId("run");
     db.tx(() => {
       let conversationId = input.conversationId;
-      if (!conversationId) db.insert("conversations", { id: (conversationId = newId("conv")), role: role.name, created_at: now() });
+      if (!conversationId) {
+        let chatId = input.chatId;
+        if (!chatId) db.insert("chats", { id: (chatId = newId("chat")), title: input.title ?? short(input.said ?? input.prompt, 80), role: role.name, created_at: now(), updated_at: now() });
+        db.insert("conversations", { id: (conversationId = newId("conv")), role: role.name, created_at: now(), chat_id: chatId });
+      }
+      // What a conversation has once read stays in it, so it never becomes freer than it was.
+      const before = db.all<{ floor: Level }>("SELECT DISTINCT floor FROM runs WHERE conversation_id=?", conversationId).map((row) => row.floor);
       db.insert("runs", {
-        id, job_id: input.jobId ?? null, conversation_id: conversationId, kind: input.kind, lane: input.kind === "job" ? "schedule" : "owner", role: role.name, work: input.work,
-        prompt: input.prompt, floor: input.floor ?? role.floor, status: "queued", minutes: Math.min(input.minutes ?? limits.minutes, limits.maxMinutes),
-        turn_limit: Math.min(input.turns ?? limits.turns, limits.maxTurns), queued_at: now(), card_id: input.cardId, continues: input.continues, replaces: input.replaces,
+        id, job_id: input.jobId ?? null, conversation_id: conversationId, kind: input.kind, lane: input.lane ?? (input.kind === "job" ? "schedule" : "owner"), role: role.name, work: input.work,
+        prompt: input.prompt, floor: strictest(input.floor ?? role.floor, ...before), status: "queued", minutes: Math.min(input.minutes ?? limits.minutes, limits.maxMinutes),
+        turn_limit: Math.min(input.turns ?? limits.turns, limits.maxTurns), queued_at: now(), card_id: input.cardId, continues: input.continues, replaces: input.replaces, said: input.said, from_run: input.fromRun,
       });
     });
     this.#core.bus.emit("change", { kind: "run", id });
@@ -76,7 +97,7 @@ export class Runs {
 
   /** Used by approvals, inside the transaction that settles a card. */
   followUp(from: RunRow, cardId: string, prompt: string): string {
-    return this.add({ kind: "followup", role: from.role, work: from.work, prompt, jobId: from.job_id, conversationId: from.conversation_id, floor: from.floor, minutes: from.minutes, turns: from.turn_limit, cardId });
+    return this.add({ kind: "followup", role: from.role, work: from.work, prompt, jobId: from.job_id, conversationId: from.conversation_id, floor: from.floor, minutes: from.minutes, turns: from.turn_limit, cardId, fromRun: from.from_run, ...stays(from) });
   }
 
   /** Carries on a run that was cut off, with fresh limits. A second tap returns the same run. */
@@ -86,7 +107,7 @@ export class Runs {
     const already = db.get<{ id: string }>("SELECT id FROM runs WHERE continues=?", runId);
     if (already) return already.id;
     if (!CAN_CONTINUE.includes(run.status)) throw new ServiceError(409, "not_stopped", "This run wasn't cut off, so there is nothing to continue.");
-    return this.add({ kind: "continue", role: run.role, work: run.work, prompt: this.#wasHeard(run) ? CARRY_ON : run.prompt, jobId: run.job_id, conversationId: run.conversation_id, floor: run.floor, minutes: run.minutes, turns: run.turn_limit, continues: runId });
+    return this.add({ kind: run.kind === "keep" ? "keep" : "continue", role: run.role, work: run.work, prompt: this.#wasHeard(run) ? CARRY_ON : run.prompt, jobId: run.job_id, conversationId: run.conversation_id, floor: run.floor, minutes: run.minutes, turns: run.turn_limit, continues: runId, fromRun: run.from_run, ...stays(run) });
   }
 
   /** Whether this run's message is in the saved conversation. If not, Pi must be told it again. */
@@ -105,28 +126,32 @@ export class Runs {
   steer(runId: string, text: string): boolean {
     const live = this.#live.get(runId);
     if (!live || live.stop || live.end) return false;
-    this.#send(live.child, { t: "steer", text });
+    this.#send(live.proc.child, { t: "steer", text });
     return true;
   }
 
   // ---- Starting ----
 
-  /** Starts whatever may start now. One place is kept for the owner's own runs. */
+  /** Starts whatever may start now. One place is kept for the owner's own runs, and talk has its own. */
   pump(): void {
     if (this.#closed || !this.url) return;
     const { db, config } = this.#core;
     for (const run of db.all<RunRow>("SELECT * FROM runs WHERE status='queued' ORDER BY lane='schedule', queued_at, rowid")) {
       const live = [...this.#live.values()];
-      if (live.length >= config.workers) return;
-      if (run.lane === "schedule" && live.filter((l) => l.run.lane === "schedule").length >= Math.max(1, config.workers - 1)) continue;
       if (live.some((l) => l.run.conversation_id === run.conversation_id)) continue;
+      const working = live.filter((l) => l.run.lane !== "talk");
+      if (run.lane === "talk") {
+        if (live.length - working.length >= TALKS) continue;
+      } else if (working.length >= config.workers) continue;
+      else if (run.lane === "schedule" && working.filter((l) => l.run.lane === "schedule").length >= Math.max(1, config.workers - 1)) continue;
       const routes = this.#affordable(run.work);
       if (routes.length === 0) {
         const reason = `Today's spending limit of $${config.dailyCapUsd} is reached.`;
-        if (run.reason !== reason) {
-          db.update("runs", run.id, { reason });
-          this.#core.bus.emit("change", { kind: "run", id: run.id });
-        }
+        // Someone is waiting for an answer to talk, so they are told now.
+        if (run.lane === "talk") db.update("runs", run.id, { status: "capped", reason, ended_at: this.#core.now() });
+        else if (run.reason === reason) continue;
+        else db.update("runs", run.id, { reason });
+        this.#core.bus.emit("change", { kind: "run", id: run.id });
         continue;
       }
       this.#start(run, routes);
@@ -143,47 +168,94 @@ export class Runs {
   }
 
   #start(run: RunRow, routes: ModelDefinition[]): void {
-    const { db, config, now, log } = this.#core;
+    const { db, now, log } = this.#core;
     const role = this.#core.roles.get(run.role)!;
+    const conversation = db.get<ConversationRow>("SELECT * FROM conversations WHERE id=?", run.conversation_id)!;
+    const saved = conversation.session_file;
+    const isNew = run.kind === "job" || !db.get("SELECT 1 FROM runs WHERE conversation_id=? AND id!=? AND started_at IS NOT NULL", conversation.id, run.id);
+    const reopen = !isNew && saved !== null && existsSync(saved);
+    const plain = run.kind !== "keep" && this.#handedOver(run) === 0;
+    const waiting = run.lane === "talk" && plain ? this.#idle(role, run.work, (p) => (isNew ? p.conversation === null : p.conversation === conversation.id)) : undefined;
+    const proc = waiting ?? this.#open(role, run.work, routes, { sessionFile: reopen ? saved : null, plain, only: run.kind === "keep" ? ["job.create"] : null, canHandOver: this.#handedOver(run) < HANDOVERS });
+    clearTimeout(proc.idle);
+    proc.conversation = conversation.id;
+    const live: Live = {
+      run, role, proc, key: newSecret(), prompt: isNew || reopen || waiting ? run.prompt : this.#startAgain(run), tools: proc.allowed, stop: null, timer: undefined, end: null, text: "", lastStop: "", misfits: 0,
+      heard: new Set(), abort: new AbortController(), handover: null,
+    };
+    proc.live = live;
+    this.#live.set(run.id, live);
+    const { pid } = proc.child;
+    db.update("runs", run.id, { status: "running", reason: null, started_at: now(), pid: pid ?? null, pid_started: pid ? startedAt(pid) : null });
+    log("run_start", { run: run.id, kind: run.kind, role: run.role, work: run.work, ...(waiting ? { warm: true } : {}) });
+    this.#core.bus.emit("change", { kind: "run", id: run.id });
+    live.timer = setTimeout(() => this.#stop(live, "timed_out", `It reached its limit of ${run.minutes} minutes.`), run.minutes * 60_000);
+    if (proc.ready) this.#go(live);
+  }
+
+  #go(live: Live): void {
+    const { proc, run } = live;
+    if (proc.sessionFile) this.#core.db.update("conversations", run.conversation_id, { session_file: proc.sessionFile });
+    this.#send(proc.child, { t: "go", prompt: live.prompt, runKey: live.key, stay: run.lane === "talk" && proc.plain });
+  }
+
+  /** How many times this work was passed from one role to another. */
+  #handedOver(run: RunRow): number {
+    let passed = 0;
+    for (let from = run.from_run; from && passed < HANDOVERS; passed++) from = this.#core.db.get<RunRow>("SELECT * FROM runs WHERE id=?", from)?.from_run ?? null;
+    return passed;
+  }
+
+  #idle(role: Role, work: Work, fits: (proc: Proc) => boolean): Proc | undefined {
+    return [...this.#procs].find((p) => p.plain && !p.live && p.child.exitCode === null && !p.child.killed && p.role.name === role.name && p.work === work && Date.now() - p.bornAt < OLDEST_MS && fits(p));
+  }
+
+  /** The owner is about to speak: have a process ready for them. */
+  warm(roleName: string, work: Work): void {
+    const role = this.#core.roles.get(roleName);
+    const routes = role && !this.#closed && this.url ? this.#affordable(work) : [];
+    if (!role || !routes.length || this.#idle(role, work, (p) => p.conversation === null)) return;
+    this.#rest(this.#open(role, work, routes, { sessionFile: null, plain: true, only: null, canHandOver: true }));
+  }
+  /** Keeps one process waiting for a while, and lets go of any other that waits. */
+  #rest(proc: Proc): void {
+    for (const other of this.#procs) if (other !== proc && !other.live) other.child.kill("SIGKILL");
+    clearTimeout(proc.idle);
+    proc.idle = setTimeout(() => !proc.live && proc.child.kill("SIGKILL"), STAY_MS).unref();
+  }
+
+  #open(role: Role, work: Work, routes: ModelDefinition[], how: { sessionFile: string | null; plain: boolean; only: string[] | null; canHandOver: boolean }): Proc {
+    const { config, now, log } = this.#core;
     const env: NodeJS.ProcessEnv = { HOME: config.agentDir, PI_OFFLINE: "1" };
     for (const name of PASSED_ON) if (process.env[name] !== undefined) env[name] = process.env[name];
     const sessions = join(config.dataDir, "sessions");
-    // Node's own limits, on top of having no file or shell tools: it can read its code and its conversations, and nothing else.
-    const limits = ["--permission", "--allow-net", ...[PACKAGE, config.agentDir, sessions].map((d) => `--allow-fs-read=${d}`), ...[config.agentDir, sessions].map((d) => `--allow-fs-write=${d}`)];
-    const child = spawn(process.execPath, ["--disable-warning=SecurityWarning", ...limits, this.#processFile], { cwd: config.agentDir, env, stdio: ["pipe", "pipe", "pipe"] });
-    const live: Live = {
-      run, role, child, key: newSecret(), tools: new Set(role.tools), stop: null, end: null, text: "", lastStop: "", misfits: 0, heard: new Set(), abort: new AbortController(),
-      done: undefined as unknown as Promise<void>,
-    };
-    this.#live.set(run.id, live);
-    db.update("runs", run.id, { status: "running", reason: null, started_at: now(), pid: child.pid ?? null, pid_started: child.pid ? startedAt(child.pid) : null });
-    log("run_start", { run: run.id, kind: run.kind, role: run.role, work: run.work });
-    this.#core.bus.emit("change", { kind: "run", id: run.id });
-
-    const conversation = db.get<ConversationRow>("SELECT * FROM conversations WHERE id=?", run.conversation_id)!;
-    const saved = conversation.session_file;
-    const isNew = run.kind === "job" || (run.kind === "owner" && !db.get("SELECT 1 FROM runs WHERE conversation_id=? AND id!=? AND started_at IS NOT NULL", conversation.id, run.id));
-    const reopen = !isNew && saved !== null && existsSync(saved);
-    let prompt = isNew || reopen ? run.prompt : this.#startAgain(run);
-    const specs: ToolSpec[] = role.tools.map((name) => {
+    const specs: ToolSpec[] = (how.only ? [] : role.tools).map((name) => {
       const tool = this.#core.tools.get(name);
       if (!tool) throw new Error(`Role ${role.name} lists the tool ${name}, which does not exist.`);
       return { name, description: tool.description, parameters: jsonSchema(tool.schema) };
     });
-    if (role.actions.length) specs.push(this.approvals.toolFor(role));
+    const actions = how.only ?? role.actions;
+    if (actions.length) specs.push(this.approvals.toolFor(actions));
+    const others = how.only || !how.canHandOver ? [] : (role.handsTo ?? []).map((name) => this.#core.roles.get(name)).filter((other) => other !== undefined);
+    if (others.length) specs.push(handOverTool(others));
     const keys: Record<string, string> = {};
     for (const route of routes) if (route.key && this.#core.keys[route.key]) keys[route.provider] = this.#core.keys[route.key]!;
     const open: Open = {
-      t: "open", cwd: config.agentDir, agentDir: config.agentDir, sessionDir: sessions, sessionFile: reopen ? saved : null, system: systemPrompt(role, config.rolesDir, new Date(now()), config.timeZone),
-      tools: specs, models: routes, keys, thinking: this.#core.models.thinking(run.work), service: this.url, runKey: live.key,
+      t: "open", cwd: config.agentDir, agentDir: config.agentDir, sessionDir: sessions, sessionFile: how.sessionFile, system: systemPrompt(role, config.rolesDir, new Date(now()), config.timeZone),
+      tools: specs, models: routes, keys, thinking: this.#core.models.thinking(work), service: this.url,
     };
+    // Node's own limits, on top of having no file or shell tools: it can read its code and its conversations, and nothing else.
+    const limits = ["--permission", "--allow-net", ...[PACKAGE, config.agentDir, sessions].map((d) => `--allow-fs-read=${d}`), ...[config.agentDir, sessions].map((d) => `--allow-fs-write=${d}`)];
+    const child = spawn(process.execPath, ["--disable-warning=SecurityWarning", ...limits, this.#processFile], { cwd: config.agentDir, env, stdio: ["pipe", "pipe", "pipe"] });
+    const proc: Proc = {
+      child, role, work, allowed: new Set(specs.map((spec) => spec.name)), open, conversation: null, sessionFile: null, ready: false, live: null, plain: how.plain, bornAt: Date.now(), idle: undefined, complaint: "",
+      closed: undefined as unknown as Promise<void>,
+    };
+    this.#procs.add(proc);
     child.stdin!.on("error", () => {});
     this.#send(child, open);
-
     // A stream can hold model text, so its content stays out of the log.
-    let complaint = "";
-    child.stderr!.on("data", (chunk) => (complaint = (complaint + chunk).slice(-4000)));
-    const timer = setTimeout(() => this.#stop(live, "timed_out", `It reached its limit of ${run.minutes} minutes.`), run.minutes * 60_000);
+    child.stderr!.on("data", (chunk) => (proc.complaint = (proc.complaint + chunk).slice(-4000)));
     createInterface({ input: child.stdout! }).on("line", (line) => {
       let event: FromPi;
       try {
@@ -191,26 +263,44 @@ export class Runs {
       } catch {
         return;
       }
-      if (event.t === "open_failed" && event.reason === "session" && open.sessionFile) {
-        log("conversation_lost", { run: run.id });
-        prompt = this.#startAgain(run);
+      const { live } = proc;
+      if (event.t === "open_failed" && event.reason === "session" && open.sessionFile && live) {
+        log("conversation_lost", { run: live.run.id });
+        live.prompt = this.#startAgain(live.run);
         this.#send(child, Object.assign(open, { sessionFile: null }));
         return;
       }
-      this.#heard(live, event, () => this.#send(child, { t: "go", prompt }));
-      this.#core.bus.emit("run", run.id, event);
+      if (event.t === "opened") {
+        const extra = [...event.active, ...event.callable].find((name) => !proc.allowed.has(name));
+        if (extra && live) return this.#stop(live, "failed", `Pi was offered a tool it may not have: ${extra}. Nothing was sent to the model.`);
+        if (extra) return void child.kill("SIGKILL");
+        proc.ready = true;
+        proc.sessionFile = event.sessionFile;
+      }
+      if (!live) return;
+      this.#heard(live, event);
+      this.#core.bus.emit("run", live.run.id, event);
+      if (event.t === "end" && live.run.lane === "talk" && proc.plain) {
+        proc.live = null;
+        this.#rest(proc);
+        this.#ended(live, 0);
+      }
     });
-    live.done = new Promise((done) => {
+    proc.closed = new Promise((done) => {
       child.on("error", (error) => {
-        live.stop ??= { status: "failed", reason: `Pi could not start: ${message(error)}` };
+        if (proc.live) proc.live.stop ??= { status: "failed", reason: `Pi could not start: ${message(error)}` };
         if (child.pid === undefined) child.emit("close", null);
       });
       child.on("close", (code) => {
-        clearTimeout(timer);
-        this.#ended(live, code, complaint);
+        clearTimeout(proc.idle);
+        this.#procs.delete(proc);
+        const { live } = proc;
+        proc.live = null;
+        if (live) this.#ended(live, code);
         done();
       });
     });
+    return proc;
   }
 
   /** For a conversation that is gone: the original request and everything that is on record. */
@@ -226,17 +316,12 @@ export class Runs {
 
   // ---- Listening ----
 
-  #heard(live: Live, event: FromPi, go: () => void): void {
+  #heard(live: Live, event: FromPi): void {
     const { db, log, now, config } = this.#core;
     const { run } = live;
     switch (event.t) {
-      case "opened": {
-        const allowed = new Set([...live.tools, ...(live.role.actions.length ? [PROPOSE] : [])]);
-        const extra = [...event.active, ...event.callable].find((name) => !allowed.has(name));
-        if (extra) return this.#stop(live, "failed", `Pi was offered a tool it may not have: ${extra}. Nothing was sent to the model.`);
-        if (event.sessionFile) db.update("conversations", run.conversation_id, { session_file: event.sessionFile });
-        return go();
-      }
+      case "opened":
+        return this.#go(live);
       case "open_failed":
         return this.#stop(live, "failed", event.error);
       case "message": {
@@ -277,35 +362,46 @@ export class Runs {
     if (live.stop || live.end) return;
     live.stop = { status, reason };
     live.abort.abort();
-    this.#send(live.child, { t: "abort" });
-    setTimeout(() => live.child.kill("SIGKILL"), 2000).unref();
+    this.#send(live.proc.child, { t: "abort" });
+    setTimeout(() => live.proc.live === live && live.proc.child.kill("SIGKILL"), 2000).unref();
   }
   #send(child: ChildProcess, line: ToPi): void {
     child.stdin!.write(`${JSON.stringify(line)}\n`);
   }
 
-  #ended(live: Live, code: number | null, complaint: string): void {
+  #ended(live: Live, code: number | null): void {
     const { db, now, log, bus } = this.#core;
     const { run } = live;
     live.abort.abort();
+    clearTimeout(live.timer);
     this.#live.delete(run.id);
     // When the service itself is stopping, the next start sorts these out.
     if (this.#closed) return;
     const [status, reason]: [RunStatus, string | null] = live.stop
       ? [live.stop.status, live.stop.reason]
       : live.end?.outcome === "done" ? ["done", null]
-      : live.end?.outcome === "asked" ? ["waiting", null]
+      : live.end?.outcome === "asked" ? [live.handover ? "done" : "waiting", null]
       : live.end?.outcome === "aborted" ? ["stopped", "It was stopped."]
-      : ["failed", live.end?.error ?? `Pi stopped without an answer (code ${code}). ${complaint.split("\n").find((l) => /Error/.test(l)) ?? ""}`.trim()];
+      : ["failed", live.end?.error ?? `Pi stopped without an answer (code ${code}). ${live.proc.complaint.split("\n").find((l) => /Error/.test(l)) ?? ""}`.trim()];
     let card: string | undefined;
     db.tx(() => {
       card = this.approvals.publish(run.id);
       db.update("runs", run.id, { status: card ? "waiting" : status, reason: card ? null : reason, result: live.text || null, ended_at: now(), pid: null });
+      if (live.handover && !live.stop) this.#handOver(run, live.handover);
     });
     log("run_end", { run: run.id, status: card ? "waiting" : status, code });
     bus.emit("change", { kind: "run", id: run.id });
     if (card) bus.emit("change", { kind: "card", id: card });
     this.pump();
+  }
+
+  /** The other role sees this request and nothing else. It may have come from hostile text, so it always asks. */
+  #handOver(run: RunRow, { to, request }: { to: string; request: string }): void {
+    const { db, now } = this.#core;
+    const role = this.#core.roles.get(to)!;
+    const chatId = db.get<ConversationRow>("SELECT * FROM conversations WHERE id=?", run.conversation_id)!.chat_id!;
+    db.update("chats", chatId, { role: to, updated_at: now() });
+    this.add({ kind: "handover", role: to, work: role.work, prompt: handover(this.#core.roles.get(run.role)!.title, request), chatId, floor: "ask", jobId: run.job_id, fromRun: run.id, ...stays(run) });
   }
 
   // ---- What a Pi process may ask for ----
@@ -329,6 +425,7 @@ export class Runs {
   }
   async read(runId: string, name: string, args: unknown): Promise<ToolAnswer> {
     const live = this.#live.get(runId)!;
+    if (name === HAND_OVER && live.tools.has(name)) return this.#pass(live, args);
     const tool = live.tools.has(name) ? this.#core.tools.get(name) : undefined;
     if (!tool) throw new ServiceError(403, "no_tool", "This run doesn't have that tool.");
     const parsed = tool.schema.safeParse(args);
@@ -338,6 +435,14 @@ export class Runs {
     } catch (error) {
       return { text: message(error), failed: true };
     }
+  }
+
+  #pass(live: Live, args: unknown): ToolAnswer {
+    const parsed = HandOver.safeParse(args);
+    if (!parsed.success || !live.role.handsTo?.includes(parsed.data.to)) return { text: "That role can't take this. Nothing was handed over.", failed: true };
+    if (live.handover) return { text: "You have already handed this over. Do that one first.", failed: true };
+    live.handover = parsed.data;
+    return { text: "Handed over. Stop here: they carry on with the owner.", asked: true };
   }
 
   // ---- Restart ----
@@ -363,9 +468,9 @@ export class Runs {
 
   async close(): Promise<void> {
     this.#closed = true;
-    const live = [...this.#live.values()];
-    for (const l of live) l.child.kill("SIGKILL");
-    await Promise.all(live.map((l) => l.done));
+    const procs = [...this.#procs];
+    for (const proc of procs) proc.child.kill("SIGKILL");
+    await Promise.all(procs.map((proc) => proc.closed));
   }
 
   // ---- Reading ----
@@ -391,6 +496,18 @@ export class Runs {
     return run;
   }
 }
+
+const HandOver = z.strictObject({ to: z.string(), request: z.string().trim().min(1).max(1500) });
+const handOverTool = (others: Role[]): ToolSpec => ({
+  name: HAND_OVER,
+  description: `Give the rest of this to another assistant, when it needs something only they can do:\n${others.map((role) => `- ${role.name}: ${role.about}`).join("\n")}\nThey see only your request, so put every fact they need into it, such as names, dates, times and places.`,
+  parameters: {
+    type: "object", additionalProperties: false, required: ["to", "request"],
+    properties: { to: { type: "string", enum: others.map((role) => role.name) }, request: { type: "string", description: "What to do, in one to three sentences." } },
+  },
+});
+/** What follows from talk is talk too. */
+const stays = (run: RunRow): { lane?: Lane } => (run.lane === "talk" ? { lane: "talk" } : {});
 
 /** When a process started, or null when it is gone. Tells a leftover process from a reused number. */
 function startedAt(pid: number): string | null {

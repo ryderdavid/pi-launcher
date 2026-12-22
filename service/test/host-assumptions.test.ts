@@ -40,14 +40,14 @@ async function pi(prompt: string, sessionFile: string | null = null): Promise<Fr
   const events: FromPi[] = [];
   const open: Open = {
     t: "open", cwd: sandbox.root, agentDir: sandbox.agent, sessionDir: join(sandbox.data, "sessions"), sessionFile, system: "You are a test.",
-    tools: [tool(PROPOSE), tool("look")], thinking: "off", keys: { openrouter: "test" }, runKey: "k", service: `http://127.0.0.1:${(service.address() as AddressInfo).port}`,
+    tools: [tool(PROPOSE), tool("look")], thinking: "off", keys: { openrouter: "test" }, service: `http://127.0.0.1:${(service.address() as AddressInfo).port}`,
     models: [{ provider: "openrouter", id: "test/model-1", api: "openai-completions", baseUrl: model.url, free: false, contextWindow: 100_000, maxTokens: 1000, reasoning: false, input: ["text"], routing: { require_parameters: true } }],
   };
   child.stdin.write(`${JSON.stringify(open)}\n`);
   for await (const line of createInterface({ input: child.stdout })) {
     const event = JSON.parse(line) as FromPi;
     events.push(event);
-    if (event.t === "opened") child.stdin.write(`${JSON.stringify({ t: "go", prompt })}\n`);
+    if (event.t === "opened") child.stdin.write(`${JSON.stringify({ t: "go", prompt, runKey: "k", stay: false })}\n`);
     if (event.t === "open_failed") child.kill();
   }
   return events;
