@@ -67,8 +67,11 @@ def card(answer):
     (yes if answer else no).add(n)
     for again in range(4):
         a, b, c, d = button[0]; j.touch((a + c) // 2, (b + d) // 2); time.sleep(.5)
-        # The screen was read two seconds ago. If the card moved since, the tap opened it, and a person would see that and tap again.
-        seen = j.screen(); at = next((i for i, x in enumerate(seen) if re.search(f"note {n}", x[1])), None); button = find(seen, at)
+        # The screen was read two seconds ago. If the card moved since, the tap opened it instead of answering it. Only Now itself tells:
+        # as long as the card stands there, it has no answer. A screen that couldn't be read tells nothing.
+        j.home(); seen = []
+        while not any(x[1] == "Ask or open anything" for x in seen): seen = j.screen()
+        at = next((i for i, x in enumerate(seen) if re.search(f"note {n}$", x[1])), None); button = find(seen, at)
         if not button: return
         log("card", n, "had moved under the tap")
     stuck.append(f"card {n} took no answer")
@@ -114,6 +117,8 @@ try:
     for _ in range(8): time.sleep(5); calm()
     state = mac.say("state"); sent = state["sent"]
     twice = sorted({t for t in sent if sent.count(t) > 1}); missing = [n for n in yes if f"note {n}" not in sent]; wrong = [n for n in no if f"note {n}" in sent]
+    waiting = [c[0] for c in state["cards"] if c[1] == "pending"]
+    if waiting: bad.append(f"still waiting for an answer: {waiting}")
     if j.crashes(): bad.append(f"{j.crashes()} crashes: {j.shell('logcat -d -b crash')[:800]}")
     anr = j.shell("dumpsys activity processes").count(f"ANR in {j.APP}") + j.shell("logcat -d -b events").count(f"am_anr") * (f"am_anr" in j.shell("logcat -d -b events") and j.APP in "".join(l for l in j.shell("logcat -d -b events").splitlines() if "am_anr" in l))
     if anr: bad.append(f"it stopped answering {anr} times")
