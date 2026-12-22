@@ -49,7 +49,7 @@ export class World {
   async start(config: Partial<ConfigInput> = this.#config, options: Partial<Options> = this.#options): Promise<void> {
     this.#config = config;
     this.#options = options;
-    const parsed = parseConfig({ port: 0, token: TOKEN, dataDir: this.sandbox.data, agentDir: this.sandbox.agent, timeZone: "Europe/London", models: modelsFor(this.model.url), ...config });
+    const parsed = parseConfig({ port: 0, token: TOKEN, dataDir: this.sandbox.data, agentDir: this.sandbox.agent, timeZone: "Europe/London", models: modelsFor(this.model.url), search: null, ...config });
     this.service = await new Service({ config: parsed, keys: { openrouter: "k1", anthropic: "k2" }, now: this.now, log: createLog((line) => this.log.push(line)), tickMs: 1e6, ...options }).start();
   }
   async restart(config = this.#config, options = this.#options): Promise<void> {

@@ -8,6 +8,8 @@ export const strictest = (...levels: (Level | undefined)[]): Level =>
 /** What the owner sees. Written by the service from the real arguments, never by Pi. */
 export type Shown = { title: string; lines: string[]; verb: string; /** What the owner should notice before saying yes. */ warn?: string[] };
 
+export type Place = { title: string; start: number; end: number; allDay: boolean; /** The event it moves. */ moves?: string };
+
 export type ActionContext = { itemId: string; now: number; dataDir: string; /** What `prepare` found. */ facts: unknown };
 
 export type Action<S extends z.ZodType = z.ZodType, R = any, F = any> = {
@@ -26,6 +28,8 @@ export type Action<S extends z.ZodType = z.ZodType, R = any, F = any> = {
    *  the owner and covered by their yes. Pi can't fill it in. An error means the proposal can't be made. */
   prepare?: (args: z.infer<S>) => Promise<F>;
   show: (args: z.infer<S>, facts: F | null) => Shown;
+  /** Where it goes in the owner's day, so it can be shown and dropped there. */
+  place?: (args: z.infer<S>, facts: F | null) => Place | null;
   /** The text arguments the owner can correct on the card. */
   editable?: { key: string; label: string; long?: boolean }[];
   /** Looked at again just before acting. A sentence means: don't. */

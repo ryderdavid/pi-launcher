@@ -39,6 +39,7 @@ export function calendarActions(source: Fastmail, timeZone: string): Action[] {
       schema: New, level: "direct", min: "direct",
       prepare: async (e): Promise<AddFacts> => ({ clash: await inTheWay(e) }),
       show: (e, facts) => ({ title: `Add ${e.title}`, lines: [when(e), ...(e.where ? [e.where] : []), ...(e.note ? [e.note] : [])], warn: warn(facts?.clash), verb: "Add" }),
+      place: (e) => ({ title: e.title, ...span(e) }),
       editable: [{ key: "title", label: "Title" }, { key: "where", label: "Where" }],
       execute: (e) => source.addEvent(e),
       undo: (_e, made: { id: string | null }) => { if (!made.id) throw new Error("Fastmail didn't say which event it is. You can delete it in your calendar."); return source.removeEvent(made.id); },
@@ -48,6 +49,7 @@ export function calendarActions(source: Fastmail, timeZone: string): Action[] {
       schema: New.extend({ guests: z.array(Someone).min(1).max(30) }), level: "ask", min: "ask", delayMs: TO_STOP,
       prepare: async (e): Promise<AddFacts> => ({ clash: await inTheWay(e) }),
       show: (e, facts) => ({ title: `Invite people to ${e.title}`, lines: [when(e), `Goes to: ${e.guests.map(sayPerson).join(", ")}`, ...(e.where ? [e.where] : []), ...(e.note ? [e.note] : [])], warn: warn(facts?.clash), verb: "Invite" }),
+      place: (e) => ({ title: e.title, ...span(e) }),
       editable: [{ key: "title", label: "Title" }, { key: "where", label: "Where" }, { key: "note", label: "Note", long: true }],
       execute: (e) => source.addEvent(e),
     }),
@@ -70,6 +72,7 @@ export function calendarActions(source: Fastmail, timeZone: string): Action[] {
           lines: [...(moved ? [`From ${sayWhen(was, timeZone)}`, `To ${when(next)}`] : [when(next)]), ...(c.title ? [`New title: ${c.title}`] : []), ...(c.where !== undefined ? [`Where: ${c.where || "nowhere"}`] : []), ...(was.guests.length ? [`They will be told: ${was.guests.map(sayPerson).join(", ")}`] : [])],
         };
       },
+      place: (c, was: ChangeFacts | null) => (was ? { title: c.title ?? was.title, ...span(to(c, was)), moves: was.id } : null),
       recheck: async (c, { facts }) => {
         const was = facts as Was;
         const present = await find(c.event, c.was);

@@ -35,8 +35,8 @@ export type JobRow = {
   id: string; title: string; role: string; work: Work; prompt: string; schedule: string; repeatable: number; minutes: number | null; turns: number | null;
   enabled: number; next_due: number | null; created_at: number; deleted_at: number | null;
 };
-export type ConversationRow = { id: string; role: string; title: string | null; session_file: string | null; created_at: number; chat_id: string | null };
-export type ChatRow = { id: string; title: string; role: string; spoken: number; last_seq: number; created_at: number; updated_at: number };
+export type ConversationRow = { id: string; role: string; title: string | null; session_file: string | null; created_at: number; chat_id: string | null; /** What the owner doesn't count, as JSON. */ without: string | null };
+export type ChatRow = { id: string; title: string; role: string; spoken: number; last_seq: number; created_at: number; updated_at: number; /** Nothing proposed in it goes below this. */ floor: Level | null };
 
 /** An item that needs nothing more, from the owner or from the service. */
 export const settled = (status: ItemStatus): boolean => status === "done" || status === "failed" || status === "skipped" || status === "undone";

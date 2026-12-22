@@ -1,6 +1,6 @@
 // Pi proposes, the owner decides, the service acts. An action starts at most once.
 import { z } from "zod";
-import { type Action, LEVELS, type Level, strictest, UnknownOutcome } from "./actions/types.ts";
+import { type Action, LEVELS, type Level, type Place, strictest, UnknownOutcome } from "./actions/types.ts";
 import type { Core } from "./core.ts";
 import { jsonSchema } from "./tools/types.ts";
 import type { ToolAnswer, ToolSpec } from "./pi/protocol.ts";
@@ -31,6 +31,8 @@ export type Decision = z.infer<typeof Decision>;
 export type ItemView = {
   id: string; run: string; card: string | null; action: string; args: unknown; level: Level; status: ItemStatus; unknownOf: string | null; reason: string | null;
   title: string; lines: string[]; warn: string[]; verb: string; canUndo: boolean; canStopUntil: number | null; edited: boolean; at: number;
+  /** Where it goes in their day, if it has a time. */
+  place: Place | null;
   /** What the owner can correct, and whether this kind may stop asking. */
   fields: { key: string; label: string; long: boolean; value: string }[]; canAlways: boolean;
   /** What a fingerprint must sign before this is tried again. */
@@ -513,7 +515,7 @@ export class Approvals {
     return {
       id: item.id, run: item.run_id, card: item.card_id, action: item.action, args, level: item.level, status: item.status, unknownOf: item.unknown_of, reason: item.reason, ...shown, warn,
       canUndo: item.status === "done" && action.undo !== undefined && action.canUndo?.(args, facts) !== false, canStopUntil: item.status === "approved" ? item.not_before : null,
-      edited: this.#core.db.get("SELECT 1 FROM item_versions WHERE item_id=?", item.id) !== undefined, at: item.updated_at,
+      edited: this.#core.db.get("SELECT 1 FROM item_versions WHERE item_id=?", item.id) !== undefined, at: item.updated_at, place: action.place?.(args, facts) ?? null,
       fields: (action.editable ?? []).filter((field) => typeof args[field.key] === "string").map((field) => ({ ...field, long: field.long ?? false, value: args[field.key] })),
       canAlways: action.min === "direct" && asksByChoice && strictest(action.levelFor?.(args), floor) === "direct",
       againDigest: item.status === "unknown" && item.unknown_of === "do" && item.level === "fingerprint" ? againDigest(item) : null,

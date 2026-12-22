@@ -38,3 +38,4 @@ export type ToolAnswer = { text: string; failed?: boolean; asked?: boolean };
 export const PROPOSE = "propose_action";
 export const HAND_OVER = "hand_over";
 export const SHOW_BLOCKS = "show_blocks";
+export const SHOW_WHY = "show_why";

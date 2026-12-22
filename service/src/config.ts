@@ -20,6 +20,8 @@ export const Config = z.strictObject({
   firebaseFile: Path.optional(),
   /** Where Fastmail answers. The key named "fastmail" in the keys file turns mail and calendar on. */
   fastmailUrl: z.url().default("https://api.fastmail.com/mcp"),
+  /** Where web searches go, with the key named "openrouter". Null turns searching off. */
+  search: z.strictObject({ url: z.url(), model: z.string() }).nullable().default({ url: "https://openrouter.ai/api/v1", model: "google/gemini-helium" }),
   timeZone: z.string().default(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
   /** Pi processes at once. One place is kept for the owner. */
   workers: z.number().int().min(1).max(4).default(2),

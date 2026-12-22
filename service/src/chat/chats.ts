@@ -4,8 +4,9 @@ import type { ServerResponse } from "node:http";
 import { type AGUIEvent, EventType, PROTOCOL_VERSION } from "@ag-ui/core";
 import { z } from "zod";
 import type { Core } from "../core.ts";
-import { type FromPi, HAND_OVER, PROPOSE, SHOW_BLOCKS } from "../pi/protocol.ts";
-import { inTheirBlocks, keep } from "../prompts.ts";
+import type { Why } from "../evidence.ts";
+import { type FromPi, HAND_OVER, PROPOSE, SHOW_BLOCKS, SHOW_WHY } from "../pi/protocol.ts";
+import { besideThem, inTheirBlocks, keep, without } from "../prompts.ts";
 import type { Runs } from "../runs.ts";
 import type { ChatRow, ConversationRow, ItemRow, RunRow, RunStatus } from "../store.ts";
 import { newId, ServiceError, short } from "../util.ts";
@@ -21,7 +22,11 @@ export const RunInput = z.object({
   tools: z.array(z.unknown()).default([]),
   context: z.array(z.object({ description: z.string().max(400), value: z.string().max(4000) })).max(6).default([]),
   resume: z.array(z.unknown()).default([]),
-  forwardedProps: z.object({ role: z.string().optional(), keep: z.boolean().optional() }).default({}),
+  forwardedProps: z.object({
+    role: z.string().optional(), keep: z.boolean().optional(),
+    /** The web page beside the conversation, as the owner sees it. */
+    page: z.object({ url: z.url({ protocol: /^https?$/ }).max(4000), title: z.string().max(500).default(""), text: z.string().max(100_000) }).optional(),
+  }).default({}),
 });
 export type RunInput = z.infer<typeof RunInput>;
 
@@ -35,7 +40,7 @@ export type ChatView = { id: string; title: string; role: string; running: strin
 const ENDED: RunStatus[] = ["waiting", "done", "failed", "timed_out", "turn_limit", "capped", "interrupted", "stopped"];
 const FLUSH_MS = 50;
 /** Tools whose result shows for itself. */
-const QUIET = new Set([PROPOSE, HAND_OVER, SHOW_BLOCKS]);
+const QUIET = new Set([PROPOSE, HAND_OVER, SHOW_BLOCKS, SHOW_WHY]);
 
 export class Chats {
   readonly #core: Core;
@@ -71,18 +76,34 @@ export class Chats {
     const wanted = input.forwardedProps.role;
     if (wanted && !roles.get(wanted)) throw new ServiceError(400, "no_role", `There is no role "${wanted}".`);
 
+    let pageSource = 0;
     const role = db.tx(() => {
       const chat = db.get<ChatRow>("SELECT * FROM chats WHERE id=?", input.threadId);
-      const guess = route(said, (name) => roles.get(name));
+      const { page } = input.forwardedProps;
+      const found = route(said, (name) => roles.get(name));
+      // The page is already here, so nobody has to go and find it.
+      const guess = page && found.role === "scout" && roles.get("desk") ? { role: "desk", work: "quick" as const } : found;
       const name = wanted ?? chat?.role ?? guess.role;
       if (!chat) db.insert("chats", { id: input.threadId, title: short(said, 80), role: name, spoken: 1, created_at: now(), updated_at: now() });
       else db.update("chats", chat.id, { role: name, spoken: 1, updated_at: now() });
       const known = input.forwardedProps.keep ? undefined : this.#conversation(input.threadId, name);
+      let beside = "";
+      if (page) {
+        // A page can be hostile, or show something of the owner's own.
+        db.run("UPDATE chats SET floor='ask', private=1 WHERE id=?", input.threadId);
+        this.#runs.see(input.threadId, page.url);
+        const title = page.title.trim() || new URL(page.url).hostname;
+        const { n } = this.#runs.evidence.put(input.threadId, input.runId, "page", undefined, { title, detail: new URL(page.url).hostname.replace(/^www\./, ""), url: page.url, text: page.text });
+        const heard = known && db.get("SELECT 1 FROM heard WHERE conversation_id=? AND n=?", known.id, n);
+        beside = `\n\n${besideThem(n, { title, url: page.url }, heard ? null : page.text)}`;
+        pageSource = n;
+      }
       this.#runs.add({
         id: input.runId, kind: input.forwardedProps.keep ? "keep" : "owner", lane: "talk", role: name, said, chatId: input.threadId, ...(known ? { conversationId: known.id } : {}),
         work: workFor(known?.work, wanted && wanted !== guess.role ? { role: wanted, work: roles.get(wanted)!.work } : guess, roles.get(name)!),
-        prompt: input.forwardedProps.keep ? keep(said, name) : input.context.length ? `${said}\n\n${inTheirBlocks(input.context)}` : said,
+        prompt: input.forwardedProps.keep ? keep(said, name) : `${said}${input.context.length ? `\n\n${inTheirBlocks(input.context)}` : ""}${beside}`,
       });
+      if (pageSource) db.run("INSERT OR IGNORE INTO heard(conversation_id,n) SELECT conversation_id,? FROM runs WHERE id=?", pageSource, input.runId);
       return name;
     });
     return { chat: input.threadId, run: input.runId, role };
@@ -104,6 +125,24 @@ export class Chats {
     return { chat: chatId, run, role: roleName };
   }
 
+  /** Works the last answer out again, without the sources the owner doesn't count. The list replaces the one before. */
+  leaveOut(chatId: string, numbers: number[]): { chat: string; run: string; role: string } {
+    const { db } = this.#core;
+    const chat = this.#chat(chatId);
+    const { evidence } = this.#runs;
+    const all = evidence.of(chatId);
+    const left = numbers.map((n) => all.find((row) => row.n === n)?.what);
+    if (left.includes(undefined)) throw new ServiceError(404, "no_source", "There is no such source.");
+    const what = [...new Set(left as string[])].sort();
+    const last = db.get<RunRow & { without: string | null }>("SELECT r.*, c.without FROM runs r JOIN conversations c ON c.id=r.conversation_id WHERE c.chat_id=? AND r.kind!='keep' ORDER BY r.queued_at DESC, r.rowid DESC", chatId);
+    const said = db.all<{ said: string }>("SELECT r.said FROM runs r JOIN conversations c ON c.id=r.conversation_id WHERE c.chat_id=? AND r.said IS NOT NULL AND r.kind!='keep' ORDER BY r.queued_at DESC, r.rowid DESC LIMIT 6", chatId).map((row) => row.said).reverse();
+    if (!last || !said.length) throw new ServiceError(409, "nothing_said", "There is no answer to work out again.");
+    if (JSON.stringify(what) === (last.without ?? "[]")) return { chat: chatId, run: last.id, role: last.role };
+    this.stop(chatId);
+    const run = this.#runs.add({ kind: "owner", lane: "talk", role: chat.role, work: last.role === chat.role ? last.work : this.#core.roles.get(chat.role)!.work, floor: last.floor, prompt: without(said, evidence.standing(chatId, what).filter((row) => row.text !== null)), chatId, without: what });
+    return { chat: chatId, run, role: chat.role };
+  }
+
   stop(chatId: string): void {
     for (const { id } of this.#active(chatId)) this.#runs.stop(id);
   }
@@ -112,7 +151,7 @@ export class Chats {
   }
   /** This role's latest conversation in the chat, which a follow-up goes on with. */
   #conversation(chatId: string, role: string): (ConversationRow & { work: RunRow["work"] }) | undefined {
-    return this.#core.db.get("SELECT c.*, (SELECT work FROM runs WHERE conversation_id=c.id ORDER BY queued_at DESC, rowid DESC) work FROM conversations c WHERE chat_id=? AND role=? AND EXISTS (SELECT 1 FROM runs WHERE conversation_id=c.id AND kind!='keep') ORDER BY created_at DESC, rowid DESC", chatId, role);
+    return this.#core.db.get("SELECT c.*, (SELECT work FROM runs WHERE conversation_id=c.id ORDER BY queued_at DESC, rowid DESC) work FROM conversations c WHERE chat_id=? AND role=? AND EXISTS (SELECT 1 FROM runs WHERE conversation_id=c.id AND kind!='keep') AND coalesce(c.without,'')=(SELECT coalesce(without,'') FROM conversations WHERE chat_id=c.chat_id ORDER BY created_at DESC, rowid DESC) ORDER BY created_at DESC, rowid DESC", chatId, role);
   }
 
   // ---- Writing down what happens ----
@@ -152,6 +191,12 @@ export class Chats {
       ...(run.said ? { input: { threadId: thread, runId: run.id, messages: [{ id: `said_${run.id}`, role: "user", content: run.said }], tools: [], context: [] } } : {}),
       metadata: { role: run.role, work: run.work, kind: run.kind },
     } as AGUIEvent);
+    // The page it was asked about, and what the owner doesn't count.
+    for (const { n } of this.#runs.evidence.of(thread).filter((row) => row.run_id === run.id)) this.found(run.id, n);
+    if (run.kind === "owner" && !run.said) {
+      const left = JSON.parse(this.#core.db.get<ConversationRow>("SELECT * FROM conversations WHERE id=?", run.conversation_id)?.without ?? "[]") as string[];
+      this.#activity(run, `out_${run.id}`, "pi.without", { sources: this.#runs.evidence.of(thread).filter((row) => left.includes(row.what)).map(({ n, title }) => ({ n, title })) });
+    }
   }
 
   #heard(runId: string, event: FromPi): void {
@@ -221,6 +266,19 @@ export class Chats {
     this.#flush(runId, true);
     const id = newId("srf");
     this.#activity(run, id, "a2ui-surface", { a2ui_operations: surface(id, blocks) });
+  }
+
+  /** Something was read. Only its name goes to the phone. */
+  found(runId: string, n: number): void {
+    const run = this.#row(runId);
+    if (run) this.#activity(run, `src_${run.id}_${n}`, "pi.source", { ...this.#runs.evidence.view(this.chatOf(run), n) });
+  }
+  /** Called by show_why, once its quotes are looked up. */
+  why(runId: string, why: Why): void {
+    const run = this.#row(runId);
+    if (!run) return;
+    this.#flush(runId, true);
+    this.#activity(run, newId("why"), "pi.why", { ...why });
   }
 
   #finished(run: RunRow): void {
