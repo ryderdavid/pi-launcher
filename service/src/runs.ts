@@ -334,7 +334,7 @@ export class Runs {
     const parsed = tool.schema.safeParse(args);
     if (!parsed.success) return { text: `That doesn't fit: ${parsed.error.issues[0]!.message}`, failed: true };
     try {
-      return { text: await tool.run(parsed.data, { runId, signal: live.abort.signal }) };
+      return { text: await tool.run(parsed.data, { runId, role: live.role.name, signal: live.abort.signal }) };
     } catch (error) {
       return { text: message(error), failed: true };
     }

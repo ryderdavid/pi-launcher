@@ -12,10 +12,14 @@ import { Db } from "./db.ts";
 import { Jobs } from "./jobs.ts";
 import { createLog, type Log } from "./log.ts";
 import { Models } from "./models.ts";
+import { Feed } from "./feed.ts";
+import { Phones } from "./phones.ts";
+import { firebaseSender, Push, type Sender } from "./push.ts";
 import { type Role, Roles } from "./roles.ts";
 import { ROLES } from "./roster.ts";
 import { Runs } from "./runs.ts";
 import { type Tool, Tools } from "./tools/types.ts";
+import { showOnNow } from "./tools/now.ts";
 import { readPage } from "./tools/web.ts";
 
 export type Options = {
@@ -29,6 +33,9 @@ export type Options = {
   checkProof?: ProofCheck;
   processFile?: string;
   tickMs?: number;
+  /** Sends pushes. Tests use a fake; without one, Firebase is used when config names its file. */
+  push?: Sender;
+  pushWaits?: number[];
 };
 
 export class Service {
@@ -36,6 +43,8 @@ export class Service {
   readonly runs: Runs;
   readonly approvals: Approvals;
   readonly jobs: Jobs;
+  readonly phones: Phones;
+  readonly feed: Feed;
   readonly api: FastifyInstance;
   readonly #tickMs: number;
   #timer: NodeJS.Timeout | undefined;
@@ -45,8 +54,8 @@ export class Service {
     const { config } = options;
     for (const dir of [config.dataDir, config.agentDir, join(config.dataDir, "sessions")]) mkdirSync(dir, { recursive: true, mode: 0o700 });
     this.core = {
-      config, keys: options.keys ?? {}, models: new Models(config.models), actions: new Actions(options.actions ?? [outboxAppend, listAdd]), tools: new Tools(options.tools ?? [readPage]),
-      roles: new Roles(options.roles ?? ROLES), log: options.log ?? createLog(), bus: newBus(), now: options.now ?? Date.now, checkProof: options.checkProof ?? (() => false),
+      config, keys: options.keys ?? {}, models: new Models(config.models), actions: new Actions(options.actions ?? [outboxAppend, listAdd]), tools: new Tools([...(options.tools ?? [readPage]), showOnNow((role, news) => this.feed.tell(role, news))]),
+      roles: new Roles(options.roles ?? ROLES), log: options.log ?? createLog(), bus: newBus(), now: options.now ?? Date.now, checkProof: options.checkProof ?? ((proof, about) => this.phones.checkProof(proof, about)),
       db: new Db(join(config.dataDir, "launcher.db")),
     };
     this.core.bus.setMaxListeners(0);
@@ -54,6 +63,10 @@ export class Service {
     this.approvals = new Approvals(this.core, ({ from, cardId, prompt }) => this.runs.followUp(from, cardId, prompt));
     this.runs.approvals = this.approvals;
     this.jobs = new Jobs(this.core, this.runs);
+    this.phones = new Phones(this.core);
+    this.feed = new Feed(this.core, this.approvals, this.runs);
+    const push = new Push(this.core, this.phones, options.push ?? (config.firebaseFile ? firebaseSender(config.firebaseFile) : undefined), options.pushWaits);
+    this.feed.wake = (subject, loud) => push.wake(subject, loud);
     this.api = buildApi(this);
     this.#tickMs = options.tickMs ?? 30_000;
   }
@@ -61,6 +74,7 @@ export class Service {
   async start(): Promise<this> {
     this.runs.recover();
     this.approvals.recover();
+    this.feed.recover();
     this.url = await this.api.listen({ host: "127.0.0.1", port: this.core.config.port });
     this.runs.url = this.url;
     this.core.log("started", { port: Number(new URL(this.url).port) });
@@ -74,12 +88,14 @@ export class Service {
     this.approvals.expireOld();
     this.jobs.tick();
     this.runs.pump();
+    this.feed.tick();
   }
 
   async stop(): Promise<void> {
     clearInterval(this.#timer);
     await this.runs.close();
     await this.approvals.close();
+    this.feed.close();
     await this.api.close();
     this.core.db.close();
     this.core.log("stopped");

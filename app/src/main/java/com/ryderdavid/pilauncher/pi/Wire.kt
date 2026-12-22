@@ -1,0 +1,61 @@
+package com.ryderdavid.pilauncher.pi
+
+import androidx.compose.runtime.Immutable
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+
+/** What the service sends. Unknown fields are skipped, so the Mac can be updated before the phone. */
+val wire = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true; encodeDefaults = true }
+
+@Immutable @Serializable
+data class Entry(
+    val subject: String, val version: Long = 0, val at: Long = 0, val gone: Boolean = false, val alert: String = "none",
+    val section: String = "done", val kind: String = "news", val role: String = "pi", val title: String = "", val detail: String? = null,
+    val card: Card? = null, val item: Item? = null, val run: Run? = null, val progress: Float? = null,
+)
+
+@Immutable @Serializable
+data class Card(
+    val id: String, val role: String = "pi", val status: String = "pending", val digest: String = "", val items: List<Item> = emptyList(),
+    val needsFingerprint: Boolean = false, val fromPi: FromPi = FromPi(), val note: String? = null, val createdAt: Long = 0, val expiresAt: Long = 0,
+)
+
+@Immutable @Serializable
+data class FromPi(val why: String? = null, val next: String? = null)
+
+@Immutable @Serializable
+data class Item(
+    val id: String, val action: String = "", val args: JsonObject = JsonObject(emptyMap()), val level: String = "ask", val status: String = "pending",
+    val unknownOf: String? = null, val reason: String? = null, val title: String = "", val lines: List<String> = emptyList(), val verb: String = "Do it",
+    val canUndo: Boolean = false, val canStopUntil: Long? = null, val edited: Boolean = false, val fields: List<Field> = emptyList(), val canAlways: Boolean = false,
+    val againDigest: String? = null,
+)
+
+@Immutable @Serializable
+data class Field(val key: String, val label: String, val long: Boolean = false, val value: String = "")
+
+@Immutable @Serializable
+data class Run(val id: String, val status: String = "", val canContinue: Boolean = false, val startedAt: Long? = null, val conversation: String = "")
+
+@Serializable
+data class FeedPage(val feed: String, val version: Long, val reset: Boolean = false, val entries: List<Entry> = emptyList())
+
+@Serializable
+data class Paired(val phone: String, val token: String, val feed: String)
+
+@Serializable
+data class Proof(val phone: String, val signature: String)
+
+@Serializable
+data class Refusal(val code: String = "", val message: String = "", val card: Card? = null, val digest: String? = null)
+
+@Immutable @Serializable
+data class Settings(val quiet: Quiet = Quiet(), val urgent: List<String> = emptyList())
+
+@Immutable @Serializable
+data class Quiet(val on: Boolean = true, val from: String = "22:30", val to: String = "07:00")
+
+/** One kind of thing Pi can propose, and whether it asks first. */
+@Immutable @Serializable
+data class Level(val action: String, val label: String = "", val level: String = "ask", val usual: String = "ask", val min: String = "ask")

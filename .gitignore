@@ -21,3 +21,11 @@ google-services.json
 # Beads activity log: stays on this Mac, the repo is public
 .beads/interactions.jsonl
 dist/
+
+# Android
+.gradle/
+.kotlin/
+build/
+local.properties
+/app/google-services.json
+/dist/

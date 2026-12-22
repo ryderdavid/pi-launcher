@@ -122,7 +122,7 @@ describe("jobs", () => {
   });
 
   test("Stuck run", async () => {
-    world.model.script({ text: "never", delayMs: 60_000 }, "next one");
+    world.model.always({ text: "never", delayMs: 60_000 });
     const { id } = await job({ minutes: 0.02 });
     const run = await world.call("POST", `/v1/jobs/${id}/run`);
     const pid = await until(() => pidOf(run.id));
@@ -130,6 +130,7 @@ describe("jobs", () => {
     assert.equal(ended.status, "timed_out");
     assert.match(ended.reason!, /limit of 0.02 minutes/);
     assert.equal(alive(pid), false);
+    world.model.always("next one");
     assert.equal((await world.run("after")).result, "next one");
   });
 

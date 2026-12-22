@@ -12,6 +12,8 @@ export type ActionContext = { itemId: string; now: number; dataDir: string };
 
 export type Action<S extends z.ZodType = z.ZodType, R = any> = {
   name: string;
+  /** For the owner, in Settings: "Add to a list". */
+  label?: string;
   /** For Pi: what it does and when to use it. */
   description: string;
   schema: S;
@@ -21,6 +23,8 @@ export type Action<S extends z.ZodType = z.ZodType, R = any> = {
   /** Some arguments are more serious than others, such as unlocking. */
   levelFor?: (args: z.infer<S>) => Level | undefined;
   show: (args: z.infer<S>) => Shown;
+  /** The text arguments the owner can correct on the card. */
+  editable?: { key: string; label: string; long?: boolean }[];
   /** Looked at again just before acting. A sentence means: don't. */
   recheck?: (args: z.infer<S>, context: ActionContext) => string | undefined | Promise<string | undefined>;
   execute: (args: z.infer<S>, context: ActionContext) => R | Promise<R>;

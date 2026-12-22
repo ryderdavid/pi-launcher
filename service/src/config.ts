@@ -14,6 +14,10 @@ export const Config = z.strictObject({
   agentDir: Path,
   rolesDir: Path.optional(),
   keysFile: Path.optional(),
+  /** Where phones reach the service, such as https://mac.example.ts.net:8460. It goes into the pairing code. */
+  publicUrl: z.url().optional(),
+  /** Lets the service wake phones through Firebase. Without it they catch up when opened. */
+  firebaseFile: Path.optional(),
   timeZone: z.string().default(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
   /** Pi processes at once. One place is kept for the owner. */
   workers: z.number().int().min(1).max(4).default(2),

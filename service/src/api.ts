@@ -4,7 +4,9 @@ import fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import { LEVELS } from "./actions/types.ts";
 import { Decision } from "./approvals.ts";
+import { Pairing } from "./phones.ts";
 import type { Service } from "./service.ts";
+import { changeSettings, Settings, settings } from "./settings.ts";
 import { ServiceError } from "./util.ts";
 
 const same = (a: string, b: string): boolean => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
@@ -64,12 +66,57 @@ export function buildApi(service: Service): FastifyInstance {
     });
   });
 
-  // For the owner.
+  // The only thing a phone can do before it is paired. The code from the Mac is what allows it.
+  api.post("/pair", (request) => ({ ...service.phones.pair(check(Pairing, request.body)), feed: service.feed.id }));
+
+  // For the owner: with the Mac's own token, or from a paired phone.
   api.register(async (scope) => {
-    scope.addHook("onRequest", async (request) => {
-      if (!same(bearer(request), core.config.token)) throw new ServiceError(401, "unauthorized", "Not allowed.");
+    scope.decorateRequest("phone", "");
+    scope.addHook("onRequest", async (request: any) => {
+      const token = bearer(request);
+      if (same(token, core.config.token)) return;
+      const phone = service.phones.byToken(token);
+      if (!phone) throw new ServiceError(401, "unauthorized", "This phone is no longer connected. Connect it again to carry on.");
+      request.phone = phone.id;
     });
-    const { jobs, runs, approvals } = service;
+    const { jobs, runs, approvals, phones, feed } = service;
+    /** For what only someone at the Mac may do. */
+    const fromMac = (request: any) => {
+      if (request.phone) throw new ServiceError(403, "mac_only", "This can only be done on the Mac.");
+    };
+
+    scope.post("/v1/pair/code", (request) => {
+      fromMac(request);
+      const { url } = check(z.strictObject({ url: z.url().optional() }), request.body);
+      const { code, expiresAt } = phones.newCode();
+      const address = url ?? core.config.publicUrl ?? service.url;
+      return { code, expiresAt, url: address, link: `pilauncher://pair?${new URLSearchParams({ u: address, c: code })}` };
+    });
+    scope.get("/v1/phones", (request: any) => phones.list().map((phone) => ({ ...phone, me: phone.id === request.phone })));
+    scope.delete<Id>("/v1/phones/:id", (request, reply) => {
+      phones.revoke(request.params.id);
+      return reply.code(204).send();
+    });
+    scope.put("/v1/me/push", (request: any, reply) => {
+      const { token } = check(z.strictObject({ token: z.string().min(1).max(4096).nullable() }), request.body);
+      if (!request.phone) throw new ServiceError(400, "no_phone", "Only a phone has a push address.");
+      phones.setPush(request.phone, token);
+      return reply.code(204).send();
+    });
+
+    // Answers at once when there is something new, and otherwise holds the line until there is.
+    scope.get<{ Querystring: Record<string, string> }>("/v1/feed", async (request, reply) => {
+      const { since, wait, feed: known } = check(z.object({ since: z.coerce.number().int().min(0).default(0), wait: z.coerce.number().min(0).max(55).default(0), feed: z.string().optional() }), request.query);
+      const first = feed.since(since, known);
+      if (!wait || first.reset || first.entries.length || first.version !== since) return first;
+      const gone = new AbortController();
+      reply.raw.on("close", () => gone.abort());
+      await feed.next(wait * 1000, gone.signal);
+      return feed.since(since, known);
+    });
+
+    scope.get("/v1/settings", () => settings(core));
+    scope.patch("/v1/settings", (request) => changeSettings(core, check(Settings.partial(), request.body)));
 
     scope.get("/v1/status", () => ({
       ok: true, spentToday: runs.spentToday(), dailyCap: core.config.dailyCapUsd, models: core.models.describe(),

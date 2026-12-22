@@ -1,0 +1,59 @@
+package com.ryderdavid.pilauncher.pi
+
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.JsonElement
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+
+sealed interface Answer {
+    data class Ok(val text: String) : Answer { inline fun <reified T> read(): T = wire.decodeFromString(text) }
+    /** The service heard it and said no. */
+    data class Refused(val status: Int, val why: Refusal) : Answer
+    /** It may or may not have arrived. */
+    data object Unreachable : Answer
+}
+
+/** [proof] names the fingerprint key made for this pairing. */
+data class Link(val url: String, val token: String, val phone: String, val proof: String? = null)
+
+class Client(private val http: OkHttpClient = OkHttpClient.Builder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(65, TimeUnit.SECONDS).retryOnConnectionFailure(true).build()) {
+    val okhttp get() = http
+
+    suspend fun call(link: Link, method: String, path: String, body: JsonElement? = null, key: String? = null): Answer {
+        val request = Request.Builder().url(link.url.trimEnd('/') + path).method(method, body?.toString()?.toRequestBody(JSON) ?: if (method in NEEDS_BODY) "{}".toRequestBody(JSON) else null)
+        if (link.token.isNotEmpty()) request.header("Authorization", "Bearer ${link.token}")
+        if (key != null) request.header("Idempotency-Key", key)
+        return http.newCall(request.build()).answer()
+    }
+
+    private suspend fun Call.answer(): Answer = suspendCancellableCoroutine { waiting ->
+        waiting.invokeOnCancellation { cancel() }
+        enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = waiting.resume(Answer.Unreachable)
+            override fun onResponse(call: Call, response: Response) {
+                val text = try { response.use { it.body.string() } } catch (_: IOException) { return waiting.resume(Answer.Unreachable) }
+                waiting.resume(
+                    when {
+                        response.isSuccessful -> Answer.Ok(text)
+                        // The Mac is on, but the service behind the address isn't.
+                        response.code in 502..504 -> Answer.Unreachable
+                        else -> Answer.Refused(response.code, runCatching { wire.decodeFromString<Refusal>(text) }.getOrDefault(Refusal("", "Your Mac answered with an error (${response.code}).")))
+                    },
+                )
+            }
+        })
+    }
+
+    private companion object {
+        val JSON = "application/json".toMediaType()
+        val NEEDS_BODY = setOf("POST", "PUT", "PATCH")
+    }
+}

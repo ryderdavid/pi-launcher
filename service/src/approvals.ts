@@ -22,6 +22,8 @@ export const Decision = z.strictObject({
   /** The items to do. The rest are skipped. An empty list means no. */
   approve: z.array(z.string()),
   note: z.string().trim().max(2000).optional(),
+  /** Kinds of action on this card to do without asking from now on. */
+  always: z.array(z.string()).max(MAX_ITEMS).optional(),
   proof: z.unknown().optional(),
 });
 export type Decision = z.infer<typeof Decision>;
@@ -29,7 +31,12 @@ export type Decision = z.infer<typeof Decision>;
 export type ItemView = {
   id: string; run: string; card: string | null; action: string; args: unknown; level: Level; status: ItemStatus; unknownOf: string | null; reason: string | null;
   title: string; lines: string[]; verb: string; canUndo: boolean; canStopUntil: number | null; edited: boolean; at: number;
+  /** What the owner can correct, and whether this kind may stop asking. */
+  fields: { key: string; label: string; long: boolean; value: string }[]; canAlways: boolean;
+  /** What a fingerprint must sign before this is tried again. */
+  againDigest: string | null;
 };
+const againDigest = (item: ItemRow): string => sha256(`${item.id}:again:${item.updated_at}`);
 export type CardView = {
   id: string; run: string; role: string; status: string; digest: string; items: ItemView[]; needsFingerprint: boolean;
   /** Pi's words, not checked by the service. */
@@ -171,9 +178,9 @@ export class Approvals {
     const set = this.#core.db.get<{ level: Level }>("SELECT level FROM levels WHERE action=?", action.name)?.level;
     return strictest(set ?? action.level, action.min, action.levelFor?.(args), floor);
   }
-  levels(): { action: string; description: string; level: Level; usual: Level; min: Level }[] {
+  levels(): { action: string; label: string; description: string; level: Level; usual: Level; min: Level }[] {
     const set = new Map(this.#core.db.all<{ action: string; level: Level }>("SELECT * FROM levels").map((row) => [row.action, row.level]));
-    return this.#core.actions.all().map((a) => ({ action: a.name, description: a.description, level: strictest(set.get(a.name) ?? a.level, a.min), usual: a.level, min: a.min }));
+    return this.#core.actions.all().map((a) => ({ action: a.name, label: a.label ?? a.name, description: a.description, level: strictest(set.get(a.name) ?? a.level, a.min), usual: a.level, min: a.min }));
   }
   setLevel(name: string, level: Level): void {
     const action = this.#core.actions.get(name);
@@ -203,6 +210,10 @@ export class Approvals {
       const strict = items.filter((item) => chosen.has(item.id) && item.level === "fingerprint").map((item) => item.id);
       if (strict.length && !this.#core.checkProof(decision.proof, { digest: card.digest, items: [...chosen].sort() }))
         throw new ServiceError(403, "fingerprint", "This needs your fingerprint.", { items: strict });
+      for (const name of new Set(decision.always)) {
+        if (!items.some((item) => item.action === name && chosen.has(item.id) && this.itemView(item).canAlways)) throw new ServiceError(403, "below_minimum", "Pi has to keep asking about this one.");
+        this.setLevel(name, "direct");
+      }
       for (const item of items) {
         const yes = chosen.has(item.id);
         const delay = this.#action(item.action).delayMs;
@@ -274,8 +285,8 @@ export class Approvals {
     const item = this.#item(itemId);
     if (item.status !== "unknown") return this.itemView(item);
     const wasUndo = item.unknown_of === "undo";
-    if (answer === "again" && item.level === "fingerprint" && !wasUndo && !this.#core.checkProof(proof, { digest: sha256(`${itemId}:again`), items: [itemId] }))
-      throw new ServiceError(403, "fingerprint", "This needs your fingerprint.", { items: [itemId], digest: sha256(`${itemId}:again`) });
+    if (answer === "again" && item.level === "fingerprint" && !wasUndo && !this.#core.checkProof(proof, { digest: againDigest(item), items: [itemId] }))
+      throw new ServiceError(403, "fingerprint", "This needs your fingerprint.", { items: [itemId], digest: againDigest(item) });
     const status: ItemStatus = wasUndo ? (answer === "happened" ? "undone" : "done") : answer === "happened" ? "done" : answer === "again" ? "approved" : "failed";
     const claimed = db.tx(() => {
       const changed = db.run("UPDATE items SET status=?, unknown_of=NULL, not_before=NULL, reason=?, updated_at=? WHERE id=? AND status='unknown'",
@@ -444,10 +455,15 @@ export class Approvals {
   itemView(item: ItemRow): ItemView {
     const action = this.#action(item.action);
     const args = JSON.parse(item.args);
+    const floor = this.#core.db.get<{ floor: Level }>("SELECT floor FROM runs WHERE id=?", item.run_id)!.floor;
+    const asksByChoice = this.levelOf(action, args, "direct") !== "direct";
     return {
       id: item.id, run: item.run_id, card: item.card_id, action: item.action, args, level: item.level, status: item.status, unknownOf: item.unknown_of, reason: item.reason, ...action.show(args),
       canUndo: item.status === "done" && action.undo !== undefined, canStopUntil: item.status === "approved" ? item.not_before : null,
       edited: this.#core.db.get("SELECT 1 FROM item_versions WHERE item_id=?", item.id) !== undefined, at: item.updated_at,
+      fields: (action.editable ?? []).filter((field) => typeof args[field.key] === "string").map((field) => ({ ...field, long: field.long ?? false, value: args[field.key] })),
+      canAlways: action.min === "direct" && asksByChoice && strictest(action.levelFor?.(args), floor) === "direct",
+      againDigest: item.status === "unknown" && item.unknown_of === "do" && item.level === "fingerprint" ? againDigest(item) : null,
     };
   }
   item(itemId: string): ItemView {
