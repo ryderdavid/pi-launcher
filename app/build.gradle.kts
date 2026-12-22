@@ -75,6 +75,7 @@ android {
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
                 it.systemProperty("roborazzi.test.record", providers.gradleProperty("pictures").getOrElse("false"))
+                it.systemProperty("pi.slow", providers.gradleProperty("slow").getOrElse("false"))
             }
         }
     }

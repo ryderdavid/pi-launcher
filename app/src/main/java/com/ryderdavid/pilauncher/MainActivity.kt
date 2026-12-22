@@ -288,8 +288,10 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     /** A widget was just added on this phone. */
     var justAdded by rememberSaveable { mutableStateOf(false) }
     val place = path.last()
-    val go = { to: String -> if (path.last() != to) path = path + to }
     val back = { if (path.size > 1) path = path.dropLast(1) }
+    val opened = remember { longArrayOf(0) }
+    // On the open phone what opened a page stays in sight next to it. Tapping it again closes the page, but the second half of a double tap doesn't.
+    val go = { to: String -> val now = android.os.SystemClock.uptimeMillis(); if (path.last() != to) { path = path + to; opened[0] = now } else if (now - opened[0] > 600) back() }
     var typed by rememberSaveable { mutableStateOf("") }
     var held by remember { mutableStateOf<AppEntry?>(null) }
     LaunchedEffect(homePresses) { if (homePresses > 0) { parts.talking.end(); path = listOf(MAIN); typed = ""; held = null } }
@@ -406,7 +408,8 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     LaunchedEffect(homePresses) { if (homePresses > 0) scroll.animateScrollTo(0) }
     val main = MainState(clock.first, clock.second, dock, apps)
     // Without a Mac there is nothing of Pi's to set, only the phone's own page.
-    val settings = { go(if (paired) ROLES else SETTINGS) }
+    // On the open phone the button stays in sight next to what it opened. Then it closes it again.
+    val settings = { if (isControl(place) || place == SETTINGS) path = listOf(MAIN) else go(if (paired) ROLES else SETTINGS) }
     val mainAct = MainActions(open, { held = it }, { go(APPS) }, { go(SEARCH) }, settings, { talkNow = true; go(SEARCH) }, { go(BRIEF) }.takeIf { mac.paired != null }, { tab: Tab -> path = when (tab) { Tab.Reading -> listOf(MAIN, READING); Tab.Now -> listOf(MAIN); Tab.House -> listOf(MAIN, HOUSE) } }, if (mac.paired != null) Tab.entries else listOf(Tab.Now, Tab.House), if (house.reach == Reach.None) "Widgets" else Tab.House.title)
     val strip: @Composable (Modifier) -> Unit = { modifier -> now.notice?.let { NoticeStrip(it, act.hush, modifier) } }
     val askDesk = { words: String -> typed = ""; path = listOf(MAIN, CHAT + parts.chats.say(words, role = Role.Desk.id)) }
@@ -483,7 +486,10 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val control: @Composable (String, Boolean) -> Unit = { at, beside ->
         // Beside the one that is open, the list swaps it for another.
         val swap = { to: String -> path = path.dropLast(1) + to }
-        Controls(parts, at, now, minute.time, clockOf, Ways(if (beside) swap else ({ go(it) }), swap, back, { go(SETTINGS) }, { go(ADD) }, { path = listOf(MAIN, CHAT + it) }, act.open, { outside(Uri.parse(it)) })) { modifier -> if (!posture.open) strip(modifier) }
+        Controls(parts, at, now, minute.time, clockOf, Ways(if (beside) swap else ({ go(it) }), swap, back, { go(SETTINGS) }, { go(ADD) }, { path = listOf(MAIN, CHAT + it) }, act.open, { outside(Uri.parse(it)) }), place.takeIf { beside }) { modifier ->
+            // Next to Now, Now shows it. Two of these pages side by side have to show it themselves.
+            if (!posture.open || !beside && (place.startsWith(TOOL) || place.startsWith(JOB))) strip(modifier)
+        }
     }
 
     // The page the owner is on is always drawn from the same spot, so opening or folding the phone doesn't restart it.

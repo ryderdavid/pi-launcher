@@ -61,7 +61,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Immutable
-class AlwaysActions(val pause: (Boolean) -> Unit = {}, val turn: (Standing, Boolean) -> Unit = { _, _ -> }, val open: (Standing) -> Unit = {}, val add: () -> Unit = {})
+class AlwaysActions(val pause: (Boolean) -> Unit = {}, val turn: (Standing, Boolean) -> Unit = { _, _ -> }, val open: (Standing) -> Unit = {}, val add: () -> Unit = {}, /** The job that is open beside this page. */ val shown: String? = null)
 
 /** Everything Pi does by itself: the next day as a 24-hour dial, and each job with its switch. */
 @Composable
@@ -83,7 +83,7 @@ fun AlwaysPage(always: Always?, away: Boolean, time: Long, zone: ZoneId, clock: 
 private fun JobRow(job: Standing, paused: Boolean, time: Long, zone: ZoneId, clock: (Long) -> String, act: AlwaysActions) = Column {
     val haptics = LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth().heightIn(min = 65.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).clickable(role = SemanticRole.Button) { act.open(job) }.heightIn(min = 65.dp).padding(vertical = 8.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).openable(job.id == act.shown) { act.open(job) }.heightIn(min = 65.dp).padding(vertical = 8.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
             RoleMark(Role.of(job.role), 32.dp)
             Column(Modifier.weight(1f)) {
                 Text(job.title, style = Type.row)

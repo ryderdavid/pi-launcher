@@ -239,12 +239,12 @@ private fun Said(notice: Notice, hush: () -> Unit) {
 }
 
 @Composable
-private fun Tap(label: String, tap: () -> Unit, full: Boolean = false) = Box(
-    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(if (full) Red.on else Color.Black).border(2.dp, Red.edge, RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = tap).padding(horizontal = 20.dp, vertical = 12.dp), Alignment.Center,
+private fun Tap(label: String, tap: () -> Unit, full: Boolean = false, state: String? = null) = Box(
+    Modifier.semantics { if (state != null) stateDescription = state }.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(if (full) Red.on else Color.Black).border(2.dp, Red.edge, RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = tap).padding(horizontal = 20.dp, vertical = 12.dp), Alignment.Center,
 ) { Text(label, style = Type.button, color = if (full) Color.Black else Red.lit) }
 
 @Composable
 private fun Foot(dim: Int, brighter: () -> Unit, leave: () -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-    Tap(if (dim == LOW.lastIndex) "Darkest" else "Brighter", brighter)
+    Tap(if (dim == LOW.lastIndex) "Darkest" else "Brighter", brighter, state = "Level ${dim + 1} of ${LOW.size}")
     Tap("Leave", leave)
 }

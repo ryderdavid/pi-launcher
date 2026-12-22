@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role as SemanticRole
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ryderdavid.pilauncher.ask.Answer
@@ -164,7 +165,12 @@ private fun RoleCard(role: RoleOf, turn: (Boolean) -> Unit) {
 // ---- Tools ----
 
 @Immutable
-class ToolsActions(val open: (Service) -> Unit = {}, val give: (Service, String, Boolean) -> Unit = { _, _, _ -> }, /** Why a tick can't be changed. */ val locked: (String) -> Unit = {})
+class ToolsActions(val open: (Service) -> Unit = {}, val give: (Service, String, Boolean) -> Unit = { _, _, _ -> }, /** Why a tick can't be changed. */ val locked: (String) -> Unit = {}, /** The one that is open beside this page. */ val shown: String? = null)
+
+/** A row that opens a page. The one whose page is already beside it stands out, and has nothing left to do. */
+@Composable
+fun Modifier.openable(shown: Boolean, open: () -> Unit) =
+    if (shown) clip(RoundedCornerShape(16.dp)).background(Pi.colors.tile).semantics { selected = true } else clickable(role = SemanticRole.Button, onClick = open)
 
 private fun iconOf(id: String) = when (id) { "mail" -> Paths.mail; "calendar" -> Paths.calendar; "house" -> Paths.bulb; "web" -> Paths.globe; "lists" -> Paths.queue; "jobs" -> Paths.clock; else -> Paths.plug }
 
@@ -179,7 +185,7 @@ fun ToolsPage(services: List<Service>?, away: Boolean, go: (Side) -> Unit, act: 
         }
         services.forEach { service ->
             val row: @Composable (Modifier) -> Unit = { m ->
-                Row(m.clickable(role = SemanticRole.Button) { act.open(service) }.heightIn(min = 66.dp).padding(vertical = 8.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
+                Row(m.openable(service.id == act.shown) { act.open(service) }.heightIn(min = 66.dp).padding(vertical = 8.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
                     Box(Modifier.size(44.dp).background(Pi.colors.tile, RoundedCornerShape(14.dp)), Alignment.Center) { Glyph(iconOf(service.id), 22.dp) }
                     Column(Modifier.weight(1f)) { Text(service.title, style = Type.row); Text(service.says, style = Type.note, color = if (service.problem != null) Pi.colors.bad else Pi.colors.soft) }
                 }
@@ -341,7 +347,7 @@ fun EnginePage(engine: EngineNow?, away: Boolean, time: Long, go: (Side) -> Unit
                 Text(work.title, style = Type.row)
                 Text(work.detail, style = Type.note, color = Pi.colors.soft)
                 val first = work.models.firstOrNull { it.on }
-                if (first != null) Text(first.name + (if (first.free) ", on your Mac" else "") + (work.models.filter { it.on }.drop(1).firstOrNull()?.let { ". Then ${it.name}" } ?: ""), style = Type.label, modifier = Modifier.padding(top = 2.dp))
+                if (first != null) Text(first.name + (if (first.free) ", on your Mac" else "") + (work.models.filter { it.on }.drop(1).firstOrNull()?.let { if (it.name == first.name) ", by two routes" else ". Then ${it.name}" } ?: ""), style = Type.label, modifier = Modifier.padding(top = 2.dp))
             }
             HorizontalDivider(color = Pi.colors.line)
         }
