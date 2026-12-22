@@ -1,12 +1,77 @@
-import { defaultConfigFile, loadConfig, loadKeys } from "./config.ts";
+// The service, and the few things the owner does at the Mac:
+//   main.ts            run the service
+//   main.ts pair       show a code to scan with the phone   (--url to give another address)
+//   main.ts phones     which phones are paired
+//   main.ts revoke ID  disconnect a phone
+//   main.ts status     is it running, and what is waiting
+import qrcode from "qrcode-generator";
+import { type Config, defaultConfigFile, loadConfig, loadKeys } from "./config.ts";
 import { Service } from "./service.ts";
 import { message } from "./util.ts";
 
-try {
-  const config = loadConfig(defaultConfigFile());
-  const service = await new Service({ config, keys: loadKeys(config.keysFile) }).start();
-  for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => void service.stop().then(() => process.exit(0)));
-} catch (error) {
-  console.error(message(error));
-  process.exit(1);
+async function ask(config: Config, method: string, path: string, body?: unknown): Promise<any> {
+  const answer = await fetch(`http://127.0.0.1:${config.port}${path}`, {
+    method, headers: { authorization: `Bearer ${config.token}`, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
+  }).catch(() => {
+    throw new Error("The service isn't running.");
+  });
+  const text = await answer.text();
+  if (!answer.ok) throw new Error(JSON.parse(text).message);
+  return text ? JSON.parse(text) : null;
 }
+
+/** Two rows of squares in each line of text, dark on light, so any camera can read it. */
+export function drawQr(text: string): string {
+  const qr = qrcode(0, "M");
+  qr.addData(text);
+  qr.make();
+  const size = qr.getModuleCount();
+  const dark = (row: number, column: number) => row >= 0 && column >= 0 && row < size && column < size && qr.isDark(row, column);
+  const lines: string[] = [];
+  for (let row = -2; row < size + 2; row += 2) {
+    let line = "";
+    for (let column = -2; column < size + 2; column++) line += dark(row, column) ? (dark(row + 1, column) ? "\u2588" : "\u2580") : dark(row + 1, column) ? "\u2584" : " ";
+    lines.push(`\x1b[30;107m${line}\x1b[0m`);
+  }
+  return lines.join("\n");
+}
+
+async function main([command, ...rest]: string[]): Promise<void> {
+  const config = loadConfig(defaultConfigFile());
+  const date = (at: number) => new Date(at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  switch (command) {
+    case undefined:
+    case "serve": {
+      const service = await new Service({ config, keys: loadKeys(config.keysFile) }).start();
+      for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => void service.stop().then(() => process.exit(0)));
+      return;
+    }
+    case "pair": {
+      const at = rest.indexOf("--url");
+      const { link, url } = await ask(config, "POST", "/v1/pair/code", at >= 0 ? { url: rest[at + 1] } : {});
+      if (rest.includes("--link")) return console.log(link);
+      console.log(`${drawQr(link)}\n\nScan this with Pi on the phone, or with its camera. It works once, for five minutes.\nThe phone will connect to ${url}`);
+      return;
+    }
+    case "phones": {
+      const phones = await ask(config, "GET", "/v1/phones");
+      console.log(phones.length ? phones.map((p: any) => `${p.id}  ${p.name}  paired ${date(p.pairedAt)}, last seen ${date(p.seenAt)}`).join("\n") : "No phone is paired. Run: pi-launcher pair");
+      return;
+    }
+    case "revoke":
+      await ask(config, "DELETE", `/v1/phones/${encodeURIComponent(rest[0] ?? "")}`);
+      return console.log("Disconnected. That phone can no longer reach the service.");
+    case "status": {
+      const status = await ask(config, "GET", "/v1/status");
+      return console.log(`Running. ${status.waiting} waiting for you, ${status.unknown} to check. Spent today: $${status.spentToday.toFixed(2)} of $${status.dailyCap}.`);
+    }
+    default:
+      throw new Error(`I don't know "${command}". Try: pair, phones, revoke, status.`);
+  }
+}
+
+if (import.meta.main)
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(message(error));
+    process.exit(1);
+  });

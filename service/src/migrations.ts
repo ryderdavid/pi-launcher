@@ -57,4 +57,19 @@ CREATE INDEX spending_day ON spending(day);
 
 CREATE TABLE requests (key TEXT PRIMARY KEY, answer TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
 `,
+  `
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+
+CREATE TABLE phones (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, proof_key TEXT, push_token TEXT,
+  created_at INTEGER NOT NULL, seen_at INTEGER NOT NULL, revoked_at INTEGER
+) STRICT;
+CREATE TABLE pair_codes (hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, phone_id TEXT, install TEXT) STRICT;
+
+CREATE TABLE feed (
+  subject TEXT PRIMARY KEY, version INTEGER NOT NULL, section TEXT NOT NULL, body TEXT NOT NULL, alert TEXT NOT NULL DEFAULT 'none',
+  at INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE INDEX feed_version ON feed(version);
+`,
 ];

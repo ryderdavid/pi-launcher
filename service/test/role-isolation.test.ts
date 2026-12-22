@@ -17,7 +17,7 @@ describe("role-isolation", () => {
     await world.run("x", { role: "scout" });
     await world.run("x", { role: "desk" });
     const names = world.model.asked.map((a) => a.body.tools.map((t: any) => t.function?.name ?? t.name).toSorted());
-    assert.deepEqual(names, [["propose_action", "read_page"], ["propose_action"]]);
+    assert.deepEqual(names, [["propose_action", "read_page", "show_on_now"], ["propose_action", "show_on_now"]]);
   });
 
   test("Action outside the role", async () => {

@@ -10,7 +10,7 @@ import type { Roles } from "./roles.ts";
 import type { Tools } from "./tools/types.ts";
 
 export type Changed = { kind: "card" | "item" | "run" | "job"; id: string };
-export type Bus = EventEmitter<{ change: [Changed]; run: [runId: string, event: FromPi] }>;
+export type Bus = EventEmitter<{ change: [Changed]; run: [runId: string, event: FromPi]; feed: [version: number] }>;
 
 /** Proof that the owner's fingerprint was used for exactly this decision. */
 export type ProofCheck = (proof: unknown, about: { digest: string; items: string[] }) => boolean;

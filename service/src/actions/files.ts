@@ -23,6 +23,7 @@ export const outboxAppend: Action = action({
   level: "ask",
   min: "ask",
   show: ({ text }) => ({ title: "Add to the outbox", lines: [text], verb: "Add" }),
+  editable: [{ key: "text", label: "Text", long: true }],
   execute({ text }, { itemId, now, dataDir }) {
     appendFileSync(join(dataDir, "outbox.jsonl"), `${JSON.stringify({ item: itemId, at: now, text })}\n`, { mode: 0o600 });
     return { added: true };
@@ -36,6 +37,7 @@ export const listAdd: Action = action({
   level: "direct",
   min: "direct",
   show: ({ list, text }) => ({ title: `Add to ${list}`, lines: [text], verb: "Add" }),
+  editable: [{ key: "text", label: "What to add" }],
   execute({ list, text }, context) {
     writeLists(context, [...readLists(context.dataDir), { id: context.itemId, list, text, at: context.now }]);
     return { line: context.itemId };
