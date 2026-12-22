@@ -4,6 +4,7 @@ import type { Actions, Level } from "./actions/types.ts";
 import type { Config, Keys } from "./config.ts";
 import type { Db } from "./db.ts";
 import type { Log } from "./log.ts";
+import type { Local } from "./local.ts";
 import type { Models } from "./models.ts";
 import type { FromPi } from "./pi/protocol.ts";
 import type { Roles } from "./roles.ts";
@@ -20,6 +21,8 @@ export type Core = {
   config: Config;
   keys: Keys;
   models: Models;
+  /** The model loaded on the Mac, when that is set up. */
+  local?: Local | undefined;
   actions: Actions;
   tools: Tools;
   roles: Roles;

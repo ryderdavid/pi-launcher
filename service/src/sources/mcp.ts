@@ -16,13 +16,13 @@ type Answer = { result?: any; error?: { code: number; message: string } };
 
 export class Mcp {
   readonly #url: string;
-  readonly #key: string;
+  readonly #key: string | undefined;
   readonly #name: string;
   readonly #timeoutMs: number;
   readonly #handsOff: () => boolean;
   #session: Promise<string | null> | undefined;
   #id = 0;
-  constructor(name: string, url: string, key: string, handsOff: () => boolean = () => false, timeoutMs = 25_000) {
+  constructor(name: string, url: string, key: string | undefined, handsOff: () => boolean = () => false, timeoutMs = 25_000) {
     this.#name = name;
     this.#url = url;
     this.#key = key;
@@ -37,6 +37,22 @@ export class Mcp {
   async write(tool: string, args: object): Promise<any> {
     if (this.#handsOff()) throw new HandsOff();
     return this.#call(tool, args, true);
+  }
+
+  /** Everything the server offers now, over as many pages as it needs. */
+  async tools(): Promise<any[]> {
+    const all: any[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < 20; page++) {
+      const ask = async () => this.#post({ jsonrpc: "2.0", id: ++this.#id, method: "tools/list", params: cursor ? { cursor } : {} }, await this.#open(), false);
+      let sent = await ask();
+      if (sent.status === 404) { this.#session = undefined; sent = await ask(); }
+      const { result, error } = this.#good(sent, false);
+      if (error) throw new Unreachable(`${this.#name} doesn't say what it can do.`);
+      all.push(...(result?.tools ?? []));
+      if (!(cursor = result?.nextCursor)) break;
+    }
+    return all;
   }
 
   async #call(tool: string, args: object, writes: boolean, signal?: AbortSignal, again = true): Promise<any> {
@@ -76,7 +92,7 @@ export class Mcp {
     try {
       const response = await fetch(this.#url, {
         method: "POST", body: JSON.stringify(body), redirect: "error", signal: AbortSignal.any([AbortSignal.timeout(this.#timeoutMs), ...(signal ? [signal] : [])]),
-        headers: { authorization: `Bearer ${this.#key}`, "content-type": "application/json", accept: "application/json, text/event-stream", ...(session ? { "mcp-session-id": session } : {}) },
+        headers: { ...(this.#key ? { authorization: `Bearer ${this.#key}` } : {}), "content-type": "application/json", accept: "application/json, text/event-stream", ...(session ? { "mcp-session-id": session } : {}) },
       });
       return { status: response.status, session: response.headers.get("mcp-session-id"), text: await response.text() };
     } catch (error: any) {

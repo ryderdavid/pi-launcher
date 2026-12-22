@@ -9,7 +9,8 @@ import { Pairing } from "./phones.ts";
 import { MarkInput } from "./reading.ts";
 import type { Service } from "./service.ts";
 import { changeSettings, Settings, settings } from "./settings.ts";
-import { HandsOff } from "./sources/mcp.ts";
+import { HandsOff, Unreachable } from "./sources/mcp.ts";
+import { NO_MODEL } from "./local.ts";
 import { ServiceError, VERSION } from "./util.ts";
 
 const same = (a: string, b: string): boolean => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
@@ -43,6 +44,8 @@ export function buildApi(service: Service): FastifyInstance {
   api.setErrorHandler((error: any, _request, reply) => {
     if (error instanceof ServiceError) return reply.code(error.status).send({ code: error.code, message: error.message, ...error.detail });
     if (error instanceof HandsOff) return reply.code(409).send({ code: "hands_off", message: error.message });
+    // Not 502 to 504: those would tell the phone that this Mac is away.
+    if (error instanceof Unreachable) return reply.code(409).send({ code: "away", message: error.message });
     if (error.statusCode && error.statusCode < 500) return reply.code(error.statusCode).send({ code: "bad_request", message: "The request could not be read." });
     core.log("error", { name: error?.name, at: String(error?.stack ?? "").split("\n")[1]?.trim().replace(/\s/g, "_").slice(-80) });
     return reply.code(500).send({ code: "internal", message: "Something went wrong in the service." });
@@ -63,6 +66,11 @@ export function buildApi(service: Service): FastifyInstance {
     scope.post("/run/propose", (request: any) => {
       const { callId, args } = check(Call, request.body);
       return service.runs.propose(request.runId, callId, args);
+    });
+    scope.post("/run/local/chat/completions", { bodyLimit: 8_000_000 }, async (request: any, reply) => {
+      // Not a failure that is worth trying again, so Pi stops there.
+      if (!(await service.runs.askLocal(request.runId, request.body, reply))) reply.code(404).send({ error: { message: NO_MODEL } });
+      return reply;
     });
     scope.post("/run/tool", (request: any) => {
       const { name, args } = check(Call.extend({ name: z.string() }), request.body);
@@ -168,6 +176,16 @@ export function buildApi(service: Service): FastifyInstance {
     scope.get("/v1/days", () => service.brief.days());
     scope.get("/v1/brief", () => service.brief.view());
     scope.post("/v1/brief/look", (_request, reply) => reply.code(202).send({ run: service.brief.look() }));
+
+    scope.get("/v1/house/access", () => service.houseAccess());
+    scope.get("/v1/house/evening", () => service.evenings.view());
+
+    // Tools of connected servers. The owner allows each one, by the shape they looked at.
+    scope.get("/v1/tools", () => service.connected.view());
+    scope.put<{ Params: { server: string; tool: string } }>("/v1/tools/:server/:tool", (request) => {
+      const { on, shape } = check(z.strictObject({ on: z.boolean(), shape: z.string() }), request.body);
+      return service.connected.set(request.params.server, request.params.tool, on, shape);
+    });
 
     const Which = z.object({ id: z.string(), mark: z.string().regex(/^[a-z0-9]{8,24}$/) });
     const { reading } = service;

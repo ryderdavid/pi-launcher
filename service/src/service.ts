@@ -20,13 +20,20 @@ import { Feed } from "./feed.ts";
 import { Phones } from "./phones.ts";
 import { firebaseSender, Push, type Sender } from "./push.ts";
 import { type Role, Roles } from "./roles.ts";
-import { NEED_FASTMAIL, NEED_SEARCH, ROLES } from "./roster.ts";
+import { NEED_FASTMAIL, NEED_HOUSE, NEED_SEARCH, NEED_SERVERS, ROLES } from "./roster.ts";
 import { Brief } from "./brief.ts";
 import { calendarActions } from "./actions/calendar.ts";
 import { mailActions } from "./actions/mail.ts";
 import { Reading, type Web } from "./reading.ts";
 import { Fastmail } from "./sources/fastmail.ts";
+import { House } from "./sources/house.ts";
 import { Mcp } from "./sources/mcp.ts";
+import { Connected } from "./connected.ts";
+import { Evenings } from "./evening.ts";
+import { houseAction } from "./actions/house.ts";
+import { houseTools } from "./tools/house.ts";
+import { Local } from "./local.ts";
+import { ServiceError } from "./util.ts";
 import { Vault } from "./sources/vault.ts";
 import { mailTools } from "./tools/mail.ts";
 import { Runs } from "./runs.ts";
@@ -64,6 +71,9 @@ export class Service {
   readonly chats: Chats;
   readonly brief: Brief;
   readonly reading: Reading;
+  readonly house: House;
+  readonly evenings: Evenings;
+  readonly connected: Connected;
   readonly handsOff: () => boolean;
   readonly api: FastifyInstance;
   readonly #tickMs: number;
@@ -81,10 +91,16 @@ export class Service {
     const fastmail = new Fastmail(mailKey ? new Mcp("Fastmail", config.fastmailUrl, mailKey, this.handsOff) : undefined, config.timeZone);
     const searchKey = options.keys?.openrouter;
     const search = config.search && searchKey ? [searchWeb(config.search.url, searchKey, config.search.model)] : [];
-    const here = (name: string) => (fastmail.connected || !NEED_FASTMAIL.includes(name)) && (search.length > 0 || !NEED_SEARCH.includes(name));
-    const roles = (options.roles ?? ROLES).map((role) => ({ ...role, tools: role.tools.filter(here), actions: role.actions.filter(here) }));
+    const { homeAssistant, localModels } = config;
+    this.house = new House(homeAssistant?.url, options.keys?.homeassistant, this.handsOff);
+    this.connected = new Connected(() => this.core, new Map(Object.entries(config.servers).map(([name, { url, key }]) => [name, new Mcp(name, url, key ? options.keys?.[key] : undefined, this.handsOff)])));
+    const here = (name: string) => (this.house.connected || !NEED_HOUSE.includes(name)) && (this.connected.any || !NEED_SERVERS.includes(name)) && (fastmail.connected || !NEED_FASTMAIL.includes(name)) && (search.length > 0 || !NEED_SEARCH.includes(name));
+    const missing = [...NEED_HOUSE, ...NEED_SERVERS, ...NEED_FASTMAIL, ...NEED_SEARCH].filter((name) => !here(name));
+    /** Advice about something that isn't connected would only lead Pi to try it. */
+    const withoutMissing = (about: string) => about.split("\n").filter((line) => !missing.some((name) => line.includes(name))).join("\n");
+    const roles = (options.roles ?? ROLES).map((role) => ({ ...role, tools: role.tools.filter(here), actions: role.actions.filter(here), about: withoutMissing(role.about) }));
     this.core = {
-      config, keys: options.keys ?? {}, models: new Models(config.models), actions: new Actions([...(options.actions ?? [outboxAppend, listAdd]), ...mailActions(fastmail), ...calendarActions(fastmail, config.timeZone), jobCreate(() => this.jobs, config.timeZone, roles.map((role) => role.name))]), tools: new Tools([...(options.tools ?? [readPage]), ...search, ...mailTools(fastmail, now, config.timeZone), showOnNow((role, news) => this.feed.tell(role, news)), showBlocks((run, blocks) => this.chats.show(run, blocks), (block) => this.brief.fill(block)), showWhy(() => this.runs.evidence, () => this.core, (run, why) => this.chats.why(run, why))]),
+      config, keys: options.keys ?? {}, models: new Models(config.models, localModels?.work), local: localModels ? new Local(localModels) : undefined, actions: new Actions([...(options.actions ?? [outboxAppend, listAdd]), ...mailActions(fastmail), ...calendarActions(fastmail, config.timeZone), houseAction(this.house, { lights: homeAssistant?.lights ?? [], heat: homeAssistant?.heat }), this.connected.action(), jobCreate(() => this.jobs, config.timeZone, roles.map((role) => role.name))]), tools: new Tools([...(options.tools ?? [readPage]), ...search, ...mailTools(fastmail, now, config.timeZone), ...houseTools(this.house), ...this.connected.tools(), showOnNow((role, news) => this.feed.tell(role, news)), showBlocks((run, blocks) => this.chats.show(run, blocks), (block) => this.brief.fill(block)), showWhy(() => this.runs.evidence, () => this.core, (run, why) => this.chats.why(run, why))]),
       roles: new Roles(roles), log: options.log ?? createLog(), bus: newBus(), now, checkProof: options.checkProof ?? ((proof, about) => this.phones.checkProof(proof, about)),
       db: new Db(join(config.dataDir, "launcher.db")),
     };
@@ -98,6 +114,7 @@ export class Service {
     this.approvals = new Approvals(this.core, ({ from, cardId, prompt }) => this.runs.followUp(from, cardId, prompt));
     this.runs.approvals = this.approvals;
     this.jobs = new Jobs(this.core, this.runs);
+    this.evenings = new Evenings(this.core, this.house, this.jobs);
     this.phones = new Phones(this.core);
     this.chats = new Chats(this.core, this.runs);
     this.runs.found = (run, source) => this.chats.found(run, source.n);
@@ -109,6 +126,14 @@ export class Service {
     this.feed.wake = (subject, loud) => push.wake(subject, loud);
     this.api = buildApi(this);
     this.#tickMs = options.tickMs ?? 30_000;
+  }
+
+  /** What a phone needs to reach the house by itself, so lights and locks work with this Mac off. */
+  houseAccess(): { url: string; key: string; lookOnly: boolean; lights: string[] } {
+    const { homeAssistant } = this.core.config;
+    const key = this.core.keys.homeassistant_phone ?? this.core.keys.homeassistant;
+    if (!homeAssistant?.phoneUrl || !key) throw new ServiceError(404, "no_house", "Home Assistant isn't connected on the Mac.");
+    return { url: homeAssistant.phoneUrl.replace(/\/$/, ""), key, lookOnly: this.handsOff(), lights: homeAssistant.lights };
   }
 
   async start(): Promise<this> {
@@ -133,6 +158,7 @@ export class Service {
     this.runs.pump();
     this.feed.tick();
     this.reading.tick();
+    this.connected.tick();
     if (this.core.now() - this.#tidied > 3_600_000) {
       this.#tidied = this.core.now();
       this.runs.tidy();

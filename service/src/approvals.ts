@@ -133,7 +133,7 @@ export class Approvals {
       let position = db.get<{ n: number }>("SELECT count(*) n FROM items WHERE run_id=?", run.id)!.n;
       const items = checked.map(({ action, args, facts }) => {
         // The owner's tap on "Keep doing it" was the yes for one job, made from their words alone.
-        let level = run.kind === "keep" && position === 0 ? "direct" : this.levelOf(action, args, run.floor, unattended(run));
+        let level = run.kind === "keep" && position === 0 ? "direct" : this.levelOf(action, args, facts, run.floor, unattended(run));
         if (level === "direct" && ++direct > config.limits.directPerRun) level = "ask";
         const id = newId("it");
         const delay = delayOf(action, args, facts);
@@ -195,9 +195,9 @@ export class Approvals {
 
   // ---- Levels ----
 
-  levelOf(action: Action, args: unknown, floor: Level, alone = false): Level {
+  levelOf(action: Action, args: unknown, facts: unknown, floor: Level, alone = false): Level {
     const set = this.#core.db.get<{ level: Level }>("SELECT level FROM levels WHERE action=?", action.name)?.level;
-    return strictest(set ?? (alone && action.askUnattended ? strictest("ask", action.level) : action.level), action.min, action.levelFor?.(args), floor);
+    return strictest(set ?? (alone && action.askUnattended ? strictest("ask", action.level) : action.level), action.min, action.levelFor?.(args, facts), floor);
   }
   levels(): { action: string; label: string; description: string; level: Level; usual: Level; min: Level }[] {
     const set = new Map(this.#core.db.all<{ action: string; level: Level }>("SELECT * FROM levels").map((row) => [row.action, row.level]));
@@ -280,7 +280,7 @@ export class Approvals {
       const version = db.get<{ n: number }>("SELECT count(*) n FROM item_versions WHERE item_id=?", item.id)!.n + 1;
       db.insert("item_versions", { item_id: item.id, version, args: item.args, level: item.level, digest: card.digest, at: now() });
       // An item on a card asks, whatever its action's usual level is.
-      db.update("items", item.id, { args: canonical(args.data), facts: facts === null ? null : canonical(facts), level: strictest("ask", this.levelOf(action, args.data, run.floor, unattended(run))), updated_at: now() });
+      db.update("items", item.id, { args: canonical(args.data), facts: facts === null ? null : canonical(facts), level: strictest("ask", this.levelOf(action, args.data, facts, run.floor, unattended(run))), updated_at: now() });
       db.run("UPDATE cards SET version=version+1 WHERE id=?", cardId);
       this.#sign(cardId);
     });
@@ -510,14 +510,14 @@ export class Approvals {
     const facts = factsOf(item);
     const run = this.#core.db.get<RunRow>("SELECT * FROM runs WHERE id=?", item.run_id)!;
     const { floor } = run;
-    const asksByChoice = this.levelOf(action, args, "direct", unattended(run)) !== "direct";
+    const asksByChoice = this.levelOf(action, args, facts, "direct", unattended(run)) !== "direct";
     const { warn = [], ...shown } = action.show(args, facts);
     return {
       id: item.id, run: item.run_id, card: item.card_id, action: item.action, args, level: item.level, status: item.status, unknownOf: item.unknown_of, reason: item.reason, ...shown, warn,
       canUndo: item.status === "done" && action.undo !== undefined && action.canUndo?.(args, facts) !== false, canStopUntil: item.status === "approved" ? item.not_before : null,
       edited: this.#core.db.get("SELECT 1 FROM item_versions WHERE item_id=?", item.id) !== undefined, at: item.updated_at, place: action.place?.(args, facts) ?? null,
       fields: (action.editable ?? []).filter((field) => typeof args[field.key] === "string").map((field) => ({ ...field, long: field.long ?? false, value: args[field.key] })),
-      canAlways: action.min === "direct" && asksByChoice && strictest(action.levelFor?.(args), floor) === "direct",
+      canAlways: action.min === "direct" && asksByChoice && strictest(action.levelFor?.(args, facts), floor) === "direct",
       againDigest: item.status === "unknown" && item.unknown_of === "do" && item.level === "fingerprint" ? againDigest(item) : null,
     };
   }

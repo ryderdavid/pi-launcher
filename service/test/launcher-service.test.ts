@@ -11,7 +11,7 @@ describe("launcher-service", () => {
   before(async () => void (world = await World.create()));
   after(() => world.close());
 
-  const main = (config: string) => spawnSync(process.execPath, [new URL("../src/main.ts", import.meta.url).pathname], { env: { PATH: process.env.PATH, HOME: homedir(), PI_LAUNCHER_CONFIG: config }, encoding: "utf8", timeout: 10_000 });
+  const main = (config: string) => spawnSync(process.execPath, [new URL("../src/main.ts", import.meta.url).pathname, "serve"], { env: { PATH: process.env.PATH, HOME: homedir(), PI_LAUNCHER_CONFIG: config }, encoding: "utf8", timeout: 10_000 });
   const write = (name: string, body: object, mode: number) => {
     const file = join(world.sandbox.root, name);
     writeFileSync(file, JSON.stringify(body), { mode });
