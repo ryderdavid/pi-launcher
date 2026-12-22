@@ -142,6 +142,14 @@ class StandingTest {
         assertFalse(ear.on)
     }
 
+    @Test fun `the control pages have no talk button over their switches`() {
+        start(); see("Ask or open anything")
+        hinge(half = true); see("Talk")
+        rule.onNodeWithContentDescription("Settings").performClick()
+        see("One Pi, three roles")
+        assertTrue(rule.onAllNodesWithText("Talk").fetchSemanticsNodes().isEmpty())
+    }
+
     @Test fun `standing at home only offers it`() {
         mac.put(needs("a", item("i1", "Wednesday works.")))
         start(); see("Send this reply to Priya?")

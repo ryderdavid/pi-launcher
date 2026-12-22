@@ -574,7 +574,8 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
                 }
             }
             Carried(carry)
-            if (posture.shape == Shape.Standing && paired) TalkOffer({ stood = true; startTalk(aboutNow(place) ?: About.NEEDS) }, Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(20.dp))
+            // The control pages have nothing to talk about, and the button would lie on their switches.
+            if (posture.shape == Shape.Standing && paired && !isControl(place)) TalkOffer({ stood = true; startTalk(aboutNow(place) ?: About.NEEDS) }, Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(20.dp))
         }
     }
     holding?.let { key ->
