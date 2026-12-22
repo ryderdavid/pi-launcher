@@ -22,7 +22,7 @@ One signed Android app and one Mac service. How to install: [INSTALL.md](INSTALL
 - **On this Mac:** the service's whole test suite, and the app's, with invented mail, notes and house. A robot also used every control on 24 pages, closed and open, and looked for ones that do nothing. Two separate reviews read the finished code, and each of their 24 findings was fixed with a test. The service was killed 50 times at random moments.
 - **On the emulator in the Fold's shape, closed and open:** every journey in [JOURNEYS.md](JOURNEYS.md) but one, with the signed app. Fresh install, update from 0.8.0, and the way back. Two hours of use while the service was killed and the connection dropped at random.
 - **On a real phone (Galaxy A35):** the same journeys but one, the install tests, real pushes through Firebase, the phone's own speech engine, and speed.
-- **Against your real accounts, only looking:** mail, calendar, reading list and Home Assistant. The morning brief has run with your real mailbox, and only proposed.
+- **Against your real accounts, only looking:** mail, calendar, reading list and Home Assistant. The morning brief has run with your real mailbox, and only proposed. Of your 33 scripts in Home Assistant, Pi can read all. One opens or unlocks something, so it needs your fingerprint.
 
 ### Speed, on the A35
 

@@ -17,5 +17,6 @@ One page, replaced each time. The brief is `docs/BUILD.md`.
 - **Known to need care:** Google models go through OpenRouter only, with no backup route. The project's drive stopped answering for two minutes on 22 December while a macOS pop-up was open; it came back by itself.
 - **Step 9, finishing:** every journey was run on the emulator (closed and open) and the A35 with the signed 1.0.0. Two reviews found 24 faults in the app and the service; all are fixed and tested. 50 more kills lost nothing.
 - **Latest build:** `dist/pi-launcher-1.0.0.apk`, on the emulator and the A35. The report is `docs/RELEASE-REPORT.md`, the guide `docs/INSTALL.md`.
+- **The installed service is 1.0.0 and starts empty**, with only the morning brief at 07:00. What the build left in it is kept in `backups/while-building` in its data folder.
 - **Spent on model calls:** about $3 of $25, plus about $0.12 for each real morning brief.
 - **Next:** the owner's own list: install on the Fold, then the first real mail, event, highlight and lamp. Beads with the label `owner`.
