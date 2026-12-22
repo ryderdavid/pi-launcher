@@ -80,6 +80,8 @@ class PairingTest {
         see("This phone was disconnected")
         assertEquals(Contact.Revoked, app.parts.mac.now.value.contact)
         assertNull("the old token is gone", links.link)
+        assertEquals("and so is everything the Mac had told it", 0, app.parts.mac.now.value.entries.size + com.ryderdavid.pilauncher.pi.Store(app).entries().size)
+        assertEquals("also after a restart", Contact.Revoked, fakeParts(app, mac, links = links).mac.now.value.contact)
         rule.onNodeWithText("Connect again").performClick()
         see("Scan the code")
     }

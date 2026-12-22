@@ -32,6 +32,12 @@ The push holds no content. On arrival the app fetches the card and builds the no
 ### D7. Optimistic, never dishonest
 A tap changes the card at once and shows Undo or progress. If the service refuses, the card returns with the reason in one sentence.
 
+### D8. How the phone follows the service
+Each change to an entry gets the next version number. The phone asks for everything after the last number it has; the service answers at once, or holds the line for up to 50 seconds until there is something. A phone that knew another database starts again from nothing. An answer is saved on the phone before it is sent, so it survives a lost connection or a restart.
+
+### D9. A phone that is disconnected forgets
+When the service refuses a phone's token, the phone drops the token, everything it was told and any answer still waiting. It keeps only the fact that it was disconnected.
+
 ## Risks
 
 - **Samsung may treat a third-party home app differently** (gestures, recents, taskbar). Only the Fold can show this, so it is on the owner's morning checklist.

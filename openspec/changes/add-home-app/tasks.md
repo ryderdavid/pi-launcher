@@ -10,23 +10,23 @@ Order between groups is on the Beads board.
 
 ## 2. Home, apps, safe mode
 
-- [ ] 2.1 Main, Apps and dock with the HOME role. Tests: Press Home, App installed or removed, Resized while in use.
-- [ ] 2.2 Search with ranking. Tests: One letter, Typing mistake.
-- [ ] 2.3 Local database and saved-first drawing. Tests: Cold start offline, Damaged saved content, Nothing connected.
+- [x] 2.1 Main, Apps and dock with the HOME role. Tests: Press Home, App installed or removed, Resized while in use.
+- [x] 2.2 Search with ranking. Tests: One letter, Typing mistake.
+- [x] 2.3 Local database and saved-first drawing. Tests: Cold start offline, Damaged saved content, Nothing connected.
 - [x] 2.4 Safe mode. Test: Crash loop.
 
 ## 3. Pairing and the feed API
 
-- [ ] 3.1 Pairing, tokens and revoking, on both sides. Tests: Scan and go, Old code, Phone revoked.
-- [ ] 3.2 Fingerprint proof. Tests: Good fingerprint, Replayed signature, Fingerprint cancelled.
-- [ ] 3.3 Feed storage, versions and catch-up. Tests: Repeated update, Service returns.
+- [x] 3.1 Pairing, tokens and revoking, on both sides. Tests: Scan and go, Old code, Phone revoked.
+- [x] 3.2 Fingerprint proof. Tests: Good fingerprint, Replayed signature, Fingerprint cancelled.
+- [x] 3.3 Feed storage, versions and catch-up. Tests: Repeated update, Service returns.
 
 ## 4. Now
 
-- [ ] 4.1 Cards with every answer. Tests: Approve, Edit and approve, Refused by the service, Answer while offline.
-- [ ] 4.2 Done list, undo and "Always do this". Test: Always do this.
+- [x] 4.1 Cards with every answer. Tests: Approve, Edit and approve, Refused by the service, Answer while offline.
+- [x] 4.2 Done list, undo and "Always do this". Test: Always do this.
 
 ## 5. Alerts
 
-- [ ] 5.1 Send pushes from the service through Firebase, with a fake sender for tests. Test: Push body.
-- [ ] 5.2 Build notifications on the phone. Tests: Approve from the notification, Mac out of reach, Answered elsewhere, Quiet hours.
+- [x] 5.1 Send pushes from the service through Firebase, with a fake sender for tests. Test: Push body.
+- [x] 5.2 Build notifications on the phone. Tests: Approve from the notification, Mac out of reach, Answered elsewhere, Quiet hours.

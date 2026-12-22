@@ -58,9 +58,11 @@ export class Phones {
       const code = db.get<{ expires_at: number; phone_id: string | null; install: string | null }>("SELECT * FROM pair_codes WHERE hash=?", sha256(input.code));
       const again = code?.phone_id && code.install === sha256(input.install);
       if (!code || code.expires_at <= now() || (code.phone_id && !again)) throw new ServiceError(410, "old_code", "This code was used before or is older than five minutes. Make a new one on your Mac and scan it.");
-      const id = again ? code.phone_id! : newId("phone");
-      if (again) db.update("phones", id, { token_hash: sha256(token), name: input.name, proof_key: input.proofKey ?? null, revoked_at: null });
-      else db.insert("phones", { id, name: input.name, token_hash: sha256(token), proof_key: input.proofKey, created_at: now(), seen_at: now() });
+      // A phone that connects again takes its old place, so there is never a second entry for it.
+      const known = db.get<{ id: string }>("SELECT id FROM phones WHERE install=?", sha256(input.install))?.id;
+      const id = known ?? newId("phone");
+      if (known) db.update("phones", id, { token_hash: sha256(token), name: input.name, proof_key: input.proofKey ?? null, revoked_at: null });
+      else db.insert("phones", { id, name: input.name, install: sha256(input.install), token_hash: sha256(token), proof_key: input.proofKey, created_at: now(), seen_at: now() });
       db.run("UPDATE pair_codes SET phone_id=?, install=? WHERE hash=?", id, sha256(input.install), sha256(input.code));
       return id;
     });

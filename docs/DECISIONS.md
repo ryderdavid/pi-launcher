@@ -18,3 +18,7 @@ One line each: what, why, how to change it.
 - **Pi may put a live line on Now** ("Your parcel is two stops away"). It can't ask for anything or do anything that way.
 - **Phones ask for "everything after number N"** and hold the line open while Now is on screen. No separate live connection is needed for it.
 - **Known advisory:** `npm audit` reports `minimatch` and `semver` inside Pi's SDK 1.10.0, which stays pinned. The service never hands them outside input. A newer SDK (1.11.0) fixes it; update when you choose to.
+- **Main shows one decision at a time on the cover**, with "One more needs you" below it, and all of them on the open screen.
+- **Settings open with a long press on the background**, as on other home screens, and from the button in Apps.
+- **A disconnected phone wipes what Pi told it.** Your apps and dock stay.
+- **Approving from a notification needs an unlocked phone.** Long cards and fingerprint cards open the app instead.

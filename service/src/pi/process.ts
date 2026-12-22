@@ -219,7 +219,11 @@ input.on("line", async (line) => {
     await opened!.go(command.prompt);
     process.stdout.write("", () => process.exit(0));
   } else if (command.t === "steer") await opened!.session.steer(command.text);
-  else if (command.t === "abort") await opened!.session.abort();
+  else if (command.t === "abort") {
+    // Stopped before it was ready: there is nothing to end tidily.
+    if (!opened) process.exit(0);
+    await opened.session.abort();
+  }
 });
 // The service is gone: stop at once, so no Pi process outlives it.
 input.on("close", () => process.exit(0));

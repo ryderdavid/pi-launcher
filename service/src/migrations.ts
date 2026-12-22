@@ -61,7 +61,7 @@ CREATE TABLE requests (key TEXT PRIMARY KEY, answer TEXT NOT NULL, at INTEGER NO
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 
 CREATE TABLE phones (
-  id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, proof_key TEXT, push_token TEXT,
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, install TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL UNIQUE, proof_key TEXT, push_token TEXT,
   created_at INTEGER NOT NULL, seen_at INTEGER NOT NULL, revoked_at INTEGER
 ) STRICT;
 CREATE TABLE pair_codes (hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, phone_id TEXT, install TEXT) STRICT;

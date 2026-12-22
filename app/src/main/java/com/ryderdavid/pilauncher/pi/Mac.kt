@@ -57,7 +57,7 @@ class Mac(
 ) {
     private var link: Link? = links.load()
     private val state = MutableStateFlow(
-        Now(if (link == null) Contact.NotPaired else Contact.Good, store["seen"]?.toLongOrNull(), store.entries().associateBy { it.subject }, store.replies().associateBy { it.subject }),
+        Now(if (link != null) Contact.Good else if (store["revoked"] != null) Contact.Revoked else Contact.NotPaired, store["seen"]?.toLongOrNull(), store.entries().associateBy { it.subject }, store.replies().associateBy { it.subject }),
     )
     val now: StateFlow<Now> = state
     val paired: Link? get() = link
@@ -101,6 +101,7 @@ class Mac(
     fun disconnect() {
         val old = link
         link = null
+        sending.values.forEach { it.cancel() }; sending.clear()
         links.forget(); store.clear()
         change { Now() }
         if (old != null) scope.launch { client.call(old, "DELETE", "/v1/phones/${old.phone}") }
@@ -167,7 +168,11 @@ class Mac(
         if (link !== old) return
         link = null
         links.forget()
-        change { it.copy(contact = Contact.Revoked) }
+        // A phone the Mac no longer trusts keeps nothing it was told.
+        sending.values.forEach { it.cancel() }; sending.clear()
+        store.clear()
+        store["revoked"] = "yes"
+        change { Now(Contact.Revoked) }
     }
 
     // ---- Answering ----

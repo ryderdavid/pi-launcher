@@ -49,6 +49,8 @@ describe("pairing", () => {
     assert.equal((await phone.scan(link)).status, 200);
     assert.equal((await phone.raw("GET", "/v1/phones")).body.length, 1);
     assert.equal((await world.raw("GET", "/v1/status", undefined, lost)).status, 401);
+    await phone.scan((await world.call("POST", "/v1/pair/code")).link);
+    assert.equal((await phone.raw("GET", "/v1/phones")).body.length, 1, "and a new code later doesn't make a second phone of it");
   });
 
   test("Old code", async () => {

@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -261,7 +262,8 @@ private fun Settings(parts: Parts, now: Now, time: Long, connect: () -> Unit, cl
 @Composable
 private fun BarIcons(light: Boolean) {
     val activity = LocalActivity.current ?: return
-    LaunchedEffect(light) {
+    // Android sets them back when the screen changes size, such as on unfolding.
+    LaunchedEffect(light, LocalConfiguration.current) {
         WindowCompat.getInsetsController(activity.window, activity.window.decorView).run { isAppearanceLightStatusBars = !light; isAppearanceLightNavigationBars = !light }
     }
 }
