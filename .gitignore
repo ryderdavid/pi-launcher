@@ -17,3 +17,6 @@ local.properties
 .beads-credential-key
 .beads/proxieddb/
 google-services.json
+
+# Beads activity log: stays on this Mac, the repo is public
+.beads/interactions.jsonl
