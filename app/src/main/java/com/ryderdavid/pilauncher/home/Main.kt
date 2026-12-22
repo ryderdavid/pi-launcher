@@ -1,5 +1,6 @@
 package com.ryderdavid.pilauncher.home
 
+import com.ryderdavid.pilauncher.voice.LocalDictation
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -73,7 +74,7 @@ import com.ryderdavid.pilauncher.ui.Type
 data class MainState(val time: String, val date: String, val dock: List<AppEntry> = emptyList(), val apps: List<AppEntry> = emptyList())
 
 @Immutable
-class MainActions(val open: (AppEntry) -> Unit = {}, val hold: (AppEntry) -> Unit = {}, val allApps: () -> Unit = {}, val search: () -> Unit = {}, val settings: () -> Unit = {}, /** Opens the brief. Null when no Mac is connected. */ val day: (() -> Unit)? = null, /** Goes to one of the launcher's pages. */ val tab: ((Tab) -> Unit)? = null, /** The pages there are now. */ val tabs: List<Tab> = Tab.entries, /** What the last page is called: without a house it holds only widgets. */ val house: String = Tab.House.title)
+class MainActions(val open: (AppEntry) -> Unit = {}, val hold: (AppEntry) -> Unit = {}, val allApps: () -> Unit = {}, val search: () -> Unit = {}, val settings: () -> Unit = {}, /** Opens the bar, listening. */ val talk: (() -> Unit)? = null, /** Opens the brief. Null when no Mac is connected. */ val day: (() -> Unit)? = null, /** Goes to one of the launcher's pages. */ val tab: ((Tab) -> Unit)? = null, /** The pages there are now. */ val tabs: List<Tab> = Tab.entries, /** What the last page is called: without a house it holds only widgets. */ val house: String = Tab.House.title)
 
 /** The launcher's pages, side by side. */
 enum class Tab(val title: String) { Reading("Reading"), Now("Now"), House("House") }
@@ -181,7 +182,8 @@ fun SearchBar(act: MainActions, modifier: Modifier = Modifier, back: Color = Col
         "Ask or open anything", style = Type.input, color = soft,
         modifier = Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable(role = SemanticRole.Button, onClick = act.search).padding(horizontal = 6.dp, vertical = 13.dp),
     )
-    IconTap(Paths.search, "Search", act.search, tint = ink)
+    val talk = act.talk
+    if (talk != null && LocalDictation.current?.possible == true) IconTap(Paths.mic, "Talk", talk, tint = ink) else IconTap(Paths.search, "Search", act.search, tint = ink)
 }
 
 /**

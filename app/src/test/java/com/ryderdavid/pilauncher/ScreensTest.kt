@@ -1,5 +1,17 @@
 package com.ryderdavid.pilauncher
 
+import com.ryderdavid.pilauncher.ui.Posture
+import com.ryderdavid.pilauncher.pi.Sky
+import com.ryderdavid.pilauncher.stand.TalkScreen
+import com.ryderdavid.pilauncher.stand.TalkActions
+import com.ryderdavid.pilauncher.stand.Session
+import com.ryderdavid.pilauncher.stand.ScopeScreen
+import com.ryderdavid.pilauncher.stand.ScopeActions
+import com.ryderdavid.pilauncher.voice.Talking
+import com.ryderdavid.pilauncher.voice.TalkNow
+import com.ryderdavid.pilauncher.voice.Phase
+import com.ryderdavid.pilauncher.voice.Hears
+import com.ryderdavid.pilauncher.voice.About
 import androidx.compose.foundation.layout.padding
 import com.ryderdavid.pilauncher.home.SearchBar
 import com.ryderdavid.pilauncher.home.Tab
@@ -287,7 +299,29 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
         private val offered = listOf(Offers("Calendar", "com.example.a", listOf(Offer("1", "Month", Size.Large), Offer("2", "Schedule for the days to come", Size.Wide))), Offers("Weather", "com.example.b", listOf(Offer("3", "Forecast", Size.Wide))))
         private fun adding(things: HouseNow = house, offers: List<Offers>? = offered, mac: Boolean = true): @Composable () -> Unit = { AddPage(things, offers, mac, hourOf, AddActions(), {}) { offer, m -> Text(offer.name, m) } }
 
+        // ---- Standing on a table ----
+        private fun standing(half: Boolean, screen: @Composable (Posture) -> Unit): @Composable () -> Unit = {
+            BoxWithConstraints { val (w, h) = maxWidth to maxHeight; screen(postureOf(w, h, Fold(0.dp, h / 2 - 4.dp, w, h / 2 + 4.dp, false, true).takeIf { half && w >= 600.dp && h > w })) }
+        }
+        private fun talks(talk: TalkNow, brief: Brief? = null, half: Boolean = true) = standing(half) { TalkScreen(talk, { .6f }, brief, NOW, it, TalkActions()) }
+        private val question = TalkNow("needs", Role.Desk, Phase.Asking, "Send this reply to Priya?", "Thursday 9 pm works for the switch firmware. I’ll post the rollback plan in the channel by noon.", "2 of 4", asks = true, hears = Hears.Yes)
+        private fun scope(session: Session?, house: HouseNow = atNight, card: Entry? = null, notice: Notice? = null, half: Boolean = true) = standing(half) { ScopeScreen("11:42", "Friday 15 January", session, house, false, card, if (card == null) 0 else 2, notice, it, ScopeActions()) }
+        private val atNight = house.copy(things = house.things + ("switch.dew" to Thing("switch.dew", "Dew heater", Kind.Switch, "studio", "on")), sky = Sky("clear-night", 41.4, 33.2, 72.0, 4.0, 3.0, "mph"))
+        private val rosette = Session("Rosette Nebula", "Hydrogen", 5, 14, 28, true, "Clear for another two hours.", "Oxygen, at midnight")
+
         val screens: Map<String, @Composable () -> Unit> = mapOf(
+            "talk-brief" to talks(TalkNow(About.DAY, Role.Pi, Phase.Speaking, "Three things today, the first at nine.", hears = Hears.Yes), day),
+            "talk-ask" to talks(question),
+            "talk-finger" to talks(question.copy(role = Role.Keeper, say = "Unlock the front door?", detail = "Front door, at the hall", step = null, finger = true, heard = "yes unlock it", trouble = null)),
+            "talk-listening" to talks(TalkNow("needs", Role.Scout, Phase.Listening, "Yes. It clears at 9:40 and the Rosette Nebula stays high until about two.", heard = "and what about tomorrow", hears = Hears.Yes), half = false),
+            "talk-no-microphone" to talks(question.copy(hears = Hears.NotAllowed)),
+            "talk-resting" to talks(TalkNow("needs", Role.Pi, Phase.Resting, "Is there anything else?", hears = Hears.Yes)),
+            "talk-silent" to talks(question.copy(trouble = Talking.SILENT)),
+            "scope" to scope(rosette),
+            "scope-none" to scope(null),
+            "scope-no-house" to scope(null, HouseNow()),
+            "scope-card" to scope(rosette, card = now.entries.getValue("card:a")),
+            "scope-finger" to scope(null, card = needs("f", item("i2", "Front door", "house.unlock", "Unlock the front door?", "Unlock", "fingerprint"), at = NOW), notice = Notice("Left undone", "Undo") {}, half = false),
             "widgets-things" to widgets(0, 4),
             "widgets-more" to widgets(4, 8),
             "widgets-answers" to widgets(8, 13),

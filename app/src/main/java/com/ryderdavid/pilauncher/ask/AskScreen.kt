@@ -1,5 +1,7 @@
 package com.ryderdavid.pilauncher.ask
 
+import com.ryderdavid.pilauncher.voice.rememberTalked
+import com.ryderdavid.pilauncher.voice.MicTap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
@@ -109,7 +111,7 @@ import com.ryderdavid.pilauncher.ui.ago
 class AskActions(
     val say: (String) -> Unit = {}, val stop: () -> Unit = {}, val giveTo: (Role) -> Unit = {}, val again: (String) -> Unit = {}, /** Gives back the words that never arrived. */ val takeBack: (String) -> String? = { null },
     val carryOn: (String) -> Unit = {}, val set: (key: String, name: String, state: BlockState) -> Unit = { _, _, _ -> },
-    /** Keeps the answer on the owner's page. */ val widget: () -> Unit = {},
+    /** Keeps the answer on the owner's page. */ val widget: () -> Unit = {}, /** Goes on aloud. */ val talk: (() -> Unit)? = null,
     val fresh: () -> Unit = {}, val openChat: (String) -> Unit = {}, val studio: () -> Unit = {}, val lookEarlier: () -> Unit = {}, val look: suspend () -> Unit = {},
     /** Shows where a reason comes from. */ val source: (Int) -> Unit = {},
     /** Opens a text message with the words filled in. */ val text: (phone: String, words: String) -> Unit = { _, _ -> },
@@ -302,18 +304,23 @@ private fun Others(role: Role, giveTo: (Role) -> Unit, widget: (() -> Unit)?) = 
 }
 
 @Composable
-fun SayBar(typed: String, type: (String) -> Unit, busy: Boolean, send: () -> Unit, stop: () -> Unit, modifier: Modifier = Modifier, hint: String = "Say more", back: Color = Pi.colors.tile) = Row(
+fun SayBar(typed: String, type: (String) -> Unit, busy: Boolean, send: () -> Unit, stop: () -> Unit, modifier: Modifier = Modifier, hint: String = "Say more", back: Color = Pi.colors.tile) {
+  val field = remember { Any() }
+  val talked = rememberTalked(field)
+  Row(
     modifier.fillMaxWidth().clip(RoundedCornerShape(29.dp)).background(back).heightIn(min = 58.dp).padding(start = 20.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-        if (typed.isEmpty()) Text(hint, style = Type.input, color = Pi.colors.soft)
+        if (typed.isEmpty()) Text(if (talked.on) "Listening" else hint, style = Type.input, color = Pi.colors.soft)
         BasicTextField(
-            typed, type, Modifier.fillMaxWidth().onEnter { if (typed.isNotBlank()) send() }.semantics { contentDescription = hint }, textStyle = Type.input.copy(color = Pi.colors.text), cursorBrush = SolidColor(Pi.colors.text), maxLines = 5,
+            typed, { talked.stop(); type(it) }, Modifier.fillMaxWidth().onEnter { if (typed.isNotBlank()) send() }.semantics { contentDescription = hint }, textStyle = Type.input.copy(color = Pi.colors.text), cursorBrush = SolidColor(Pi.colors.text), maxLines = 5,
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { if (typed.isNotBlank()) send() }),
         )
     }
-    if (typed.isNotBlank()) IconTap(Paths.up, "Send", send, tint = Ink.ink, back = Ink.decide)
+    if (typed.isBlank() || talked.on) MicTap(field, typed, type)
+    if (typed.isNotBlank()) IconTap(Paths.up, "Send", { talked.stop(); send() }, tint = Ink.ink, back = Ink.decide)
     else if (busy) IconTap(Paths.stop, "Stop", stop, tint = Pi.colors.onButton, back = Pi.colors.button)
+  }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -323,6 +330,7 @@ private fun MoreSheet(talk: Talk, earlier: List<ChatLine>, time: Long, act: AskA
 
 @Composable
 fun MoreList(talk: Talk, earlier: List<ChatLine>, time: Long, act: AskActions, close: () -> Unit) = Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+    act.talk?.let { TapRow("Talk it through", { close(); it() }, detail = "Pi reads the answer aloud and listens", start = { Glyph(Paths.mic, 24.dp) }) }
     if (canKeep(talk)) TapRow("Keep as a widget", { close(); act.widget() }, detail = "Stays on your page and is kept up to date", start = { Glyph(Paths.grid, 24.dp) })
     if (talk.parts.any { it is Part.Words }) TapRow("Continue in Pi Studio", { close(); act.studio() }, detail = "Shares what was said here", start = { Glyph(Paths.share, 24.dp) })
     val others = earlier.filter { it.id != talk.id }

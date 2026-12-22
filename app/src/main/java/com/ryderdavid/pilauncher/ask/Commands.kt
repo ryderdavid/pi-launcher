@@ -12,7 +12,12 @@ sealed interface Command {
     data class Page(val url: String) : Command { override val title get() = "Open ${url.removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/').let { if (it.length > 40) it.take(39) + "…" else it }}" }
     data object Day : Command { override val title get() = "Open your day" }
 
+    data object Talk : Command { override val title get() = "Talk with Pi, hands-free" }
+    data object Scope : Command { override val title get() = "Red screen for the telescope" }
+
     companion object {
+        private val TALK = Regex("""^(?:let'?s )?talk(?: (?:to|with) (?:me|pi|you))?$|^hands[ -]?free$""")
+        private val SCOPE = Regex("""^(?:(?:at |to )?(?:the |my )?telescope(?: (?:mode|screen))?|(?:red|night)[ -](?:screen|vision)(?: mode)?|stargazing)$""")
         private val DAY = Regex("""^(?:(?:show|open) )?(?:me )?(?:(?:my |the )?(?:morning )?(?:brief|briefing)|my (?:day|morning))$""")
         private const val UNIT = "(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)"
         private val TIMER = Regex("""^(?:please )?(?:set |start )?(?:a |an )?(?:timer (?:for |of )?(.+)|(.+?)[ -]timer)$""")
@@ -25,6 +30,8 @@ sealed interface Command {
             addressIn(typed)?.let { return Page(it) }
             val said = Search.plain(typed).trimEnd('.', '!').replace(Regex("\\s+"), " ")
             if (DAY.matches(said)) return Day
+            if (TALK.matches(said)) return Talk
+            if (SCOPE.matches(said)) return Scope
             TIMER.matchEntire(said)?.let { found -> return timer((found.groupValues[1] + found.groupValues[2]).trim()) }
             ALARM.matchEntire(said)?.let { found ->
                 val (h, m, half) = found.destructured

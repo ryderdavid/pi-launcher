@@ -76,7 +76,7 @@ enum class Reach { /** No house is connected on the Mac. */ None, Coming, Live, 
 data class Want(val state: String? = null, val bright: Int? = null, val goal: Double? = null, val position: Int? = null, val n: Int = 0)
 
 @Immutable
-data class HouseNow(val reach: Reach = Reach.None, val seen: Long? = null, val rooms: List<HouseRoom> = emptyList(), val things: Map<String, Thing> = emptyMap(), val wants: Map<String, Want> = emptyMap(), val lookOnly: Boolean = false, val plan: List<Spot> = emptyList()) {
+data class HouseNow(val reach: Reach = Reach.None, val seen: Long? = null, val rooms: List<HouseRoom> = emptyList(), val things: Map<String, Thing> = emptyMap(), val wants: Map<String, Want> = emptyMap(), val lookOnly: Boolean = false, val sky: Sky? = null, val plan: List<Spot> = emptyList()) {
     val live get() = reach == Reach.Live
     /** Known not to be from now. */
     val old get() = reach == Reach.Away || reach == Reach.Refused
@@ -92,6 +92,17 @@ data class HouseNow(val reach: Reach = Reach.None, val seen: Long? = null, val r
     fun of(kind: Kind): List<Thing> = things.values.filter { it.kind == kind && it.answers }.mapNotNull { shown(it.id) }.sortedBy { it.name }
 }
 internal val MOVING = setOf("locking", "unlocking", "opening", "closing")
+
+/** The weather as Home Assistant has it. */
+@Immutable @Serializable
+data class Sky(val state: String, val warm: Double? = null, val dew: Double? = null, val damp: Double? = null, val cloud: Double? = null, val wind: Double? = null, val windUnit: String? = null) {
+    val name get() = when (state) {
+        "clear-night", "sunny" -> "Clear"; "partlycloudy" -> "Some cloud"; "cloudy" -> "Cloudy"; "fog" -> "Fog"; "rainy", "pouring" -> "Rain"; "snowy", "snowy-rainy" -> "Snow"; "hail" -> "Hail"
+        "lightning", "lightning-rainy" -> "Thunderstorm"; "windy", "windy-variant" -> "Windy"; else -> "Unusual weather"
+    }
+    val short get() = name + (warm?.let { ", ${it.roundToInt()}°" } ?: "")
+    val long get() = listOfNotNull(short, cloud?.let { "${it.roundToInt()}% cloud" }, dew?.let { "dew point ${it.roundToInt()}°" } ?: damp?.let { "${it.roundToInt()}% humidity" }, wind?.let { "wind ${it.roundToInt()}" + (windUnit?.let { u -> " $u" } ?: "") }).joinToString(", ")
+}
 
 /** What something was at one moment. */
 @Immutable data class Past(val at: Long, val value: Double)
@@ -305,6 +316,10 @@ class House(
 
         private fun show(changed: Collection<String>) {
             if (!live && raw.isEmpty()) return
+            if (!live || changed.any { it.startsWith("weather.") }) raw.keys.filter { it.startsWith("weather.") && raw.getValue(it).first !in setOf("unavailable", "unknown") }.minOrNull().let { id ->
+                val sky = id?.let { raw.getValue(it) }?.let { (s, a) -> Sky(s, a.number("temperature"), a.number("dew_point"), a.number("humidity"), a.number("cloud_coverage"), a.number("wind_speed"), a.text("wind_speed_unit")) }
+                state.update { it.copy(sky = sky) }
+            }
             val fresh = changed.associateWith { id -> raw[id]?.let { (s, a) -> if (id in left) null else thingOf(id, s, a, roomOf[id], to.lights) } }
             // Most of what a house says is about things nobody looks at here.
             if (live && fresh.keys.none { it in state.value.things } && fresh.values.all { it == null }) return
@@ -433,6 +448,14 @@ class House(
             lights.filter { it.id in were }.ifEmpty { lights }.let { send(it.map { t -> t.id }, room.name, together(it), "turn_on", want = Want("on")) }
         }
     }
+    /** Turns off every light that is on, and says which those were. */
+    fun allDark(): List<String> {
+        val on = state.value.things.values.filter { it.kind == Kind.Light && !it.group && it.answers }.mapNotNull { state.value.shown(it.id) }.filter { it.on }
+        if (on.isEmpty()) return emptyList()
+        send(on.map { it.id }, "Your house", together(on), "turn_off", want = Want("off"))
+        return if (state.value.lookOnly || !state.value.live) emptyList() else on.map { it.id }
+    }
+    fun lightAgain(ids: List<String>) = state.value.things.values.filter { it.id in ids && it.answers }.let { if (it.isNotEmpty()) send(it.map { t -> t.id }, "Your house", together(it), "turn_on", want = Want("on")) }
     fun run(scene: Thing) = send(listOf(scene.id), scene.name, domain(scene.id), "turn_on", after = { mac.notice(Notice(scene.name)) })
     private var warming: Job? = null
     /** Several taps in a row are one change. */

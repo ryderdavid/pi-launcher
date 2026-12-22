@@ -1,5 +1,6 @@
 package com.ryderdavid.pilauncher.now
 
+import androidx.compose.foundation.layout.RowScope
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,11 +71,11 @@ import com.ryderdavid.pilauncher.ui.ago
 
 /** A page on the plain background, with its buttons always in reach at the bottom. */
 @Composable
-fun Page(title: String, close: () -> Unit, modifier: Modifier = Modifier, bottom: (@Composable () -> Unit)? = null, gap: Dp = 14.dp, content: @Composable ColumnScope.() -> Unit) {
+fun Page(title: String, close: () -> Unit, modifier: Modifier = Modifier, bottom: (@Composable () -> Unit)? = null, gap: Dp = 14.dp, head: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = close)
     Box(modifier.fillMaxSize().background(Pi.colors.page).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
-            PageHead(title, close)
+            PageHead(title, close, end = head)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(gap), content = content)
             if (bottom != null) Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { bottom() }
         }
@@ -257,7 +258,7 @@ private fun Step(number: Int, text: String, code: String?) = Row(horizontalArran
 }
 
 /** What the settings page can do. Null settings mean the Mac hasn't been asked or can't be reached. */
-class SettingsActions(val connect: () -> Unit = {}, val disconnect: () -> Unit = {}, val quiet: (Quiet) -> Unit = {}, val pickTime: (String, (String) -> Unit) -> Unit = { _, _ -> }, val urgent: (String, Boolean) -> Unit = { _, _ -> }, val level: (Level, Boolean) -> Unit = { _, _ -> }, val alerts: () -> Unit = {}, val homeApp: () -> Unit = {})
+class SettingsActions(val stands: Boolean = true, val setStands: (Boolean) -> Unit = {}, val connect: () -> Unit = {}, val disconnect: () -> Unit = {}, val quiet: (Quiet) -> Unit = {}, val pickTime: (String, (String) -> Unit) -> Unit = { _, _ -> }, val urgent: (String, Boolean) -> Unit = { _, _ -> }, val level: (Level, Boolean) -> Unit = { _, _ -> }, val alerts: () -> Unit = {}, val homeApp: () -> Unit = {})
 
 @Composable
 fun SettingsPage(host: String?, now: Now, settings: Settings?, levels: List<Level>?, alertsOn: Boolean, isHome: Boolean, version: String, time: Long, act: SettingsActions, close: () -> Unit) = Page("Settings", close, gap = 2.dp) {
@@ -285,6 +286,10 @@ fun SettingsPage(host: String?, now: Now, settings: Settings?, levels: List<Leve
             Heading("May do without asking", Modifier.padding(top = 18.dp))
             kinds.forEach { SwitchRow(it.label, it.level == "direct", { on -> act.level(it, on) }, detail = "Each one is listed with undo") }
         }
+    }
+    if (host != null) {
+        Heading("Voice", Modifier.padding(top = 18.dp))
+        SwitchRow("Talk when it stands", act.stands, act.setStands, detail = "Stand the half-open phone on a table during a brief or an answer, and Pi carries on aloud")
     }
     Text("Pi $version", style = Type.note, color = Pi.colors.soft)
 }

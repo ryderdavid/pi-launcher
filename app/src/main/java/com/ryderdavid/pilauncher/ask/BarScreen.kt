@@ -1,5 +1,8 @@
 package com.ryderdavid.pilauncher.ask
 
+import com.ryderdavid.pilauncher.voice.rememberTalked
+import com.ryderdavid.pilauncher.voice.TalkAtOnce
+import com.ryderdavid.pilauncher.voice.MicTap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -67,7 +70,7 @@ import com.ryderdavid.pilauncher.ui.TapRow
 import com.ryderdavid.pilauncher.ui.Type
 
 @Immutable
-data class BarState(val typed: String = "", val found: List<AppEntry> = emptyList(), val likely: Likely<AppEntry> = Likely.Nothing, /** Pi means: whoever fits. */ val role: Role = Role.Pi, val keep: Boolean = false, val last: ChatLine? = null, val connected: Boolean = true)
+data class BarState(val typed: String = "", val found: List<AppEntry> = emptyList(), val likely: Likely<AppEntry> = Likely.Nothing, /** Pi means: whoever fits. */ val role: Role = Role.Pi, val keep: Boolean = false, val last: ChatLine? = null, val connected: Boolean = true, /** Listens as soon as it is there. */ val talk: Boolean = false)
 
 @Immutable
 class BarActions(
@@ -82,6 +85,9 @@ fun BarScreen(state: BarState, time: Long, act: BarActions, modifier: Modifier =
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val typed = state.typed.isNotBlank()
+    val field = remember { Any() }
+    val talked = rememberTalked(field)
+    if (state.talk) TalkAtOnce(field, state.typed, act.type)
     val enter = { when (val next = state.likely) { Likely.Nothing -> Unit; Likely.Ask -> act.ask(); is Likely.Do -> act.run(next.command); is Likely.Open -> act.open(next.thing) } }
     Column(modifier.fillMaxSize().background(Pi.colors.page).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
         PageHead(if (state.keep) "Keep doing it" else if (!typed) "Usually now" else if (state.likely is Likely.Ask) "Ask Pi" else "Found", act.close, close = true)
@@ -89,7 +95,7 @@ fun BarScreen(state: BarState, time: Long, act: BarActions, modifier: Modifier =
             // With "Keep doing it" the words are always for Pi.
             if (state.keep) { if (!typed) item("how") { Text("Say what, and when if it matters. For example: every weekday morning, tell me if my train is late.", style = Type.body, color = Pi.colors.soft, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) } }
             else {
-                (state.likely as? Likely.Do)?.let { item("do") { Hit(true) { TapRow(it.command.title, { act.run(it.command) }, Modifier.animateItem(), start = { Disc(when (it.command) { is Command.Timer -> Paths.timer; is Command.Alarm -> Paths.clock; Command.Day -> Paths.calendar; is Command.Page -> Paths.globe }) }, end = { Verb(if (it.command == Command.Day || it.command is Command.Page) "Open" else "Start") }) } } }
+                (state.likely as? Likely.Do)?.let { item("do") { Hit(true) { TapRow(it.command.title, { act.run(it.command) }, Modifier.animateItem(), start = { Disc(when (it.command) { is Command.Timer -> Paths.timer; is Command.Alarm -> Paths.clock; Command.Day -> Paths.calendar; is Command.Page -> Paths.globe; Command.Talk -> Paths.mic; Command.Scope -> Paths.scope }) }, end = { Verb(if (it.command == Command.Day || it.command is Command.Page) "Open" else "Start") }) } } }
                 if (!typed && state.last != null) item("last") { Hit(false) { ChatRow(state.last, time, Modifier.animateItem(), "Carry on: ${state.last.title}", 42.dp) { act.openChat(state.last.id) } } }
                 if (typed && state.found.isEmpty() && state.likely == Likely.Nothing) item("nothing") { Text("Nothing by that name", style = Type.row, color = Pi.colors.soft, modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp)) }
                 items(state.found, key = { it.id }) { app ->
@@ -124,12 +130,13 @@ fun BarScreen(state: BarState, time: Long, act: BarActions, modifier: Modifier =
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(29.dp)).background(Color.White).heightIn(min = 58.dp).padding(start = 20.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     val hint = if (!state.connected) "Open anything" else if (state.keep) "What should Pi keep doing?" else "Ask or open anything"
                     Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-                        if (state.typed.isEmpty()) Text(hint, style = Type.input, color = Color(0xFF4A5C69))
+                        if (state.typed.isEmpty()) Text(if (talked.on) "Listening" else hint, style = Type.input, color = Color(0xFF4A5C69))
                         BasicTextField(
-                            state.typed, act.type, Modifier.fillMaxWidth().focusRequester(focus).onEnter { enter() }.semantics { contentDescription = hint }, textStyle = Type.input.copy(color = Ink.ink), cursorBrush = SolidColor(Ink.ink), maxLines = 4,
+                            state.typed, { talked.stop(); act.type(it) }, Modifier.fillMaxWidth().focusRequester(focus).onEnter { enter() }.semantics { contentDescription = hint }, textStyle = Type.input.copy(color = Ink.ink), cursorBrush = SolidColor(Ink.ink), maxLines = 4,
                             keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { enter() }),
                         )
                     }
+                    if (!typed || talked.on) MicTap(field, state.typed, act.type, Ink.ink)
                     if (typed) {
                         if (!state.connected || state.likely is Likely.Open) IconTap(Paths.close, "Clear", { act.type("") }, tint = Ink.ink)
                         // Always asks, so a question that looks like an app's name can still be asked.
