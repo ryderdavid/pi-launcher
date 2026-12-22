@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +84,7 @@ import com.ryderdavid.pilauncher.now.EntryRow
 import com.ryderdavid.pilauncher.now.NowActions
 import com.ryderdavid.pilauncher.pi.BlockState
 import com.ryderdavid.pilauncher.pi.ChatLine
+import com.ryderdavid.pilauncher.pi.Chats
 import com.ryderdavid.pilauncher.pi.Contact
 import com.ryderdavid.pilauncher.pi.Check
 import com.ryderdavid.pilauncher.pi.Now
@@ -108,39 +110,44 @@ class AskActions(
     val say: (String) -> Unit = {}, val stop: () -> Unit = {}, val giveTo: (Role) -> Unit = {}, val again: (String) -> Unit = {}, /** Gives back the words that never arrived. */ val takeBack: (String) -> String? = { null },
     val carryOn: (String) -> Unit = {}, val set: (key: String, name: String, state: BlockState) -> Unit = { _, _, _ -> },
     val fresh: () -> Unit = {}, val openChat: (String) -> Unit = {}, val studio: () -> Unit = {}, val lookEarlier: () -> Unit = {}, val look: suspend () -> Unit = {},
+    /** Shows where a reason comes from. */ val source: (Int) -> Unit = {},
     /** Opens a text message with the words filled in. */ val text: (phone: String, words: String) -> Unit = { _, _ -> },
 )
 
 @Composable
-fun AskScreen(talk: Talk, blocks: Map<String, BlockState>, now: Now, earlier: List<ChatLine>, time: Long, act: AskActions, cards: NowActions, close: () -> Unit, modifier: Modifier = Modifier, strip: @Composable (Modifier) -> Unit = {}) {
-    BackHandler(onBack = close)
-    var typed by rememberSaveable(talk.id) { mutableStateOf("") }
+fun AskScreen(talk: Talk, blocks: Map<String, BlockState>, now: Now, earlier: List<ChatLine>, time: Long, act: AskActions, cards: NowActions, /** Null beside a page, which is what back closes. */ close: (() -> Unit)?, modifier: Modifier = Modifier,
+    draft: MutableState<String> = rememberSaveable(talk.id) { mutableStateOf("") }, picked: Int? = null, texts: Map<Int, Chats.Text> = emptyMap(), strip: @Composable (Modifier) -> Unit = {},
+) {
+    if (close != null) BackHandler(onBack = close)
+    var typed by draft
     var more by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     val newest = talk.parts.lastOrNull()
     // The last question goes to the top and its answer grows below it, so nothing moves while it is read.
     val turn = talk.parts.indexOfLast { it is Part.Mine }.coerceAtLeast(0)
-    LaunchedEffect(talk.parts.getOrNull(turn)?.key) { if (newest != null) list.scrollToItem(turn) }
+    // Coming back to it, or unfolding, leaves it where it was.
+    var placed by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(talk.parts.getOrNull(turn)?.key) { val key = talk.parts.getOrNull(turn)?.key; if (key != null && key != placed) { list.scrollToItem(turn); placed = key } }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    Column(modifier.fillMaxSize().background(Pi.colors.page).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.fillMaxSize().background(if (close == null) Role.of(talk.role).tint else Pi.colors.page).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         val role = Role.of(talk.role)
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 10.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconTap(Paths.back, "Back", close, size = 24.dp)
-            RoleMark(role, 30.dp)
-            Text(role.title, style = Type.heading, modifier = Modifier.weight(1f).padding(start = 10.dp).semantics { heading() })
+            if (close != null) IconTap(Paths.back, "Back", close, size = 24.dp)
+            RoleMark(role, 30.dp, Modifier.padding(start = if (close == null) 8.dp else 0.dp))
+            Text(if (close == null) "Reading this page with you" else role.title, style = Type.heading, modifier = Modifier.weight(1f).padding(start = 10.dp).semantics { heading() })
             IconTap(Paths.plus, "New question", act.fresh)
             IconTap(Paths.more, "More", { act.lookEarlier(); more = true })
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter) {
             val room = maxHeight - 28.dp
-            val show: @Composable (Part) -> Unit = { ShowPart(it, it === newest, talk, blocks, now, time, act, cards) { words -> typed = words } }
+            val show: @Composable (Part) -> Unit = { ShowPart(it, it === newest, talk, blocks, now, time, act, cards, picked, texts) { words -> typed = words } }
             LazyColumn(Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 640.dp).fillMaxWidth(), list, PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(talk.parts.take(turn), key = { it.key }, contentType = { it::class }) { show(it) }
+                items(answerFirst(talk.parts.take(turn)), key = { it.key }, contentType = { it::class }) { show(it) }
                 if (newest != null) item("turn") {
                     Column(Modifier.fillMaxWidth().heightIn(min = room), Arrangement.spacedBy(14.dp)) {
-                        talk.parts.drop(turn).forEach { key(it.key) { show(it) } }
-                        if (talk.busy && (newest is Part.Mine || newest is Part.Passed || newest == null || (newest is Part.Words && !newest.open) || newest is Part.Blocks || (newest is Part.Looked && newest.tools.none { it.state == Check.State.Busy }))) Thinking(role)
+                        answerFirst(talk.parts.drop(turn)).forEach { key(it.key) { show(it) } }
+                        if (talk.busy && (newest is Part.Mine || newest is Part.Passed || newest == null || (newest is Part.Words && !newest.open) || newest is Part.Blocks || newest is Part.Why || newest is Part.Without || (newest is Part.Looked && newest.tools.none { it.state == Check.State.Busy }))) Thinking(role)
                         if (!talk.busy && (newest as? Part.Mine)?.problem == null) Others(role, act.giveTo)
                     }
                 }
@@ -150,13 +157,20 @@ fun AskScreen(talk: Talk, blocks: Map<String, BlockState>, now: Now, earlier: Li
             if (below) IconTap(Paths.down, "Further down", { scope.launch { list.animateScrollBy(room.value * density.density * 0.8f) } }, Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).fillMaxWidth().wrapContentWidth(Alignment.End).padding(end = 12.dp, bottom = 8.dp), tint = Pi.colors.onButton, back = Pi.colors.button)
         }
         strip(Modifier.padding(horizontal = 16.dp).widthIn(max = 640.dp))
-        SayBar(typed, { typed = it }, talk.busy, { act.say(typed); typed = "" }, act.stop, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).widthIn(max = 640.dp))
+        SayBar(typed, { typed = it }, talk.busy, { act.say(typed); typed = "" }, act.stop, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).widthIn(max = 640.dp), back = if (close == null) Pi.colors.card else Pi.colors.tile)
     }
     if (more) MoreSheet(talk, earlier, time, act) { more = false }
 }
 
+/** Pi gives its reasons before its words. The answer is what the owner wants first. */
+fun answerFirst(parts: List<Part>): List<Part> {
+    val out = parts.toMutableList()
+    for (i in 0 until out.lastIndex) if (out[i] is Part.Why && out[i + 1] is Part.Words) { val why = out[i]; out[i] = out[i + 1]; out[i + 1] = why }
+    return out
+}
+
 @Composable
-private fun ShowPart(part: Part, last: Boolean, talk: Talk, blocks: Map<String, BlockState>, now: Now, time: Long, act: AskActions, cards: NowActions, retype: (String) -> Unit) {
+private fun ShowPart(part: Part, last: Boolean, talk: Talk, blocks: Map<String, BlockState>, now: Now, time: Long, act: AskActions, cards: NowActions, picked: Int?, texts: Map<Int, Chats.Text>, retype: (String) -> Unit) {
     when (part) {
         is Part.Mine -> Mine(part, { act.again(part.key) }) { act.takeBack(part.key)?.let(retype) }
         is Part.Words -> Answer(part.text, live = part.open)
@@ -176,6 +190,8 @@ private fun ShowPart(part: Part, last: Boolean, talk: Talk, blocks: Map<String, 
             Text(part.text, style = Type.answer)
             if (last) PiButton("Try again", { act.carryOn(part.run) })
         }
+        is Part.Why -> WhyPart(part.why, talk, picked, texts, act.source)
+        is Part.Without -> Text(if (part.titles.isEmpty()) "Counting everything again." else "Worked out again without ${part.titles.joinToString(" and ")}.", style = Type.note, color = Pi.colors.soft, modifier = Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
         is Part.Stopped -> Text("You stopped this.", style = Type.note, color = Pi.colors.soft, modifier = Modifier.padding(horizontal = 4.dp))
     }
 }
@@ -279,13 +295,13 @@ private fun Others(role: Role, giveTo: (Role) -> Unit) = FlowRow(Modifier.fillMa
 }
 
 @Composable
-private fun SayBar(typed: String, type: (String) -> Unit, busy: Boolean, send: () -> Unit, stop: () -> Unit, modifier: Modifier = Modifier) = Row(
-    modifier.fillMaxWidth().clip(RoundedCornerShape(29.dp)).background(Pi.colors.tile).heightIn(min = 58.dp).padding(start = 20.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically,
+fun SayBar(typed: String, type: (String) -> Unit, busy: Boolean, send: () -> Unit, stop: () -> Unit, modifier: Modifier = Modifier, hint: String = "Say more", back: Color = Pi.colors.tile) = Row(
+    modifier.fillMaxWidth().clip(RoundedCornerShape(29.dp)).background(back).heightIn(min = 58.dp).padding(start = 20.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-        if (typed.isEmpty()) Text("Say more", style = Type.input, color = Pi.colors.soft)
+        if (typed.isEmpty()) Text(hint, style = Type.input, color = Pi.colors.soft)
         BasicTextField(
-            typed, type, Modifier.fillMaxWidth().onEnter { if (typed.isNotBlank()) send() }.semantics { contentDescription = "Say more" }, textStyle = Type.input.copy(color = Pi.colors.text), cursorBrush = SolidColor(Pi.colors.text), maxLines = 5,
+            typed, type, Modifier.fillMaxWidth().onEnter { if (typed.isNotBlank()) send() }.semantics { contentDescription = hint }, textStyle = Type.input.copy(color = Pi.colors.text), cursorBrush = SolidColor(Pi.colors.text), maxLines = 5,
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { if (typed.isNotBlank()) send() }),
         )
     }

@@ -24,7 +24,7 @@ data class Reply(
 @Serializable
 data class Outgoing(
     val run: String, val chat: String, val text: String, val role: String? = null, val keep: Boolean = false, /** What they had set in blocks: name and value. */ val set: List<Pair<String, String>> = emptyList(),
-    val at: Long = 0, /** Why it didn't arrive. Null while it is on its way. */ val problem: String? = null,
+    val at: Long = 0, /** The page it is about. */ val page: WebPageText? = null, /** Why it didn't arrive. Null while it is on its way. */ val problem: String? = null,
 )
 
 /**

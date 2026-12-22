@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -65,6 +66,9 @@ class Mac(
     private val day = MutableStateFlow(store["brief"]?.let { runCatching { wire.decodeFromString<Brief>(it) }.getOrNull() })
     /** The brief as it last was, so it opens at once. */
     val brief: StateFlow<Brief?> = day
+    private val three = MutableStateFlow(store["days"]?.let { runCatching { wire.decodeFromString<Days>(it) }.getOrNull() })
+    /** The next days as they last were. */
+    val days: StateFlow<Days?> = three
     val paired: Link? get() = link
     /** The phone's address for pushes. Sent whenever it or the pairing changes. */
     var pushAddress: String? = null
@@ -74,7 +78,7 @@ class Mac(
     /** Told when everything the Mac said has to go. */
     var onForget: () -> Unit = {}
 
-    private fun forgotten() { day.value = null; onForget() }
+    private fun forgotten() { day.value = null; three.value = null; onForget() }
 
     private fun change(how: (Now) -> Now) { state.update(how); onChange(state.value) }
 
@@ -387,6 +391,21 @@ class Mac(
         if (to !== link) return
         when (answer) {
             is Answer.Ok -> { day.value = answer.read<Brief>(); withContext(io) { store["brief"] = answer.text } }
+            is Answer.Refused -> if (answer.status == 401) revoked(to)
+            Answer.Unreachable -> away()
+        }
+    }
+    suspend fun lookAtDays() {
+        val to = link ?: return
+        val answer = client.call(to, "GET", "/v1/days")
+        if (to !== link) return
+        when (answer) {
+            is Answer.Ok -> {
+                val new = answer.read<Days>()
+                // When the calendar can't be read, what was known before says more than nothing.
+                three.update { if (new.problem != null && it != null) it.copy(problem = new.problem) else new }
+                withContext(io) { three.value?.let { store["days"] = wire.encodeToString(it) } }
+            }
             is Answer.Refused -> if (answer.status == 401) revoked(to)
             Answer.Unreachable -> away()
         }

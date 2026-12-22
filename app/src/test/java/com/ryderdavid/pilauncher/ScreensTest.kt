@@ -14,7 +14,30 @@ import com.ryderdavid.pilauncher.ask.Likely
 import com.ryderdavid.pilauncher.ask.MoreList
 import com.ryderdavid.pilauncher.home.AppsScreen
 import com.ryderdavid.pilauncher.home.MainActions
-import com.ryderdavid.pilauncher.home.MainScreen
+import com.ryderdavid.pilauncher.ask.PageStart
+import com.ryderdavid.pilauncher.ask.SourcePage
+import com.ryderdavid.pilauncher.ask.WhyActions
+import com.ryderdavid.pilauncher.home.CoverMain
+import com.ryderdavid.pilauncher.home.NowSide
+import com.ryderdavid.pilauncher.home.YoursActions
+import com.ryderdavid.pilauncher.home.YoursSide
+import com.ryderdavid.pilauncher.home.plan
+import com.ryderdavid.pilauncher.pi.Chats
+import com.ryderdavid.pilauncher.pi.Claim
+import com.ryderdavid.pilauncher.pi.DayOf
+import com.ryderdavid.pilauncher.pi.Days
+import com.ryderdavid.pilauncher.pi.Place
+import com.ryderdavid.pilauncher.pi.Reasons
+import com.ryderdavid.pilauncher.pi.Source
+import com.ryderdavid.pilauncher.ui.Fold
+import com.ryderdavid.pilauncher.ui.Night
+import com.ryderdavid.pilauncher.ui.Sides
+import com.ryderdavid.pilauncher.ui.postureOf
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.ryderdavid.pilauncher.home.MainState
 import com.ryderdavid.pilauncher.now.BriefActions
 import com.ryderdavid.pilauncher.now.BriefPage
@@ -71,7 +94,7 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
     companion object {
         /** App names, and the text of a card on Main, which is one tap away from being shown in full. */
         fun mayShorten(text: String) = text in FakeApps.NAMES || shortened.any { text.contains(it) }
-        private val shortened = listOf("Thursday 9 pm works", "• ", "Priya asked", "Thursday now clashes", "Could you send the quote", "ago · ", "Yesterday · ")
+        private val shortened = listOf("Thursday 9 pm works", "• ", "Stand-up", "Vendor call", "Lunch", "Birthday", "Ada’s birthday", "Dentist", "Change prep", "One to one", "Demo", "Priya asked", "Thursday now clashes", "Could you send the quote", "ago · ", "Yesterday · ")
         private val apps = FakeApps.NAMES.map(FakeApps::app)
         private val dock = listOf("Phone", "Messages", "Camera", "Browser", "Calendar").map(FakeApps::app)
         private const val NOW = 1_800_000_000_000
@@ -108,16 +131,56 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
         private val worth = Part.Words("w", "Yes. It clears at **9:40** and the Rosette Nebula stays high until about 2.\n\n- Shoot hydrogen first\n- Then [oxygen](https://sky.example/o3)", open = false)
         private fun ask(talk: Talk, now: Now = this.now): @Composable () -> Unit = { AskScreen(talk, emptyMap(), now, chats, NOW, AskActions(), NowActions(), {}) }
 
+        /** Main as the app puts it together for this size. */
+        @Composable
+        private fun Main(state: MainState, act: MainActions, strip: @Composable (Modifier) -> Unit = {}, days: Days? = null, now: Now = this.now, half: Boolean = false, cards: @Composable ColumnScope.(Boolean) -> Unit = {}) =
+            Open({ NowSide(state, act, strip = strip) { cards(true) } }, { YoursSide(state, act, plan(days, now, NOW), now, NOW, YoursActions(), zone = ZoneOffset.UTC) }, half) { CoverMain(state, act, strip = strip) { cards(false) } }
+        /** Two sides when there is room, as the app frames them. [half] is as if the phone was half open. */
+        @Composable
+        private fun Open(first: @Composable () -> Unit, second: @Composable () -> Unit, half: Boolean = false, small: @Composable () -> Unit) = BoxWithConstraints {
+            val (w, h) = maxWidth to maxHeight
+            val fold = if (!half) null else if (h > w) Fold(0.dp, h / 2 - 4.dp, w, h / 2 + 4.dp, false, true) else Fold(w / 2 - 4.dp, 0.dp, w / 2 + 4.dp, h, true, true)
+            val posture = postureOf(w, h, fold.takeIf { w >= 600.dp })
+            Night(Modifier, posture.open) { Sides(posture, second) { if (posture.open) first() else small() } }
+        }
+        private fun on(day: Int, from: Double, long: Double, name: String, about: String = "$name.") = event(name, day * 24 + from - 8, long, about)
+        private val midnight = EIGHT - 8 * HOUR
+        private val three = Days(NOW, true, null, listOf(
+            DayOf("2027-01-15", midnight, midnight + 24 * HOUR, listOf(on(0, 9.0, 1.0, "Stand-up"), on(0, 13.0, 1.5, "Vendor call", "Vendor call, 1 pm to 2:30 pm. With Sam."), on(0, 13.5, 1.0, "Lunch"), DayEvent("ada", "Ada’s birthday", midnight, midnight + 24 * HOUR, true))),
+            DayOf("2027-01-16", midnight + 24 * HOUR, midnight + 48 * HOUR, listOf(on(1, 10.0, 1.2, "Dentist"), on(1, 14.0, 2.5, "Change prep"))),
+            DayOf("2027-01-17", midnight + 48 * HOUR, midnight + 72 * HOUR, listOf(on(2, 11.0, 1.0, "One to one"), on(2, 14.0, 1.2, "Demo"))),
+        ))
+        private val dentist = needs("d", item("i9", "Sunday 17 January, 8:30 am to 9:45 am", "event.change", "Move the dentist to Sunday", "Move it").copy(fields = emptyList(), place = Place("Dentist", midnight + 48 * HOUR + HOUR * 17 / 2, midnight + 48 * HOUR + HOUR * 39 / 4, moves = "Dentist")), why = "It clashes with your change window.", at = NOW)
+        private val offers = Now(Contact.Good, NOW, (listOf(dentist) + now.entries.values.filter { it.subject != "card:b" }).associateBy { it.subject })
+
+        private val sky = listOf(Source(1, "Sky tonight", "sky.example", "https://sky.example/tonight", NOW - 120_000), Source(2, "Gear", "Your note", null, NOW - 100_000), Source(3, "Moon tonight", "moon.example", "https://moon.example", NOW - 90_000))
+        private val reasons = Part.Why("y", Reasons("fairly", listOf(Claim("The clouds are gone by 9:40", 1, "It clears at 9:40", true), Claim("You own the filters this needs", 2, "L, R, G, B, H-alpha, O III", true), Claim("The moon sets around 2", 3, "sets at 2 am", false))))
+        private val reasoned = Talk("c", "scout", listOf(Part.Mine("m", "Is tonight worth setting up for?"), reasons, Part.Words("w", "Yes, from 9:40 until the moon sets.", false)), sources = sky)
+        private val skyText = Chats.Text.Here("Cloud cover for tonight, hour by hour.\n\nThin cloud until nine.\nIt clears\nat 9:40, and stays clear until five in the morning. Wind from the north-west, 8 km/h.\n\n" + "Humidity stays under 60 percent. ".repeat(40))
+        private fun withWhy(talk: Talk, picked: Int? = null, text: Chats.Text? = skyText): @Composable () -> Unit = {
+            val texts = listOfNotNull(text?.let { (picked ?: 1) to it }).toMap()
+            Open({ AskScreen(talk, emptyMap(), now, chats, NOW, AskActions(), NowActions(), {}, picked = picked ?: 1, texts = texts) }, { SourcePage(talk, picked, texts, NOW, WhyActions(), earlier = chats) }) { AskScreen(talk, emptyMap(), now, chats, NOW, AskActions(), NowActions(), {}, texts = texts) }
+        }
+
         val screens: Map<String, @Composable () -> Unit> = mapOf(
-            "main" to { MainScreen(MainState("6:42", "Tuesday 19 January", dock, apps), MainActions()) },
-            "main-new" to { MainScreen(MainState("6:42", "Tuesday 19 January", dock, apps), MainActions()) { NowCards(Now(), NOW, NowActions(), it) } },
-            "main-now" to { MainScreen(MainState("6:42", "Tuesday 19 January", dock, apps), MainActions(), strip = { NoticeStrip(Notice("Left undone", "Undo") {}, {}, it) }) { NowCards(now, NOW, NowActions(), it) } },
-            "main-away" to { MainScreen(MainState("6:42", "Tuesday 19 January", dock, apps), MainActions()) { NowCards(now.copy(contact = Contact.Away, seen = NOW - 3_600_000, replies = mapOf("card:a" to Reply("card:a", "a", "d", listOf("i1"), late = true))), NOW, NowActions(), it) } },
-            "main-unsure" to { MainScreen(MainState("6:42", "Tuesday 19 January", dock, apps), MainActions()) { NowCards(now.copy(entries = mapOf("card:u" to unsure)), NOW, NowActions(), it) } },
+            "main-days" to { Main(MainState("6:42", "Friday 15 January", dock, apps), MainActions(day = {}), days = three, now = offers) { NowCards(offers, NOW, NowActions(), it) } },
+            "main-days-half" to { Main(MainState("6:42", "Friday 15 January", dock, apps), MainActions(day = {}), days = three, now = offers, half = true) { NowCards(offers, NOW, NowActions(), it) } },
+            "why" to withWhy(reasoned),
+            "why-left-out" to withWhy(reasoned.copy(role = "desk", without = listOf(2), parts = reasoned.parts + Part.Without("o", listOf("Gear"))), 2, Chats.Text.Here("Mount carries 9 kg.\nFilters: L, R, G, B, H-alpha, O III. All 2 inch.")),
+            "why-gone" to withWhy(reasoned, 3, Chats.Text.Gone("This is no longer kept on your Mac, so it can't be checked.")),
+            "why-none" to withWhy(Talk("c", "keeper", listOf(Part.Mine("m", "Hello"), Part.Words("w", "Hello.", false)))),
+            "source" to { SourcePage(reasoned, 1, mapOf(1 to skyText), NOW, WhyActions(), close = {}) },
+            "page-start" to { PageStart(mutableStateOf(""), {}) },
+            "page-ask" to { AskScreen(reasoned.copy(role = "desk"), emptyMap(), now, chats, NOW, AskActions(), NowActions(), null) },
+            "main" to { Main(MainState("6:42", "Tuesday 19 January", dock, apps), MainActions()) },
+            "main-new" to { Main(MainState("6:42", "Tuesday 19 January", dock, apps), MainActions()) { NowCards(Now(), NOW, NowActions(), it) } },
+            "main-now" to { Main(MainState("6:42", "Tuesday 19 January", dock, apps), MainActions(), strip = { NoticeStrip(Notice("Left undone", "Undo") {}, {}, it) }) { NowCards(now, NOW, NowActions(), it) } },
+            "main-away" to { Main(MainState("6:42", "Tuesday 19 January", dock, apps), MainActions()) { NowCards(now.copy(contact = Contact.Away, seen = NOW - 3_600_000, replies = mapOf("card:a" to Reply("card:a", "a", "d", listOf("i1"), late = true))), NOW, NowActions(), it) } },
+            "main-unsure" to { Main(MainState("6:42", "Tuesday 19 January", dock, apps), MainActions()) { NowCards(now.copy(entries = mapOf("card:u" to unsure)), NOW, NowActions(), it) } },
             "card" to { EntryPage(now.entries.getValue("card:a"), now.copy(hints = mapOf("card:a" to "This changed after you saw it. Before, it said: \"Wednesday 9 pm\"")), NOW, NowActions()) {} },
             "card-several" to { EntryPage(now.entries.getValue("card:b"), now, NOW, NowActions()) {} },
             "card-done" to { EntryPage(now.entries.getValue("item:c"), now, NOW, NowActions()) {} },
-            "main-brief" to { MainScreen(MainState("6:42", "Tuesday 19 January", dock, apps), MainActions(day = {})) { NowCards(withBrief, NOW, NowActions(), it) } },
+            "main-brief" to { Main(MainState("6:42", "Tuesday 19 January", dock, apps), MainActions(day = {})) { NowCards(withBrief, NOW, NowActions(), it) } },
             "card-warn" to { EntryPage(needs("w", things[1], at = NOW), now, NOW, NowActions()) {} },
             "brief" to brief(day),
             "brief-cleared" to brief(day, withBrief.copy(entries = mapOf(cleared.subject to cleared))),

@@ -21,7 +21,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import java.util.UUID
 
@@ -138,10 +141,10 @@ class Chats(private val scope: CoroutineScope, private val store: Store, private
     // ---- Speaking ----
 
     /** Says something, in the open conversation or a new one. Returns the conversation. */
-    fun say(text: String, chat: String? = null, role: String? = null, keep: Boolean = false): String {
+    fun say(text: String, chat: String? = null, role: String? = null, keep: Boolean = false, /** The web page beside the conversation. */ page: WebPageText? = null): String {
         val said = text.trim()
         val told = if (chat != null && chat == talk?.id) changed.mapNotNull { (key, name) -> set.value[key]?.words?.let { name to it } }.takeLast(6) else emptyList()
-        val out = Outgoing(newId("run"), chat ?: newId("chat"), said, role, keep, told, time())
+        val out = Outgoing(newId("run"), chat ?: newId("chat"), said, role, keep, told, time(), page)
         store.save(out)
         outgoing = outgoing + out
         changed.clear()
@@ -159,7 +162,7 @@ class Chats(private val scope: CoroutineScope, private val store: Store, private
         scope.launch {
             val input = RunAgentInput(
                 threadId = out.chat, runId = out.run, messages = listOf(UserMessage(id = "said_${out.run}", content = out.text)), context = out.set.map { Context(it.first, it.second) },
-                forwardedProps = buildJsonObject { out.role?.let { put("role", it) }; if (out.keep) put("keep", true) },
+                forwardedProps = buildJsonObject { out.role?.let { put("role", it) }; if (out.keep) put("keep", true); out.page?.let { put("page", wire.encodeToJsonElement(it)) } },
             )
             val answer = mac.reach("POST", "/v1/chats/run", AgUiJson.encodeToJsonElement(RunAgentInput.serializer(), input) as JsonObject)
             sending -= out.run
@@ -212,7 +215,33 @@ class Chats(private val scope: CoroutineScope, private val store: Store, private
         }
     }
 
-    private fun forget() { following?.cancel(); following = null; talk = null; outgoing = emptyList(); delivered.clear(); lines.value = emptyList(); set.value = emptyMap(); changed.clear() }
+    // ---- What answers rest on ----
+
+    /** The text of a source as far as it is known: while it is fetched, once it is here, or why it can't be. */
+    sealed interface Text { data object Coming : Text; data class Here(val text: String) : Text; data class Gone(val why: String) : Text; data object Away : Text }
+    private val read = MutableStateFlow<Map<Pair<String, Int>, Text>>(emptyMap())
+    /** What was opened, by conversation and number. */
+    val texts: StateFlow<Map<Pair<String, Int>, Text>> = read
+    /** Fetches a source's text, unless it is here already. */
+    fun open(chat: String, n: Int) {
+        val key = chat to n
+        val before = read.value[key]
+        if (before is Text.Here || before is Text.Gone || before == Text.Coming) return
+        read.update { it + (key to Text.Coming) }
+        scope.launch {
+            val text = when (val answer = mac.reach("GET", "/v1/chats/$chat/sources/$n")) {
+                is Answer.Ok -> Text.Here(withContext(io) { answer.read<Source>().text.orEmpty() })
+                is Answer.Refused -> if (answer.status in setOf(404, 410)) Text.Gone(answer.why.message.ifEmpty { "This is no longer kept on your Mac, so it can't be checked." }) else Text.Away
+                else -> Text.Away
+            }
+            // Asked for before the phone was disconnected: nothing of it stays.
+            read.update { if (key in it) it + (key to text) else it }
+        }
+    }
+    /** Has the last answer worked out again without these sources. An empty list counts them all again. */
+    fun leaveOut(sources: List<Int>) { val chat = talk?.id ?: return; act("/v1/chats/$chat/without", buildJsonObject { put("sources", JsonArray(sources.sorted().map(::JsonPrimitive))) }) }
+
+    private fun forget() { read.value = emptyMap(); following?.cancel(); following = null; talk = null; outgoing = emptyList(); delivered.clear(); lines.value = emptyList(); set.value = emptyMap(); changed.clear() }
 
     // Last, once everything above exists.
     init {

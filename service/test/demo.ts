@@ -1,6 +1,6 @@
 // The real service with the scripted model, for trying the app on a device. Nothing here is real:
 // no keys, no network, a temporary folder. Usage: node test/demo.ts [port]
-// It prints a pairing link, and then takes one command on each line: link, card, two, door, direct, live, slow, change, revoke, status, quit.
+// It prints a pairing link, and then takes one command on each line: link, card, two, move, door, direct, live, slow, change, revoke, status, quit.
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { z } from "zod";
@@ -10,6 +10,7 @@ import { defaultConfigFile, loadConfig } from "../src/config.ts";
 import { ROLES } from "../src/roster.ts";
 import { firebaseSender } from "../src/push.ts";
 import { MailWorld, PRIYA, use } from "./mail-world.ts";
+import { Search } from "./search-server.ts";
 import { list, outbox, propose } from "./world.ts";
 
 const port = Number(process.argv[2] ?? 4399);
@@ -20,7 +21,12 @@ const door = action({
 const roles = ROLES.map((role) => ({ ...role, actions: [...role.actions, "door.unlock"] }));
 // "--push" sends real, empty pushes through Firebase to whichever phone pairs with this demo.
 const push = process.argv.includes("--push") ? firebaseSender(loadConfig(defaultConfigFile()).firebaseFile!) : async () => "sent" as const;
-const world = await MailWorld.open({ port, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }, { roles, actions: [outboxAppend, listAdd, door], tickMs: 1000, push });
+const search = await new Search().start();
+search.pages = [
+  { url: "https://example.com/", title: "Seven slot wheel: two years on", content: "I have had mine since the first batch.\n\nMine is quiet. I could not hear it over the fan, even at two in the morning.\n\n" + "The belt needed one adjustment in the first winter, which took ten minutes. ".repeat(12) },
+  { url: "https://example.org/", title: "The 7 slot wheel", content: "Carries seven 2 inch filters. Weighs 1.1 kg.\n\nLoud and proud, 45 dB. Best price today." },
+];
+const world = await MailWorld.open({ port, search: { url: search.url, model: "quick" }, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }, { roles, actions: [outboxAppend, listAdd, door], tickMs: 1000, push });
 await world.call("PATCH", "/v1/settings", { quiet: { on: false, from: "22:30", to: "07:00" } });
 const say = (...words: unknown[]) => console.log(...words);
 let last = "";
@@ -36,6 +42,7 @@ world.post.event("Lunch with Sam", `${dayFrom(0)}T12:00`, "PT1H", { ...here, loc
 world.post.event("Vendor call", `${dayFrom(0)}T13:00`, "PT1H", here);
 world.post.event("Planning", `${dayFrom(1)}T13:00`, "PT2H", here);
 world.post.event("Demo", `${dayFrom(2)}T14:00`, "PT1H", here);
+const dentist = world.post.event("Dentist", `${dayFrom(1)}T10:00`, "PT45M", here);
 const ask = async (...items: { action: string; args: unknown }[]) => {
   const card = await world.ask({ tools: [propose(items, { why: "You asked for this a moment ago." })] }, "demo");
   last = card.id;
@@ -50,6 +57,9 @@ const answers: Record<string, () => unknown> = {
   wheels: () => world.model.script({ tools: [show("Compare")] }, words("The 7 slot, by a little. Move the sliders if something else matters more.")),
   draft: () => world.model.script({ tools: [propose([outbox("Thursday 9 pm works for me.")], { why: "You asked me to tell the group.", next: "Say that they know" })] }, words("They know.")),
   times: () => world.model.script({ tools: [use("show_blocks", { blocks: [{ component: "Slots", title: "New time for the dentist", slots: [`${dayFrom(1)}T11:00`, `${dayFrom(1)}T15:30`, `${dayFrom(2)}T08:30`, `${dayFrom(2)}T14:30`, `${dayFrom(3)}T10:30`], minutes: 45, message: "Hi, could we move Thursday to {choice} instead? Thank you.", to: "the clinic", phone: "+1 555 0100" }] })] }, words("They have five openings. I'd take the early one: before work, and clear of everything.")),
+  why: () => world.model.script({ tools: [use("search_web", { query: "7 slot wheel noise" })] }, { tools: [use("show_why", { sure: "fairly", claims: [{ claim: "Owners say it is quiet", source: 1, quote: "Mine is quiet. I could not hear it" }, { claim: "It takes all your filters", source: 2, quote: "Carries seven 2 inch filters" }, { claim: "It is light enough", source: 2, quote: "Weighs 900 grams" }] })] }, words("Get the 7 slot. Owners say it's quiet, and it takes every filter you have.")),
+  without: () => world.model.script({ tools: [use("show_why", { sure: "guess", claims: [{ claim: "The shop measured 45 dB", source: 2, quote: "45 dB" }] })] }, words("Then I'm less sure. The shop's own number says it is loud.")),
+  page: () => world.model.script(words("In short: this page is an example that anyone may use in documents. There is nothing to buy and nothing to decide.")),
   long: () => world.model.script(words("Once upon a time there was a telescope that nobody had used for years. ".repeat(30), 120)),
   all: () => world.model.script({ tools: [show("Slots", "Pick", "Dial")] }, words("Three to try.")),
   fail: () => world.model.always({ status: 503, error: "down" }),
@@ -60,6 +70,7 @@ const commands: Record<string, () => unknown> = {
   link: async () => say((await world.call("POST", "/v1/pair/code", { url: `http://127.0.0.1:${port}` })).link),
   card: () => ask(outbox("Thursday 9 pm works for the switch firmware. I’ll post the rollback plan by noon.")),
   two: () => ask(outbox("One short line"), list("oat milk")),
+  move: () => ask({ action: "event.change", args: { event: dentist.id, was: `${dayFrom(1)}T10:00`, start: `${dayFrom(2)}T08:30` } }),
   door: () => ask({ action: "door.unlock", args: { door: "front door" } }),
   direct: async () => (world.model.script({ tools: [propose([list("oat milk")])] }, "Added oat milk."), say("run", (await world.run("Add oat milk to the list")).status)),
   live: async () => (world.model.script({ tools: [{ name: "show_on_now", args: { subject: "parcel", title: "Your parcel is two stops away", detail: "Demo", state: "live", progress: 0.8 } }] }, "Watching."), say("run", (await world.run("Watch my parcel")).status)),
@@ -88,7 +99,7 @@ const commands: Record<string, () => unknown> = {
   outbox: () => say(JSON.stringify(world.outbox())),
   status: async () => say(JSON.stringify((await world.call("GET", "/v1/feed")).entries.map((e: any) => [e.section, e.title, e.detail, e.alert]))),
   ...answers,
-  quit: async () => (await world.close(), process.exit(0)),
+  quit: async () => (await world.close(), await search.stop(), process.exit(0)),
 };
 say(`ready on ${port}`);
 await commands.link!();

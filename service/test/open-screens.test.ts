@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { z } from "zod";
@@ -9,30 +7,8 @@ import { holds } from "../src/evidence.ts";
 import { tool } from "../src/tools/types.ts";
 import { ahead, MailWorld, PRIYA, use } from "./mail-world.ts";
 import { Screen } from "./screen.ts";
+import { Search } from "./search-server.ts";
 import { HOUR, list, propose, until } from "./world.ts";
-
-/** Stands in for the search: gives whatever pages it was told to. */
-class Search {
-  readonly asked: any[] = [];
-  pages: { url: string; title: string; content: string }[] = [];
-  #server: Server = createServer(async (request, response) => {
-    let raw = "";
-    for await (const chunk of request) raw += chunk;
-    this.asked.push({ key: request.headers.authorization, ...JSON.parse(raw) });
-    response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ usage: { cost: 0.012 }, choices: [{ message: { content: "…", annotations: this.pages.map((page) => ({ type: "url_citation", url_citation: page })) } }] }));
-  });
-  async start(): Promise<this> {
-    await new Promise<void>((done) => this.#server.listen(0, "127.0.0.1", done));
-    return this;
-  }
-  get url(): string {
-    return `http://127.0.0.1:${(this.#server.address() as AddressInfo).port}`;
-  }
-  async stop(): Promise<void> {
-    this.#server.closeAllConnections();
-    await new Promise((done) => this.#server.close(done));
-  }
-}
 
 const FORUM = { url: "https://forum.test/wheel", title: "Seven slot wheel: two years on", content: "Mine is quiet.\nI could “not” hear it over the fan." };
 const SHOP = { url: "https://shop.test/wheel?ref=1", title: "The 7 slot wheel", content: "Loud and proud, 45 dB. Best price today." };
