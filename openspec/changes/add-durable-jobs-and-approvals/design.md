@@ -77,9 +77,23 @@ Observed in Pi 1.10.0:
 - `openRouterRouting` (such as `require_parameters`) is sent only by the `openai-completions` format (`pi-ai/dist/api/openai-completions.js`). The `anthropic-messages` format ignores it without a warning, and Pi's own list uses that format for Haiku 5.5. So every model called through OpenRouter is defined as `openai-completions`, and the service checks this at start.
 - `google/gemini-helium` and `anthropic/claude-sonnet-5.6` are not in Pi's list and need a full definition, with prices, or their cost would be unknown.
 
-Desk goes straight to Anthropic (`claude-sonnet-5-6`), with OpenRouter as its backup. The other kinds go through OpenRouter, with Google or Anthropic direct as theirs. Direct calls have no routing rules to send. On 22 December the owner dropped an earlier rule that Desk must use zero-retention hosts. OpenAI is available for comparisons, but no kind of work uses it by default.
+Desk goes straight to Anthropic (`claude-sonnet-5-6`), with OpenRouter as its backup. The other kinds go through OpenRouter, with Anthropic direct as the backup for Haiku. Direct calls have no routing rules to send. On 22 December the owner dropped an earlier rule that Desk must use zero-retention hosts. OpenAI is available for comparisons, but no kind of work uses it by default.
 
-A direct call to each model with these rules and a small schema worked on 22 December. That did not go through Pi: task 3.5 does. A proposal is a tool call, not `response_format`, so the check on it is the action's own schema.
+Checked through Pi on 22 December, one small proposal per route, under 2 cents in all:
+
+| Route | Answered by | Time | Result |
+|---|---|---|---|
+| OpenRouter Helium | Google | 3.4 s | proposed correctly |
+| OpenRouter Hydrogen | Google | 3.9 s | proposed correctly |
+| Anthropic Sonnet 5.6 | Anthropic | 2.1 s | proposed correctly. Its thinking can't be switched off, so the lowest level is used |
+| OpenRouter Sonnet 5.6 | Claude Platform on AWS | 2.3 s | proposed correctly |
+| OpenRouter Neon | Google | 4.1 s | proposed correctly |
+| OpenRouter Haiku 5.5 | Claude Platform on AWS | 2.4 s | proposed correctly |
+| Anthropic Haiku 5.5 | Anthropic | 2.0 s | proposed correctly |
+| Google direct Helium | none | | 503, too busy, twice |
+| Google direct Neon | none | | 429, the key has no quota for this model |
+
+The owner then decided (22 December) that Google models go through OpenRouter only. Quick questions and long research have no backup route for now. A proposal is a tool call, not `response_format`, so the check on it is the action's own schema.
 
 ## Risks / Trade-offs
 
@@ -91,6 +105,16 @@ A direct call to each model with these rules and a small schema worked on 22 Dec
 - **An SDK update changes behaviour** → the version is pinned, and `host-assumptions.test.ts` fails first.
 - **Same macOS user** → giving Pi no built-in tools is the main defence, and Node's permission flags are the second. They are not a sandbox against hostile code.
 - **An `unknown` action needs a person** → right for sending and spending. Actions that are safe to repeat could opt out later.
+
+## Owner's steps, counted
+
+| Case | Taps |
+|---|---|
+| Add to a list | 0. It is done at once, with undo |
+| Approve one message | 1 |
+| Approve four of five replies and correct one | 3 and the typing: untick one, open one to correct it, approve. The launcher sends the edit and the yes together |
+
+No step is left over.
 
 ## Rollout
 

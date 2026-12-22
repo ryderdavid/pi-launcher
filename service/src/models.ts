@@ -17,7 +17,8 @@ export const ModelDefinition = z.strictObject({
   /** Name of the key in keys.json. Leave out for a local model. */
   key: z.string().optional(),
   /** Dollars per million tokens. Without it, spending is unknown. */
-  cost: z.strictObject({ input: z.number(), output: z.number(), cacheRead: z.number().default(0), cacheWrite: z.number().default(0) }).optional(),
+  cost: z.strictObject({ input: z.number(), output: z.number(), cacheRead: z.number().default(0), cacheWrite: z.number().default(0),
+    tiers: z.array(z.strictObject({ inputTokensAbove: z.number(), input: z.number(), output: z.number(), cacheRead: z.number(), cacheWrite: z.number() })).optional() }).optional(),
   free: z.boolean().default(false),
   contextWindow: z.number().int().positive().default(128_000),
   maxTokens: z.number().int().positive().default(16_384),
@@ -26,6 +27,8 @@ export const ModelDefinition = z.strictObject({
   /** OpenRouter routing rules, such as { "require_parameters": true }. */
   routing: z.record(z.string(), z.unknown()).optional(),
   compat: z.record(z.string(), z.unknown()).optional(),
+  /** Which thinking levels it has. null means it doesn't. */
+  thinkingLevelMap: z.record(z.string(), z.string().nullable()).optional(),
 });
 export type ModelDefinition = z.infer<typeof ModelDefinition>;
 

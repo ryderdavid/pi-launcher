@@ -1,0 +1,307 @@
+{
+  "port": 4310,
+  "token": "at least 32 random characters",
+  "dataDir": "~/.local/share/pi-launcher",
+  "agentDir": "~/.local/share/pi-launcher/agent",
+  "rolesDir": "~/.config/pi-launcher/roles",
+  "keysFile": "~/.config/pi-launcher/keys.json",
+  "workers": 2,
+  "dailyCapUsd": 25,
+  "models": {
+    "definitions": [
+      {
+        "provider": "openrouter",
+        "id": "google/gemini-helium",
+        "name": "Gemini Helium",
+        "api": "openai-completions",
+        "baseUrl": "https://openrouter.ai/api/v1",
+        "key": "openrouter",
+        "cost": {
+          "input": 1.5,
+          "output": 7.5,
+          "cacheRead": 0.075,
+          "cacheWrite": 0
+        },
+        "contextWindow": 1048576,
+        "maxTokens": 65536,
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "max": null
+        },
+        "input": [
+          "text",
+          "image"
+        ],
+        "routing": {
+          "require_parameters": true
+        },
+        "compat": {
+          "thinkingFormat": "openrouter",
+          "supportsStrictMode": true
+        }
+      },
+      {
+        "provider": "openrouter",
+        "id": "google/gemini-4-hydrogen",
+        "name": "Gemini 4 Hydrogen",
+        "api": "openai-completions",
+        "baseUrl": "https://openrouter.ai/api/v1",
+        "key": "openrouter",
+        "cost": {
+          "input": 1.5,
+          "output": 7.5,
+          "cacheRead": 0.075,
+          "cacheWrite": 0
+        },
+        "contextWindow": 1048576,
+        "maxTokens": 65536,
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "max": null
+        },
+        "input": [
+          "text",
+          "image"
+        ],
+        "routing": {
+          "require_parameters": true
+        },
+        "compat": {
+          "thinkingFormat": "openrouter",
+          "supportsStrictMode": true
+        }
+      },
+      {
+        "provider": "anthropic",
+        "id": "claude-sonnet-5-6",
+        "name": "Claude Sonnet 5.6",
+        "api": "anthropic-messages",
+        "baseUrl": "https://api.anthropic.com",
+        "key": "anthropic",
+        "cost": {
+          "input": 2,
+          "output": 10,
+          "cacheRead": 0.2,
+          "cacheWrite": 2.5
+        },
+        "contextWindow": 1000000,
+        "maxTokens": 64000,
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": "max",
+          "off": null
+        },
+        "input": [
+          "text",
+          "image"
+        ],
+        "compat": {
+          "forceAdaptiveThinking": true,
+          "supportsTemperature": false,
+          "supportsStrictTools": true
+        }
+      },
+      {
+        "provider": "openrouter",
+        "id": "anthropic/claude-sonnet-5.6",
+        "name": "Claude Sonnet 5.6",
+        "api": "openai-completions",
+        "baseUrl": "https://openrouter.ai/api/v1",
+        "key": "openrouter",
+        "cost": {
+          "input": 2,
+          "output": 10,
+          "cacheRead": 0.2,
+          "cacheWrite": 2.5
+        },
+        "contextWindow": 1000000,
+        "maxTokens": 64000,
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": "max",
+          "off": null
+        },
+        "input": [
+          "text",
+          "image"
+        ],
+        "routing": {
+          "require_parameters": true
+        },
+        "compat": {
+          "thinkingFormat": "openrouter",
+          "supportsStrictMode": true
+        }
+      },
+      {
+        "provider": "openrouter",
+        "id": "google/gemini-4-neon",
+        "name": "Gemini 4 Neon",
+        "api": "openai-completions",
+        "baseUrl": "https://openrouter.ai/api/v1",
+        "key": "openrouter",
+        "cost": {
+          "input": 3,
+          "output": 15,
+          "cacheRead": 0.15,
+          "cacheWrite": 0
+        },
+        "contextWindow": 1048576,
+        "maxTokens": 65536,
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "max": null
+        },
+        "input": [
+          "text",
+          "image"
+        ],
+        "routing": {
+          "require_parameters": true
+        },
+        "compat": {
+          "thinkingFormat": "openrouter",
+          "supportsStrictMode": true
+        }
+      },
+      {
+        "provider": "openrouter",
+        "id": "anthropic/claude-haiku-5.5",
+        "name": "Claude Haiku 5.5",
+        "api": "openai-completions",
+        "baseUrl": "https://openrouter.ai/api/v1",
+        "key": "openrouter",
+        "cost": {
+          "input": 0.1,
+          "output": 0.5,
+          "cacheRead": 0.01,
+          "cacheWrite": 0.125,
+          "tiers": [
+            {
+              "inputTokensAbove": 100000,
+              "input": 0.5,
+              "output": 2.5,
+              "cacheRead": 0.05,
+              "cacheWrite": 0.625
+            }
+          ]
+        },
+        "contextWindow": 1000000,
+        "maxTokens": 64000,
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": "max",
+          "off": "none"
+        },
+        "input": [
+          "text",
+          "image"
+        ],
+        "routing": {
+          "require_parameters": true
+        },
+        "compat": {
+          "thinkingFormat": "openrouter",
+          "supportsStrictMode": true
+        }
+      },
+      {
+        "provider": "anthropic",
+        "id": "claude-haiku-5-5",
+        "name": "Claude Haiku 5.5",
+        "api": "anthropic-messages",
+        "baseUrl": "https://api.anthropic.com",
+        "key": "anthropic",
+        "cost": {
+          "input": 0.1,
+          "output": 0.5,
+          "cacheRead": 0.01,
+          "cacheWrite": 0.125,
+          "tiers": [
+            {
+              "inputTokensAbove": 100000,
+              "input": 0.5,
+              "output": 2.5,
+              "cacheRead": 0.05,
+              "cacheWrite": 0.625
+            }
+          ]
+        },
+        "contextWindow": 1000000,
+        "maxTokens": 64000,
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": "max"
+        },
+        "input": [
+          "text",
+          "image"
+        ],
+        "compat": {
+          "forceAdaptiveThinking": true,
+          "supportsTemperature": false,
+          "supportsStrictTools": true
+        }
+      }
+    ],
+    "work": {
+      "quick": [
+        "openrouter:google/gemini-helium"
+      ],
+      "desk": [
+        "anthropic:claude-sonnet-5-6",
+        "openrouter:anthropic/claude-sonnet-5.6"
+      ],
+      "research": [
+        "openrouter:google/gemini-4-neon"
+      ],
+      "checks": [
+        "openrouter:anthropic/claude-haiku-5.5",
+        "anthropic:claude-haiku-5-5"
+      ],
+      "house": [
+        "openrouter:anthropic/claude-haiku-5.5",
+        "anthropic:claude-haiku-5-5"
+      ]
+    },
+    "thinking": {
+      "desk": "low",
+      "research": "medium"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 // Starts one Pi process for each run, watches its limits and records how it ended.
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Approvals } from "./approvals.ts";
@@ -16,7 +16,7 @@ import { jsonSchema } from "./tools/types.ts";
 import { message, newId, newSecret, ServiceError } from "./util.ts";
 
 const PROCESS = new URL("./pi/process.ts", import.meta.url).pathname;
-const PACKAGE = new URL("..", import.meta.url).pathname;
+const PACKAGE = realpathSync(new URL("..", import.meta.url).pathname);
 /** Everything a Pi process gets from the service's own environment. */
 const PASSED_ON = ["PATH", "LANG", "TZ", "TMPDIR"];
 

@@ -5,13 +5,15 @@ import { z } from "zod";
 import { ModelsConfig } from "./models.ts";
 import { ServiceError } from "./util.ts";
 
+const Path = z.string().min(1).transform((path) => (path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : resolve(path)));
+
 export const Config = z.strictObject({
   port: z.number().int().min(0).max(65535).default(4310),
   token: z.string().min(32),
-  dataDir: z.string(),
-  agentDir: z.string(),
-  rolesDir: z.string().optional(),
-  keysFile: z.string().optional(),
+  dataDir: Path,
+  agentDir: Path,
+  rolesDir: Path.optional(),
+  keysFile: Path.optional(),
   timeZone: z.string().default(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
   /** Pi processes at once. One place is kept for the owner. */
   workers: z.number().int().min(1).max(4).default(2),
@@ -69,7 +71,8 @@ export function parseConfig(input: unknown, home = homedir()): Config {
   }
   const config = parsed.data;
   assertApartFromStudio([config.dataDir, config.agentDir], home);
-  return config;
+  // Without links, so that what a Pi process is allowed to read matches what it opens.
+  return { ...config, dataDir: realPath(config.dataDir), agentDir: realPath(config.agentDir) };
 }
 
 export function loadConfig(file: string): Config {

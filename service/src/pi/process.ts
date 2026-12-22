@@ -60,6 +60,7 @@ async function open(init: Open) {
       models: models.map((m) => ({
         id: m.id, name: m.name ?? m.id, api: m.api, baseUrl: m.baseUrl, reasoning: m.reasoning, input: m.input,
         cost: m.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: m.contextWindow, maxTokens: m.maxTokens,
+        ...(m.thinkingLevelMap ? { thinkingLevelMap: m.thinkingLevelMap } : {}),
         compat: { ...m.compat, ...(m.routing ? { openRouterRouting: m.routing } : {}) },
       })) as any,
     });
