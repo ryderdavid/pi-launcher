@@ -203,7 +203,7 @@ class TilesTest {
         mac.scripts["sessions"] = { """{"at": 1.0, "text": "{\"open\": 2}", "problem": "no such session", "every": 5}""" }
         tap("2 open, fine"); see("2 open, no such session")
         mac.offline = true
-        tap("2 open"); see("2 open, The Mac can't be reached")
+        tap("2 open, no such session"); see("2 open, The Mac can't be reached")
     }
 
     @Test fun `Out of sight`() {
