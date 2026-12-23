@@ -105,7 +105,6 @@ sealed interface Stmt {
 class Body(
     val props: List<Prop>,
     val handlers: List<Handler>,
-    val animations: List<Prop>,
     val items: List<Item>,
     val decls: List<Decl>,
 )
@@ -169,30 +168,18 @@ sealed interface Decl {
         val expr: Expr,
         val every: Expr?,
         val json: Boolean,
-        val timeout: Expr?,
         override val pos: Int,
-        val status: Boolean = false,
-        val optional: Boolean = false,
     ) : Decl
 
     class State(
         override val name: String,
         val init: Expr,
         override val pos: Int,
-        val persist: Boolean = false,
-        val secret: Boolean = false,
     ) : Decl
 
     class Let(
         override val name: String,
         val value: Expr,
-        override val pos: Int,
-        val persist: Boolean = false,
-    ) : Decl
-
-    class Asset(
-        override val name: String,
-        val base64: String,
         override val pos: Int,
     ) : Decl
 
@@ -202,63 +189,9 @@ sealed interface Decl {
         val body: Body,
         override val pos: Int,
     ) : Decl
-
-    class Meta(
-        val fields: List<Prop>,
-        override val pos: Int,
-    ) : Decl {
-        override val name get() = "meta"
-    }
-
-    class Trigger(
-        val kind: String,
-        val expr: Expr,
-        val stmts: List<Stmt>,
-        override val pos: Int,
-        val first: Boolean = false,
-        val each: Boolean = false,
-    ) : Decl {
-        override val name get() = kind
-    }
-
-    class Strings(
-        val sets: List<Pair<String, List<Prop>>>,
-        override val pos: Int,
-    ) : Decl {
-        override val name get() = STRINGS
-    }
-
-    class Requires(
-        val fields: List<Prop>,
-        override val pos: Int,
-    ) : Decl {
-        override val name get() = "requires"
-    }
 }
 
-const val STRINGS = "str"
-
-class WidgetAst(
+class TileAst(
     val name: String?,
     val body: Body,
-    val kind: OwlKind = OwlKind.Widget,
 )
-
-enum class OwlKind(
-    val word: String,
-) {
-    Widget("widget"),
-    Face("face"),
-    App("app"),
-    Panel("panel"),
-    Keybar("keybar"),
-    Strip("strip"),
-    Wallpaper("wallpaper"),
-    ;
-
-    companion object {
-        private val FIRST_WORD = Regex("""^(?:\s+|//[^\n]*|/\*[\s\S]*?\*/)*([A-Za-z_]\w*)""")
-
-        fun of(src: String): OwlKind = FIRST_WORD.find(src)?.groupValues?.get(1)?.let { w -> entries.firstOrNull { it.word == w } } ?: Widget
-    }
-}

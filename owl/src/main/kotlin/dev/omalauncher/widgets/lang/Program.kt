@@ -10,48 +10,13 @@ interface Host {
 
     fun theme(name: String): Int?
 
-    /** Seconds since the widget started animating; only drawing code should read this. */
-    fun time(): Double
-
-    fun handle(statements: () -> Unit) = statements()
-
-    fun tile(name: String): Value = Null
+    /** Where the tile stands: tileWidth, tileHeight and tileSize. */
+    fun place(name: String): Value = Null
 
     fun act(
         name: String,
         args: List<Value>,
     )
-
-    fun runInto(
-        command: String,
-        slot: Int,
-    ) {}
-
-    fun shortcutsInto(
-        key: String,
-        slot: Int,
-    ) {}
-
-    fun pasteInto(slot: Int) {}
-
-    fun pickImagesInto(
-        slot: Int,
-        many: Boolean,
-    ) {}
-
-    fun post(
-        url: String,
-        body: Value,
-        headers: Map<String, String>,
-        slot: Int?,
-        method: String,
-        pin: String?,
-    ) {}
-
-    fun send(
-        slot: Int,
-        message: Value,
-    ) {}
 
     val budget: Budget
 
@@ -186,8 +151,7 @@ sealed interface WNode {
     class Element(
         val kind: String,
         val props: Map<String, Ev>,
-        val handlers: Map<String, Action>,
-        val animations: Map<String, Ev>,
+        val tap: Action?,
         val children: List<WNode>,
         override val pos: Int,
     ) : WNode
@@ -234,125 +198,40 @@ sealed interface Global {
 
     class Source(
         override val name: String,
-        val kind: String,
+        val kind: SourceKind,
         val arg: Ev?,
+        /** Seconds between two readings. The house tells by itself, and a script says how often it runs. */
         val every: Double,
-        val json: Boolean,
-        val timeout: Int,
-        val status: Boolean = false,
+        val json: Boolean = false,
         val headers: Ev? = null,
-        val optional: Boolean = false,
-        val pin: Ev? = null,
     ) : Global
 
     class State(
         override val name: String,
         val init: Ev,
-        val persist: Boolean = false,
-        /** `secret`: saved across restarts encrypted, apart from [persist]'s values; it only goes into requests. */
-        val secret: Boolean = false,
     ) : Global
 
     class Let(
         override val name: String,
         val value: Ev,
     ) : Global
-
-    class Sampled(
-        override val name: String,
-        val of: Ev,
-        val keep: Int,
-        val prev: Boolean,
-        val persist: Boolean = false,
-    ) : Global
-
-    class Asset(
-        override val name: String,
-        val bytes: ByteArray,
-    ) : Global {
-        val value = Str("asset:$name")
-    }
 }
 
-enum class TriggerKind(
-    val word: String,
-) {
-    EVERY("every"),
-    AT("at"),
-    WHEN("when"),
-    ON("on"),
-
-    FRAME("every frame"),
-    ;
-
-    companion object {
-        fun of(word: String) = entries.first { it.word == word }
-    }
-}
-
-class Trigger(
-    val kind: TriggerKind,
-    val expr: Ev,
-    val action: Action,
-    val pos: Int,
-    val first: Boolean = false,
-    /**
-     * `on said.final` for a `source said = android.speech`: runs as a dictation ends, with what was heard, and may
-     * type it with typeText and pressKey, which other triggers can't (see WidgetInstance).
-     */
-    val dictation: Boolean = false,
-    val each: Int? = null,
-)
+enum class SourceKind { WEB, CLOCK, SKY, HOUSE, SCRIPT }
 
 class Program(
     val name: String,
-    val meta: Map<String, Value>,
-    val level: Int,
-    /** Only owl 27 or later: an older file stays left to right on every phone, as it was made. */
-    val rtl: Boolean = false,
-    val size: Pair<Int, Int>? = null,
-    val minSize: Pair<Int, Int> = 1 to 1,
-    val statusBar: Ev? = null,
-    val lock: Ev? = null,
-    val fps: Ev? = null,
-    val page: Int = 1,
-    val order: Int = 0,
-    val padding: Double = 12.0,
-    val background: Ev? = null,
+    /** Of the language it was written for. */
+    val version: Int,
+    val size: String,
+    val padding: Double,
+    val background: Ev?,
+    /** One sentence for a screen reader. */
+    val says: Ev?,
     val globals: List<Global>,
-    val root: List<WNode> = emptyList(),
-    val screen: List<WNode>? = null,
-    val screenTitle: Ev? = null,
-    val back: Ev? = null,
-    val onBack: Action? = null,
-    val edge: Boolean = false,
-    val onSubmit: Action? = null,
-    val onKey: Action? = null,
-    val enter: Ev? = null,
-    val opacity: Ev? = null,
-    val keyboard: Boolean = true,
-    val bar: Ev? = null,
-    val onTap: Action? = null,
-    val triggers: List<Trigger>,
-    val commands: List<String>,
-    /** Each `secret` state's servers, sorted: its sealed value is kept only while these stay the same. */
-    val secretHosts: Map<String, List<String>> = emptyMap(),
-    val requires: Map<String, List<String>>,
-    val needsLinux: Boolean,
-    val programs: Set<String>,
-    val animated: Boolean,
-    val terminal: Boolean = false,
-    val browser: Boolean = false,
-    val shaders: List<String?> = emptyList(),
+    val root: List<WNode>,
+    val onTap: Action?,
     val nodeCount: Int,
-    val kind: OwlKind = OwlKind.Widget,
-    val icon: String? = null,
-    val iconImage: ByteArray? = null,
-    val warnings: List<String> = emptyList(),
 ) {
-    val iconKey: String? by lazy { icon ?: iconImage?.let { "image:" + it.contentHashCode() } }
-
-    val isFace get() = kind == OwlKind.Face
-
-    fun asset(name: String): ByteArray? = (globals.firstOrNull { it.name == name } as? Global.Asset)?.bytes
+    val sources get() = globals.filterIsInstance<Global.Source>()
 }

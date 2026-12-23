@@ -7,13 +7,20 @@ class Parser private constructor(
     private var p = 0
 
     companion object {
-        fun parse(src: String): WidgetAst = Parser(src, Lexer(src).run()).widget()
+        fun parse(src: String): TileAst = Parser(src, Lexer(src).run()).tile()
 
-        private val BLOCK_DECLS = setOf("meta", "requires", "strings")
+        private val DECLS = setOf("source", "state", "let", "component")
 
-        private val DECLS = setOf("source", "state", "let", "asset", "component", "meta", "requires", "strings")
+        private val TRIGGERS = setOf("every", "at", "when", "on")
 
-        val TRIGGERS = TriggerKind.entries.mapTo(HashSet()) { it.word }
+        /** Declarations of Omalauncher's own files. */
+        private val LEFT_OUT =
+            mapOf(
+                "meta" to "a tile has no meta { }; it takes ${TILE_PROPS.joinToString()} at its top",
+                "requires" to "a tile installs nothing; hand in a script and read it with pi.script(\"name\")",
+                "strings" to "a tile is in the owner's own language; write the text where it shows",
+                "asset" to "a tile holds no files; use an https:// address for an Image, or draw it on a Canvas",
+            )
     }
 
     private val t get() = tokens[p]
@@ -38,24 +45,20 @@ class Parser private constructor(
 
     private fun accept(s: String) = t.isP(s).also { if (it) p++ }
 
-    private fun persist() = (t.isId("persist") && !t.nl).also { if (it) p++ }
-
-    private fun secret() = (t.isId("secret") && !t.nl).also { if (it) p++ }
-
     private fun ident(what: String = "name"): String {
         if (t.type != T.Ident) fail("expected $what, found $t")
         return next().text
     }
 
-    private fun widget(): WidgetAst {
-        val kind = OwlKind.entries.firstOrNull { t.isId(it.word) } ?: fail("an owl file starts with: widget \"name\" {, face \"name\" {, app \"name\" {, panel \"name\" {, keybar \"name\" {, strip \"name\" { or wallpaper \"name\" {")
+    private fun tile(): TileAst {
+        if (!t.isId("tile")) fail("a tile starts with: tile \"name\" {")
         next()
         val name = if (t.type == T.Str) literalString(next()) else null
         punct("{")
         val body = body(top = true)
         punct("}")
         expect(T.Eof)
-        return WidgetAst(name, body, kind)
+        return TileAst(name, body)
     }
 
     private fun literalString(tok: Token): String =
@@ -64,7 +67,6 @@ class Parser private constructor(
     private fun body(top: Boolean = false): Body {
         val props = ArrayList<Prop>()
         val handlers = ArrayList<Handler>()
-        val animations = ArrayList<Prop>()
         val items = ArrayList<Item>()
         val decls = ArrayList<Decl>()
         while (!t.isP("}") && t.type != T.Eof) {
@@ -74,32 +76,20 @@ class Parser private constructor(
             val word = start.text
             val after = peek()
             when {
-                word in TRIGGERS && !after.isP(":") && !after.isP("{") -> {
-                    if (!top) fail("'$word' is only allowed at the top of the widget")
-                    next()
-                    val e = expr()
-                    val first = word == "on" && t.type == T.Ident && t.text == "first"
-                    val each = word == "on" && t.type == T.Ident && t.text == "each"
-                    if (first || each) next()
-                    if (!t.isP("{")) fail("expected '{' with the statements to run: $word ... { ... }")
-                    decls += Decl.Trigger(word, e, handler(), start.pos, first, each)
-                }
+                word in TRIGGERS && !after.isP(":") && !after.isP("{") ->
+                    fail("a tile acts only when it's touched, never from a timer or because something changed: put this in onTap, or work out what to show with let")
                 word == "if" -> items += ifItem()
                 word == "for" -> items += forItem()
-                word == "animate" && after.type == T.Ident -> {
-                    next()
-                    val prop = ident("property to animate")
-                    punct(":")
-                    animations += Prop(prop, expr(), start.pos)
-                }
+                word == "animate" && after.type == T.Ident -> fail("nothing in a tile moves by itself yet; set the property itself, like opacity: 0.5")
                 word == "let" && !top && after.type == T.Ident -> {
                     next()
                     val name = ident()
                     punct("=")
                     items += Item.Let(name, expr(), start.pos)
                 }
-                word in DECLS && (after.type == T.Ident || (word in BLOCK_DECLS && after.isP("{"))) -> {
-                    if (!top) fail("'$word' is only allowed at the top of the widget")
+                word in LEFT_OUT && (after.type == T.Ident || after.isP("{")) -> fail(LEFT_OUT.getValue(word))
+                word in DECLS && after.type == T.Ident -> {
+                    if (!top) fail("'$word' is only allowed at the top of the tile")
                     decls += decl()
                 }
                 after.isP(":") -> {
@@ -132,7 +122,7 @@ class Parser private constructor(
                 else -> fail("expected ':' or '{' after '$word'", after)
             }
         }
-        return Body(props, handlers, animations, items, decls)
+        return Body(props, handlers, items, decls)
     }
 
     private fun ifItem(): Item.If {
@@ -146,7 +136,7 @@ class Parser private constructor(
                 next()
                 if (t.isId("if")) {
                     val nested = ifItem()
-                    Body(emptyList(), emptyList(), emptyList(), listOf(nested), emptyList())
+                    Body(emptyList(), emptyList(), listOf(nested), emptyList())
                 } else {
                     punct("{")
                     body().also { punct("}") }
@@ -177,48 +167,8 @@ class Parser private constructor(
         return Item.For(name, index, list, key, b, pos)
     }
 
-    private fun strings(kw: Token): Decl.Strings {
-        punct("{")
-        val sets = ArrayList<Pair<String, List<Prop>>>()
-        while (!t.isP("}")) {
-            if (accept(";") || accept(",")) continue
-            val first = t
-            val language = ident("language, like en")
-            if (!Regex("[a-z]{2,3}").matches(language)) fail("a language is its code in lowercase, like en, id or pt", first)
-            if (sets.any { it.first == language }) fail("strings has $language twice", first)
-            punct("{")
-            val fields = ArrayList<Prop>()
-            while (!t.isP("}")) {
-                if (accept(";") || accept(",")) continue
-                val at = t
-                val name = ident("string name")
-                if (fields.any { it.name == name }) fail("$language has $name twice", at)
-                punct(":")
-                fields += Prop(name, expr(), at.pos)
-            }
-            punct("}")
-            sets += language to fields
-        }
-        punct("}")
-        return Decl.Strings(sets, kw.pos)
-    }
-
     private fun decl(): Decl {
         val kw = next()
-        if (kw.text == "strings") return strings(kw)
-        if (kw.text in BLOCK_DECLS) {
-            punct("{")
-            val fields = ArrayList<Prop>()
-            while (!t.isP("}")) {
-                if (accept(";") || accept(",")) continue
-                val pos = t.pos
-                val name = ident("${kw.text} field")
-                punct(":")
-                fields += Prop(name, expr(), pos)
-            }
-            punct("}")
-            return if (kw.text == "meta") Decl.Meta(fields, kw.pos) else Decl.Requires(fields, kw.pos)
-        }
         val name = ident()
         return when (kw.text) {
             "component" -> {
@@ -240,28 +190,12 @@ class Parser private constructor(
             else -> {
                 punct("=")
                 when (kw.text) {
-                    "state" -> {
-                        val init = expr()
-                        var persist = persist()
-                        val secret = secret()
-                        if (!persist) persist = persist()
-                        if (persist && secret) fail("a secret is kept already; it's state x = null secret, without persist")
-                        Decl.State(name, init, kw.pos, persist, secret)
-                    }
-                    "let" -> Decl.Let(name, expr(), kw.pos, persist())
-                    "asset" -> {
-                        if (!t.isId("base64")) fail("expected base64\"...\"")
-                        next()
-                        expect(T.Str)
-                        Decl.Asset(name, literalString(next()).filterNot { it.isWhitespace() }, kw.pos)
-                    }
+                    "state" -> Decl.State(name, expr(), kw.pos)
+                    "let" -> Decl.Let(name, expr(), kw.pos)
                     else -> {
                         val e = expr()
                         var every: Expr? = null
                         var json = false
-                        var timeout: Expr? = null
-                        var status = false
-                        var optional = false
                         while (t.type == T.Ident && !t.nl) {
                             when (t.text) {
                                 "every" -> {
@@ -272,22 +206,10 @@ class Parser private constructor(
                                     next()
                                     json = true
                                 }
-                                "timeout" -> {
-                                    next()
-                                    timeout = unary()
-                                }
-                                "status" -> {
-                                    next()
-                                    status = true
-                                }
-                                "optional" -> {
-                                    next()
-                                    optional = true
-                                }
                                 else -> break
                             }
                         }
-                        Decl.Source(name, e, every, json, timeout, kw.pos, status, optional)
+                        Decl.Source(name, e, every, json, kw.pos)
                     }
                 }
             }
@@ -335,7 +257,7 @@ class Parser private constructor(
             return Stmt.Let(name, expr(), start.pos)
         }
         val e = expr()
-        if (e !is Expr.Call) fail("expected an assignment (x = ...) or an action like run(\"...\")", start)
+        if (e !is Expr.Call) fail("expected an assignment (x = ...) or an action like open(\"Spotify\")", start)
         return Stmt.Do(e, start.pos)
     }
 

@@ -77,13 +77,10 @@ object Builtins {
         setOf(
             "accent", "background", "foreground", "muted", "surface", "border",
             "red", "green", "yellow", "blue", "magenta", "cyan", "orange", "purple", "brown", "white", "black",
-            "bright_red", "bright_green", "bright_yellow", "bright_blue", "bright_magenta", "bright_cyan",
-            "bright_foreground", "dark_foreground", "lighter_background", "dark_background", "selection", "cursor",
-        ) + (0..15).map { "color$it" }
+        )
 
     val constants = mapOf("pi" to Num(PI), "transparent" to Col(null, 0))
 
-    val actions = mapOf("terminal" to 1..2, "app" to 1..1, "run" to 1..1, "post" to 1..3, "url" to 1..1, "launcher" to 1..1, "refresh" to 0..1, "media" to 1..2, "androidApp" to 1..1, "copy" to 1..1, "notify" to 1..2, "volume" to 1..2, "notification" to 1..3, "screen" to 0..0, "close" to 0..0, "torch" to 1..1, "dnd" to 1..1, "share" to 1..1, "haptic" to 0..1, "sound" to 1..1, "open" to 1..1, "ask" to 1..2, "appAction" to 2..2, "workApps" to 1..1, "shortcuts" to 1..1, "send" to 2..2, "pressKey" to 1..1, "typeText" to 1..1, "latch" to 1..2, "settings" to 1..1, "pickImages" to 0..0, "pickImage" to 0..0, "speech" to 1..1, "web" to 1..1, "location" to 1..1, "steps" to 1..1, "airpods" to 1..2, "calendar" to 1..2, "calls" to 1..2, "paste" to 0..0, "sms" to 1..3)
 
     private fun lst(items: List<Value>) = Lst(capped(items))
 
@@ -428,24 +425,6 @@ object Builtins {
         }
     }
 
-    /** Same table as omarchy's weather panel Model.js: wttr.in weatherCode to Nerd Font nf-weather glyph. */
-    private fun weatherIcon(
-        code: Int,
-        night: Boolean,
-    ): String =
-        when (code) {
-            113 -> if (night) "\ue32b" else "\ue30d"
-            116 -> if (night) "\ue32e" else "\ue302"
-            143, 248, 260 -> if (night) "\ue346" else "\ue313"
-            176, 263, 353 -> if (night) "\ue333" else "\ue308"
-            179, 227, 230, 323, 326, 368 -> if (night) "\ue327" else "\ue30a"
-            182, 185, 281, 284, 311, 314, 317, 320, 350, 362, 365, 374, 377 -> "\ue3ad"
-            200, 386, 389, 392, 395 -> "\ue31d"
-            266, 293, 296, 299, 302, 305, 308, 356, 359 -> "\ue318"
-            329, 332, 335, 338, 371 -> "\ue31a"
-            else -> "\ue33d"
-        }
-
     private fun fixed(
         x: Double,
         digits: Int,
@@ -575,7 +554,6 @@ object Builtins {
                     if (to.length > from.length && from.isNotEmpty()) checkText(s.length / from.length * to.length + s.length)
                     Str(s.replace(from, to))
                 },
-            "sh" to Builtin(1, 1) { a -> Str(shQuote(a[0].let { if (it == Null) "" else it.text() })) },
             "enc" to Builtin(1, 1) { a -> Str(urlEncode(a[0].let { if (it == Null) "" else it.text() })) },
             "startsWith" to Builtin(2, 2) { a -> bool(a.str(0).startsWith(a.str(1))) },
             "endsWith" to Builtin(2, 2) { a -> bool(a.str(0).endsWith(a.str(1))) },
@@ -641,7 +619,6 @@ object Builtins {
                         else -> Str(fmtNum(a.num(0), o.num()?.toInt() ?: throw WidgetError("fmtNum takes a number of digits or a map like {compact: true}"), false, false))
                     }
                 }.strict(),
-            "weatherIcon" to Builtin(1, 2) { a -> Str(weatherIcon(a.int(0, 0), a[1].truthy)) },
             "match" to
                 Builtin(2, 2) { a ->
                     val text = a.str(0)
@@ -717,27 +694,6 @@ object Builtins {
                     a.tick(l.size)
                     lst(l.chunked(a.int(1, 1).coerceAtLeast(1)) { Lst(it.toList()) })
                 },
-            "rank" to
-                Builtin(2, 2) { a ->
-                    val l = a.list(0)
-                    a.tick(l.size * 4)
-                    val ranked =
-                        rankMatches(
-                            l,
-                            a.str(1),
-                            name = { rankName(it) },
-                            boost = { ((rankField(it, "score")?.num() ?: 0.0) * 10).toInt() },
-                            alias = { rankAlias(it) },
-                        )
-                    lst(ranked.map { it.first })
-                },
-            "strongMatch" to
-                Builtin(2, 2) { a ->
-                    val item = a.args[0]
-                    val q = a.str(1)
-                    val s = maxOf(matchScore(rankName(item), q), rankAlias(item)?.let { matchScore(it, q) } ?: 0)
-                    bool(isStrongMatch(s, q))
-                },
             "flatten" to
                 Builtin(1, 2) { a ->
                     val l = a.list(0)
@@ -763,7 +719,6 @@ object Builtins {
                         }
                     }
                 },
-            "lang" to Builtin(0, 0) { Str(phoneLanguage()) },
             "hash" to Builtin(1, 16) { a -> n(hash(a.args)) },
             "keys" to Builtin(1, 1) { a -> (a[0] as? Obj)?.let { o -> lst(o.fields.keys.map(::Str)) } ?: Lst(emptyList()) },
             "values" to Builtin(1, 1) { a -> (a[0] as? Obj)?.let { o -> lst(o.fields.values.toList()) } ?: Lst(emptyList()) },
@@ -819,12 +774,9 @@ object Builtins {
                     fun ch(shift: Int) = ((x ushr shift and 0xff) * (1 - t) + (y ushr shift and 0xff) * t + 0.5).toInt() shl shift
                     Col(null, ch(24) or ch(16) or ch(8) or ch(0))
                 },
-            "spring" to Builtin(0, 2) { a -> Obj(mapOf("type" to Str("spring"), "damping" to n(a.num(0, 0.6)), "stiffness" to n(a.num(1, 300.0)))) },
-            "tween" to Builtin(0, 2) { a -> Obj(mapOf("type" to Str("tween"), "duration" to n(a.num(0, 0.3)), "easing" to Str(if (a.size > 1) a.str(1) else "ease"))) },
             "linear" to Builtin(5, 5) { a -> gradient(false, a, 4) },
             "radial" to Builtin(4, 4) { a -> gradient(true, a, 3) },
-        ) +
-            Meshes.builtins
+        )
 
     fun member(
         v: Value,
@@ -915,28 +867,4 @@ object Builtins {
     }
 }
 
-private fun rankField(
-    v: Value,
-    name: String,
-) = (v as? Obj)?.fields?.get(name)
-
-private fun rankName(v: Value) = (if (v is Obj) rankField(v, "name") else v).textOrNull().orEmpty()
-
-private fun rankAlias(v: Value) = rankField(v, "alias").textOrNull()
-
-/** bash reads it back as one word, exactly [s]. */
-fun shQuote(s: String) = "'" + s.replace("'", "'\\''") + "'"
-
 fun urlEncode(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
-
-/** Java's older code for Indonesian, in, is id here. */
-fun phoneLanguage(): String = Locale.getDefault().toLanguageTag().substringBefore('-').lowercase()
-
-internal const val TRADITIONAL_CHINESE = "zht"
-
-private val TRADITIONAL_CHINESE_REGIONS = setOf("TW", "HK", "MO")
-
-fun textsLanguage(locale: Locale = Locale.getDefault()): String {
-    val traditional = locale.language == "zh" && (locale.script == "Hant" || locale.script == "" && locale.country in TRADITIONAL_CHINESE_REGIONS)
-    return if (traditional) TRADITIONAL_CHINESE else phoneLanguage()
-}
