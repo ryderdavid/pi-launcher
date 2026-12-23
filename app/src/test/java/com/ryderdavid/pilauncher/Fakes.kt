@@ -17,9 +17,11 @@ class FakeApps(names: List<String> = NAMES) : Apps {
     override fun cachedIcon(app: AppEntry) = disc(app.name)
     override suspend fun icon(app: AppEntry) = disc(app.name)
     override fun open(app: AppEntry) = opened.add(app.name)
-    override fun info(app: AppEntry) = Unit
+    /** Everything else that was asked of Android. */
+    val others = mutableListOf<String>()
+    override fun info(app: AppEntry) { others += "info ${app.name}" }
     override suspend fun actions(app: AppEntry) = listOf(AppAction("new", "New message"))
-    override fun run(app: AppEntry, action: AppAction) = Unit
+    override fun run(app: AppEntry, action: AppAction) { others += "${action.name} ${app.name}" }
 
     private fun disc(name: String) = ImageBitmap(108, 108).also { Canvas(it).drawCircle(Offset(54f, 54f), 54f, Paint().apply { color = COLORS[(name.hashCode() and 0xFFFF) % COLORS.size] }) }
 

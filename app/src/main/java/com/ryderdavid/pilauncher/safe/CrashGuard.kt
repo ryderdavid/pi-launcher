@@ -7,7 +7,7 @@ import java.io.File
 
 /**
  * Notices when the app keeps crashing. Each start looks at how the last one ended and writes down a
- * crash before doing anything else; ten healthy seconds wipe the list. Android stopping the app to
+ * crash before doing anything else; a healthy minute wipes the list. Android stopping the app to
  * update it or to free memory doesn't count.
  *
  * The idea comes from ai-launcher-android. None of its code is used.
@@ -61,6 +61,7 @@ class CrashGuard(private val folder: File, private val lastEndedBadly: () -> Boo
 
         const val LIMIT = 3
         const val WINDOW = 60_000L
-        const val HEALTHY = 10_000L
+        /** As long as the window, so an app that crashes a little later than at once is noticed too. */
+        const val HEALTHY = WINDOW
     }
 }

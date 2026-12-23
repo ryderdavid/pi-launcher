@@ -1,7 +1,6 @@
 package com.ryderdavid.pilauncher.read
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -35,6 +34,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.ryderdavid.pilauncher.ui.once
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -153,13 +154,13 @@ private fun Lead(pick: Pick, act: ReadingActions) {
     val art = ART[Math.floorMod(pick.item.id.hashCode(), ART.size)]
     val shapes = remember { SHAPES.map { PathParser().parsePathString(it).toPath() } }
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(art[0]).clickable(onClickLabel = opens(pick), role = SemanticRole.Button) { act.open(pick.item) }) {
-        Canvas(Modifier.matchParentSize()) {
+        Box(Modifier.matchParentSize().drawWithCache { once {
             // The picture stays in the upper part, so the words below it are always on plain colour.
             scale(size.width / 380f, minOf(size.height * .62f, size.width * .6f) / 235f, Offset.Zero) {
                 shapes.forEachIndexed { i, shape -> drawPath(shape, art[i + 1]) }
                 STARS.forEach { (at, r) -> drawCircle(Color.White, r, at) }
             }
-        }
+        } })
         Column(Modifier.fillMaxWidth().padding(top = if (LocalDensity.current.fontScale > 1.4f) 96.dp else 150.dp)) {
             Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, .22f to art[0].copy(alpha = .94f), 1f to art[0])).padding(start = 20.dp, end = 12.dp, top = 26.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {

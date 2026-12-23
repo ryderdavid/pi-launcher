@@ -40,7 +40,7 @@ class Ways(val go: (String) -> Unit, val swap: (String) -> Unit, val back: () ->
 
 /** The pages about what Pi is and may do. Each reads from the Mac while it is open, and again after every change. */
 @Composable
-fun Controls(parts: Parts, place: String, now: Now, time: Long, clock: (Long) -> String, ways: Ways, strip: @Composable (Modifier) -> Unit) {
+fun Controls(parts: Parts, place: String, now: Now, time: Long, clock: (Long) -> String, ways: Ways, /** The page beside this one, when two are open. */ beside: String? = null, strip: @Composable (Modifier) -> Unit) {
     val control = parts.control
     val away = now.contact != Contact.Good
     val news by control.news.collectAsStateWithLifecycle()
@@ -58,7 +58,7 @@ fun Controls(parts: Parts, place: String, now: Now, time: Long, clock: (Long) ->
                     place == SKILLS -> control.lookSkills()
                     place == ENGINE -> control.lookEngine(check = first)
                     place.startsWith(TOOL) -> control.lookService(place.removePrefix(TOOL))
-                    place.startsWith(JOB) -> { if (always == null) control.lookAlways(); if (!control.lookJob(place.removePrefix(JOB))) { ways.back(); return@launch } }
+                    place.startsWith(JOB) -> { if (always == null) control.lookAlways(); if (!control.lookJob(place.removePrefix(JOB))) { parts.mac.notice(Notice("This job isn't kept any more.")); ways.back(); return@launch } }
                     place.length > GROW.length && place.startsWith(GROW) -> control.followAbility(place.removePrefix(GROW))
                 }
                 first = false
@@ -68,7 +68,7 @@ fun Controls(parts: Parts, place: String, now: Now, time: Long, clock: (Long) ->
         onPauseOrDispose { work.cancel() }
     }
     when {
-        place == ALWAYS -> AlwaysPage(always, away, time, remember(always?.timeZone) { runCatching { ZoneId.of(always?.timeZone) }.getOrDefault(ZoneId.systemDefault()) }, clock, AlwaysActions(control::pause, { job, on -> control.turn(job.id, on) }, { ways.go(JOB + it.id) }, { ways.go(GROW) }), ways.back, notice)
+        place == ALWAYS -> AlwaysPage(always, away, time, remember(always?.timeZone) { runCatching { ZoneId.of(always?.timeZone) }.getOrDefault(ZoneId.systemDefault()) }, clock, AlwaysActions(control::pause, { job, on -> control.turn(job.id, on) }, { ways.go(JOB + it.id) }, { ways.go(GROW) }, beside?.removePrefix(JOB)), ways.back, notice)
         place == ROLES -> {
             val roles by control.roles.collectAsStateWithLifecycle()
             val abilities by control.abilities.collectAsStateWithLifecycle()
@@ -76,7 +76,7 @@ fun Controls(parts: Parts, place: String, now: Now, time: Long, clock: (Long) ->
         }
         place == TOOLS -> {
             val services by control.services.collectAsStateWithLifecycle()
-            ToolsPage(services, away, tab, ToolsActions({ ways.go(TOOL + it.id) }, { service, role, on -> control.give(service.id, role, on) }, { parts.mac.notice(Notice(it)) }), notice, ways.back)
+            ToolsPage(services, away, tab, ToolsActions({ ways.go(TOOL + it.id) }, { service, role, on -> control.give(service.id, role, on) }, { parts.mac.notice(Notice(it)) }, beside?.removePrefix(TOOL)), notice, ways.back)
         }
         place == SKILLS -> {
             val skills by control.skills.collectAsStateWithLifecycle()

@@ -1,0 +1,50 @@
+{
+ "version": "1.0.0",
+ "phone": "SM-A356U, Android 16",
+ "when": "2026-12-22",
+ "compiled": "speed-profile",
+ "numbers": {
+  "Main drawn after a cold start": {
+   "bar": 1000,
+   "unit": "ms",
+   "median": 411.5,
+   "worst": 662,
+   "times": 10,
+   "met": true,
+   "how": "am start -W after a force-stop"
+  },
+  "Main drawn after Home": {
+   "bar": 300,
+   "unit": "ms",
+   "median": 53.0,
+   "worst": 77,
+   "times": 20,
+   "met": true,
+   "how": "am start -W with another app in front"
+  },
+  "A tap shows a reaction": {
+   "bar": 100,
+   "unit": "ms",
+   "median": 30.87,
+   "worst": 65.15,
+   "times": 18,
+   "met": true,
+   "how": "atrace: the touch reaching the app until the next finished frame"
+  },
+  "Scrolling": {
+   "bar": 1,
+   "unit": "% slow frames",
+   "median": 0.84,
+   "worst": 1.73,
+   "times": 7532,
+   "met": true,
+   "how": "dumpsys gfxinfo, janky frames, while four pages are scrolled",
+   "pages": {
+    "Now": "8 of 1998",
+    "Reading": "25 of 1591",
+    "House": "25 of 1567",
+    "An article": "5 of 2376"
+   }
+  }
+ }
+}

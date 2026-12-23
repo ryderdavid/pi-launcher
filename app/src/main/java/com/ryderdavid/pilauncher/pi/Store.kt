@@ -1,5 +1,12 @@
 package com.ryderdavid.pilauncher.pi
 
+import android.database.sqlite.SQLiteOutOfMemoryException
+import android.database.sqlite.SQLiteDatabaseLockedException
+import android.database.sqlite.SQLiteReadOnlyDatabaseException
+import android.database.sqlite.SQLiteCantOpenDatabaseException
+import android.database.sqlite.SQLiteDiskIOException
+import android.database.sqlite.SQLiteFullException
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import android.content.ContentValues
 import android.content.Context
 import android.database.DatabaseErrorHandler
@@ -15,10 +22,14 @@ import java.io.File
 data class Reply(
     val subject: String, val card: String, val digest: String, val approve: List<String>, val note: String? = null, val always: List<String> = emptyList(),
     /** Corrected fields: item id, field, text. */
-    val edits: Map<String, Map<String, String>> = emptyMap(), val proof: Proof? = null,
+    val edits: Map<String, Map<String, String>> = emptyMap(), /** With corrections: what the owner saw when they made them. */ val saw: List<Item> = emptyList(), val proof: Proof? = null,
     /** Not sent before this moment, so it can still be taken back. */
     val from: Long = 0, /** It could not be delivered yet. */ val late: Boolean = false,
 )
+
+/** Words the owner wrote on a card that didn't get through. They wait there for the next look. */
+@Serializable
+data class Draft(val note: String? = null, val edits: Map<String, Map<String, String>> = emptyMap())
 
 /** Something the owner said, kept until the Mac has it. */
 @Serializable
@@ -34,7 +45,7 @@ data class Outgoing(
 class Store(private val context: Context, private val name: String = "now.db") {
     private var db: SQLiteDatabase = open()
 
-    private inner class Helper : SQLiteOpenHelper(context, name, null, 2, DatabaseErrorHandler { throw SQLiteException("damaged") }) {
+    private inner class Helper : SQLiteOpenHelper(context, name, null, 2, DatabaseErrorHandler { throw SQLiteDatabaseCorruptException("damaged") }) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE entries (subject TEXT PRIMARY KEY, body TEXT NOT NULL)")
             db.execSQL("CREATE TABLE replies (subject TEXT PRIMARY KEY, body TEXT NOT NULL)")
@@ -51,7 +62,12 @@ class Store(private val context: Context, private val name: String = "now.db") {
 
     private fun open(): SQLiteDatabase = try {
         Helper().writableDatabase.also { it.rawQuery("SELECT count(*) FROM entries", null).use { c -> c.moveToFirst() } }
-    } catch (_: Exception) { startAgain() }
+    } catch (why: Exception) { if (passing(why)) inMemory() else runCatching { startAgain() }.getOrElse { inMemory() } }
+
+    /** A full disk is not damage. What is saved stays, and the app goes on with what it has in mind. */
+    private fun passing(why: Throwable) = why is SQLiteFullException || why is SQLiteDiskIOException || why is SQLiteCantOpenDatabaseException || why is SQLiteReadOnlyDatabaseException || why is SQLiteDatabaseLockedException || why is SQLiteOutOfMemoryException
+    /** For this run only. The next start looks at the file again. */
+    private fun inMemory(): SQLiteDatabase = SQLiteDatabase.create(null).also { Helper().onCreate(it) }
 
     /** Keeps one damaged copy for looking into, and starts with an empty one. */
     private fun startAgain(): SQLiteDatabase {
@@ -60,9 +76,11 @@ class Store(private val context: Context, private val name: String = "now.db") {
         SQLiteDatabase.deleteDatabase(file)
         return Helper().writableDatabase
     }
-    private fun <T> safely(otherwise: T, work: (SQLiteDatabase) -> T): T = try { work(db) } catch (_: SQLiteException) {
-        runCatching { db.close() }
-        db = startAgain()
+    private fun <T> safely(otherwise: T, work: (SQLiteDatabase) -> T): T = try { work(db) } catch (why: SQLiteException) {
+        if (!passing(why)) {
+            runCatching { db.close() }
+            db = runCatching { startAgain() }.getOrElse { inMemory() }
+        }
         otherwise
     }
 

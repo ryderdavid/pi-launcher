@@ -1,5 +1,6 @@
 package com.ryderdavid.pilauncher.pi
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
@@ -25,12 +26,19 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
 sealed interface Answer {
-    data class Ok(val text: String) : Answer { inline fun <reified T> read(): T = wire.decodeFromString(text) }
+    data class Ok(val text: String) : Answer {
+        inline fun <reified T> read(): T = wire.decodeFromString(text)
+        /** Null when it isn't what this app knows, such as from a newer Mac. */
+        inline fun <reified T> readOrNull(): T? = runCatching { read<T>() }.getOrNull()
+    }
     /** The service heard it and said no. */
     data class Refused(val status: Int, val why: Refusal) : Answer
     /** It may or may not have arrived. */
     data object Unreachable : Answer
 }
+
+/** The same answer, or a refusal that says so when it can't be read as a [T]. Nothing the Mac says may stop the home screen. */
+inline fun <reified T> Answer.fits(): Answer = if (this is Answer.Ok && readOrNull<T>() == null) Answer.Refused(0, Refusal("unreadable", "Your Mac answered in a way this app doesn't know. One of the two needs an update.")) else this
 
 sealed interface Line {
     data object Open : Line
@@ -48,7 +56,8 @@ class Client(private val http: OkHttpClient = OkHttpClient.Builder().connectTime
     private val streams = EventSources.createFactory(http.newBuilder().readTimeout(35, TimeUnit.SECONDS).build())
 
     suspend fun call(link: Link, method: String, path: String, body: JsonElement? = null, key: String? = null): Answer {
-        val request = Request.Builder().url(link.url.trimEnd('/') + path).method(method, body?.toString()?.toRequestBody(JSON) ?: if (method in NEEDS_BODY) "{}".toRequestBody(JSON) else null)
+        val address = (link.url.trimEnd('/') + path).toHttpUrlOrNull() ?: return Answer.Unreachable
+        val request = Request.Builder().url(address).method(method, body?.toString()?.toRequestBody(JSON) ?: if (method in NEEDS_BODY) "{}".toRequestBody(JSON) else null)
         if (link.token.isNotEmpty()) request.header("Authorization", "Bearer ${link.token}")
         if (key != null) request.header("Idempotency-Key", key)
         return http.newCall(request.build()).answer()

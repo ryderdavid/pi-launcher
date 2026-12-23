@@ -334,7 +334,7 @@ class ScreensTest(private val screen: String, private val frame: Frame) {
         }
         private fun talks(talk: TalkNow, brief: Brief? = null, half: Boolean = true) = standing(half) { TalkScreen(talk, { .6f }, brief, NOW, it, TalkActions()) }
         private val question = TalkNow("needs", Role.Desk, Phase.Asking, "Send this reply to Priya?", "Thursday 9 pm works for the switch firmware. I’ll post the rollback plan in the channel by noon.", "2 of 4", asks = true, hears = Hears.Yes)
-        private fun scope(session: Session?, house: HouseNow = atNight, card: Entry? = null, notice: Notice? = null, half: Boolean = true) = standing(half) { ScopeScreen("11:42", "Friday 15 January", session, house, false, card, if (card == null) 0 else 2, notice, it, ScopeActions()) }
+        private fun scope(session: Session?, house: HouseNow = atNight, card: Entry? = null, notice: Notice? = null, half: Boolean = true) = standing(half) { ScopeScreen("11:42", "Friday 15 January", session, house, false, card, if (card == null) 0 else 2, false, notice, it, ScopeActions()) }
         private val atNight = house.copy(things = house.things + ("switch.dew" to Thing("switch.dew", "Dew heater", Kind.Switch, "studio", "on")), sky = Sky("clear-night", 41.4, 33.2, 72.0, 4.0, 3.0, "mph"))
         private val rosette = Session("Rosette Nebula", "Hydrogen", 5, 14, 28, true, "Clear for another two hours.", "Oxygen, at midnight")
 

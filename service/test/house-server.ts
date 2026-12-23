@@ -52,6 +52,7 @@ export class HouseServer {
     "automation.warm_kitchen": { alias: "Kitchen light before you’re awake", triggers: [{ trigger: "time", at: "06:30:00" }], conditions: [{ condition: "state", entity_id: "person.owner", state: "home" }], actions: [{ action: "light.turn_on", target: { entity_id: "light.kitchen_counter" }, data: { brightness_pct: 40 } }] },
     "automation.switched_off": { alias: "Never runs", triggers: [{ trigger: "time", at: "20:00:00" }], actions: [{ action: "light.turn_on", target: { area_id: "bedroom" } }] },
   };
+  readonly scripts: Record<string, any> = {};
   /** These say yes and then don't move. */
   readonly stubborn = new Set<string>();
   /** How long a thing takes to follow. */
@@ -107,6 +108,7 @@ export class HouseServer {
           case "config/entity_registry/list_for_display":
             return ok({ entity_categories: { 0: "config", 1: "diagnostic" }, entities: [...this.things].map(([ei, t]) => ({ ei, pl: "demo", ...(t.area ? { ai: t.area } : {}), ...(t.device ? { di: t.device } : {}), ...(t.category ? { ec: 0 } : {}), ...(t.hidden ? { hb: true } : {}) })) });
           case "automation/config": return this.automations[said.entity_id] ? ok({ config: this.automations[said.entity_id] }) : no("not_found", "Entity not found");
+          case "script/config": return this.scripts[said.entity_id] ? ok({ config: this.scripts[said.entity_id] }) : no("not_found", "Entity not found");
           case "subscribe_entities": {
             this.#watching.set(socket, { id: said.id, only: said.entity_ids });
             ok();

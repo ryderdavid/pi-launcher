@@ -10,6 +10,15 @@ export type Shown = { title: string; lines: string[]; verb: string; /** What the
 
 export type Place = { title: string; start: number; end: number; allDay: boolean; /** The event it moves. */ moves?: string };
 
+/** Where a proposal comes from. `private`: mail or other private things were read there. `unseen`: the web addresses in a text that neither the owner nor anything read there gave. */
+export type About = { private: boolean; unseen: (text: string) => string[] };
+/** For an action that sets up work for later, which no longer knows what was read before. */
+export type Told = { private: boolean; unseen: string[] };
+/** Things read in private can't leave through work that runs in a conversation of its own. */
+export const warnTold = (told: Told | null | undefined): string[] => [
+  ...(told?.unseen ?? []).slice(0, 3).map((url) => `It would open ${new URL(url).hostname}, an address you didn't give`), ...(told?.private && !told.unseen.length ? ["Private things were read before this. Look that none of them is in it"] : []),
+];
+
 export type ActionContext = { itemId: string; now: number; dataDir: string; /** What `prepare` found. */ facts: unknown };
 
 export type Action<S extends z.ZodType = z.ZodType, R = any, F = any> = {
@@ -28,7 +37,7 @@ export type Action<S extends z.ZodType = z.ZodType, R = any, F = any> = {
   levelFor?: (args: z.infer<S>, facts: F | null) => Level | undefined;
   /** What the service looks up itself when this is proposed or corrected, such as who is in a conversation. Shown to
    *  the owner and covered by their yes. Pi can't fill it in. An error means the proposal can't be made. */
-  prepare?: (args: z.infer<S>) => Promise<F>;
+  prepare?: (args: z.infer<S>, about: About) => Promise<F>;
   show: (args: z.infer<S>, facts: F | null) => Shown;
   /** Where it goes in the owner's day, so it can be shown and dropped there. */
   place?: (args: z.infer<S>, facts: F | null) => Place | null;

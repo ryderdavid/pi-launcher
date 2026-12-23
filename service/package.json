@@ -1,6 +1,6 @@
 {
   "name": "pi-launcher-service",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "The Mac service behind the Pi launcher: durable jobs, approvals and conversations.",
   "type": "module",
@@ -20,6 +20,7 @@
     "fastify": "5.12.10",
     "linkedom": "0.18.15",
     "qrcode-generator": "2.0.4",
+    "undici": "8.12.4",
     "zod": "4.6.7"
   },
   "devDependencies": {

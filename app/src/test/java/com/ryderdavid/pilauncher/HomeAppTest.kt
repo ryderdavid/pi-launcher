@@ -183,6 +183,26 @@ class HomeAppTest {
         assertTrue("the damaged file is set aside", java.io.File(file.path + ".damaged").exists())
     }
 
+    @Test fun `A full disk loses nothing`() {
+        val store = com.ryderdavid.pilauncher.pi.Store(app)
+        store.save(com.ryderdavid.pilauncher.pi.Reply("card:a", "a", "digest-a", listOf("i1")))
+        val db = com.ryderdavid.pilauncher.pi.Store::class.java.getDeclaredField("db").apply { isAccessible = true }.get(store) as android.database.sqlite.SQLiteDatabase
+        val limit = android.database.DatabaseUtils.longForQuery(db, "PRAGMA page_count", null)
+        android.database.DatabaseUtils.longForQuery(db, "PRAGMA max_page_count=$limit", null)
+        store["big"] = "x".repeat(400_000)
+        assertEquals("it really was full", null, store["big"])
+        assertEquals("the answer waits as before", listOf("card:a"), store.replies().map { it.subject })
+        assertFalse(java.io.File(app.getDatabasePath("now.db").path + ".damaged").exists())
+        store.close()
+        assertEquals(listOf("card:a"), com.ryderdavid.pilauncher.pi.Store(app).replies().map { it.subject })
+    }
+
+    @Test fun `crashing a little later than at once counts too`() {
+        val guard = CrashGuard(File(app.cacheDir, "guard-later").apply { deleteRecursively() }, now = { android.os.SystemClock.elapsedRealtime() })
+        val safe = (1..3).map { guard.start().also { app.parts.healthyAfter(guard); passTime(15_000); guard.crashed(IllegalStateException("x")) } } + guard.start()
+        assertEquals(listOf(false, false, false, true), safe)
+    }
+
     @Test fun `Nothing connected`() {
         start()
         rule.onNodeWithText("Connect Pi").assertExists()

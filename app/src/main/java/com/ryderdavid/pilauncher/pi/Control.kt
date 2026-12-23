@@ -144,7 +144,7 @@ class Control(private val scope: CoroutineScope, private val mac: Mac, private v
     suspend fun lookJob(id: String): Boolean {
         if (job.value?.id != id) { job.value = always.value?.jobs?.firstOrNull { it.id == id }; told.value = null }
         val answer = mac.reach("GET", "/v1/jobs/$id")
-        if (answer is Answer.Ok) job.value = answer.read()
+        if (answer is Answer.Ok) answer.readOrNull<Standing>()?.let { job.value = it }
         return !(answer is Answer.Refused && answer.status == 404)
     }
     suspend fun lookRoles() { get<List<RoleOf>>("/v1/roles")?.let { roles.value = it } }
@@ -159,8 +159,8 @@ class Control(private val scope: CoroutineScope, private val mac: Mac, private v
         val from = time()
         val answer = mac.reach("GET", "/v1/engine") as? Answer.Ok ?: return
         val took = time() - from
-        engine.value = answer.read<EngineNow>().copy(ms = took)
-        if (check) (mac.reach("POST", "/v1/engine/check") as? Answer.Ok)?.let { engine.value = it.read<EngineNow>().copy(ms = took) }
+        engine.value = answer.readOrNull<EngineNow>()?.copy(ms = took) ?: return
+        if (check) (mac.reach("POST", "/v1/engine/check") as? Answer.Ok)?.readOrNull<EngineNow>()?.let { engine.value = it.copy(ms = took) }
     }
     suspend fun lookAbilities() { get<List<Ability>>("/v1/abilities")?.let { abilities.value = it } }
     /** Reads it again and again while Pi works on it. */
@@ -210,7 +210,7 @@ class Control(private val scope: CoroutineScope, private val mac: Mac, private v
         told.value = Told(job, words)
         scope.launch {
             val how = { change: (Told) -> Told -> told.update { if (it?.job == job && it.words == words) change(it) else it } }
-            when (val answer = mac.reach("POST", "/v1/jobs/$job/tell", buildJsonObject { put("text", words) }, UUID.randomUUID().toString())) {
+            when (val answer = mac.reach("POST", "/v1/jobs/$job/tell", buildJsonObject { put("text", words) }, UUID.randomUUID().toString())?.fits<Ran>()) {
                 is Answer.Ok -> {
                     var run = answer.read<Ran>()
                     while (run.going) { delay(700); run = get<Ran>("/v1/runs/${run.id}") ?: run }
@@ -235,17 +235,17 @@ class Control(private val scope: CoroutineScope, private val mac: Mac, private v
         this.service.update { s -> if (s?.id == service) s.copy(preset = null, parts = s.parts.map { if (it.name == part) it.copy(set = set) else it }) else s }
         send("PUT", "/v1/access/${android.net.Uri.encode(service)}/parts/${android.net.Uri.encode(part)}", buildJsonObject { put("set", set) }, then = ::shown)
     }
-    private fun shown(got: JsonElement) { val new = wire.decodeFromJsonElement<Service>(got); service.update { if (it?.id == new.id) new else it } }
+    private fun shown(got: JsonElement) { val new = runCatching { wire.decodeFromJsonElement<Service>(got) }.getOrNull() ?: return; service.update { if (it?.id == new.id) new else it } }
 
     /** Reading a skill is what makes it possible to turn it on. */
     suspend fun openSkill(id: String) {
-        val open = (mac.reach("POST", "/v1/skills/$id/open") as? Answer.Ok)?.read<Skill>() ?: return
+        val open = (mac.reach("POST", "/v1/skills/$id/open") as? Answer.Ok)?.readOrNull<Skill>() ?: return
         skills.update { all -> all?.map { if (it.id == id) open else it } }
     }
     fun turnSkill(id: String, on: Boolean) { skills.update { all -> all?.map { if (it.id == id) it.copy(on = on) else it } }; send("PATCH", "/v1/skills/$id", flag("on", on)) }
     /** Returns the conversation it runs in, or null after saying why not. */
     suspend fun runSkill(id: String): String? = when (val answer = mac.reach("POST", "/v1/skills/$id/run", null, UUID.randomUUID().toString())) {
-        is Answer.Ok -> (wire.parseToJsonElement(answer.text) as JsonObject)["chat"]?.let { (it as JsonPrimitive).content }
+        is Answer.Ok -> runCatching { ((wire.parseToJsonElement(answer.text) as JsonObject)["chat"] as JsonPrimitive).content }.getOrNull()
         is Answer.Refused -> { mac.notice(Notice(answer.why.message)); null }
         else -> { mac.notice(Notice("Your Mac can't be reached. Try again in a moment.")); null }
     }
@@ -269,7 +269,7 @@ class Control(private val scope: CoroutineScope, private val mac: Mac, private v
     fun tryIt(id: String) = send("POST", "/v1/abilities/$id/try", then = ::grown)
     fun keep(id: String) = send("POST", "/v1/abilities/$id/keep") { grown(it); mac.notice(Notice("Kept")) }
     fun dropAbility(id: String) = send("DELETE", "/v1/abilities/$id")
-    private fun grown(got: JsonElement) { val new = wire.decodeFromJsonElement<Ability>(got); ability.update { if (it?.id == new.id) new else it } }
+    private fun grown(got: JsonElement) { val new = runCatching { wire.decodeFromJsonElement<Ability>(got) }.getOrNull() ?: return; ability.update { if (it?.id == new.id) new else it } }
 
     private var zone: String? = null
     /** Times of day are meant where the phone is, so the Mac hears when that changes. */

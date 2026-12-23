@@ -149,6 +149,114 @@ class NowFeedTest {
         assertEquals(emptyList<String>(), chosen())
     }
 
+    @Test fun `a yes is only offered next to all that it does`() {
+        // One long letter, and two short ones whose people have to be seen.
+        mac.put(needs("a", item("i1", (1..30).joinToString("\n") { "Line $it of a long letter." })))
+        start()
+        see("Read it all")
+        rule.onNodeWithText("Send").assertDoesNotExist()
+        rule.onNodeWithText("Read it all").performClick()
+        see("Line 30 of a long letter.")
+        rule.onNodeWithText("Send").performClick()
+        until("the decision") { mac.decisions().size == 1 }
+
+        mac.put(needs("b", item("i2", "To: Sam").copy(lines = listOf("To: Sam", "Copy to: everyone@studio.example", "See you at one.")), item("i3", "Hello", title = "Send this to Kim?")))
+        see("Do both")
+        rule.onNodeWithText("Copy to: everyone@studio.example", substring = true).assertExists()
+        rule.onNodeWithText("See you at one.", substring = true).assertExists()
+    }
+
+    @Test fun `a double tap answers one card, not the next one too`() {
+        mac.put(needs("a", item("i1", "Thursday works.")))
+        mac.put(needs("b", item("i2", "Lunch at one.", title = "Send this to Sam?")))
+        start()
+        see("One more needs you")
+        rule.onNodeWithText("Send").performClick()
+        see("Lunch at one.")
+        rule.onNodeWithText("Send").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("card:b"), app.parts.mac.now.value.needs.map { it.subject })
+        passTime(700)
+        rule.onNodeWithText("Send").performClick()
+        until("both") { mac.decisions().size == 2 }
+    }
+
+    @Test fun `the owner's own words are never lost`() {
+        val words = "Friday, after the school run, if that suits you."
+        mac.put(needs("a", item("i1", "Thursday works.")))
+        start()
+        see("Edit")
+        rule.onNodeWithText("Edit").performClick()
+        rule.onNode(hasSetTextAction() and hasText("Thursday works.")).performTextReplacement(words)
+        mac.onDecide = { mac.onDecide = null; mac.refusal(400, "invalid", "That address isn't right.") }
+        rule.onNodeWithText("Send").performClick()
+        see("That address isn't right.")
+        // They are still there after a restart, too.
+        val again = fakeParts(app, mac)
+        assertEquals(words, again.mac.now.value.kept["card:a"]?.edits?.get("i1")?.values?.single())
+        // One tap goes on with them. The plain yes would have sent the old ones.
+        rule.onNodeWithText("Go on").performClick()
+        rule.onNode(hasSetTextAction() and hasText(words)).assertExists()
+        rule.onNodeWithText("Send").performClick()
+        see("Done")
+        assertEquals(words, mac.card("card:a").items[0].lines[0])
+        assertTrue(app.parts.mac.now.value.kept.isEmpty())
+    }
+
+    @Test fun `words taken back are kept too`() {
+        mac.put(needs("a", item("i1", "Thursday works.")))
+        start()
+        see("Edit")
+        mac.offline = true
+        rule.onNodeWithText("Edit").performClick()
+        rule.onNode(hasSetTextAction() and hasText("Thursday works.")).performTextReplacement("Friday works.")
+        rule.onNodeWithText("Send").performClick()
+        see("Not sent yet")
+        rule.onNodeWithText("Take back").performClick()
+        rule.onNodeWithText("Go on").performClick()
+        rule.onNode(hasSetTextAction() and hasText("Friday works.")).assertExists()
+    }
+
+    @Test fun `a corrected answer that waited doesn't agree to another card`() {
+        mac.put(needs("a", item("i1", "Thursday works."), item("i2", "Lunch at one.", title = "Send this to Sam?")))
+        start()
+        see("Do both")
+        mac.offline = true
+        rule.onNodeWithText("Edit").performClick()
+        rule.onNode(hasSetTextAction() and hasText("Thursday works.")).performTextReplacement("Friday works.")
+        rule.onNodeWithText("Do both").performClick()
+        see("Not sent yet")
+        // Meanwhile the other half became something else.
+        mac.put(needs("a", item("i1", "Thursday works."), item("i2", "I quit.", title = "Send this to Sam?")).let { it.copy(card = it.card!!.copy(digest = "digest-new")) })
+        mac.offline = false
+        app.parts.mac.hurry()
+        see("This changed after you saw it. Before, it said: \"Lunch at one.\"")
+        assertEquals(0, mac.decisions().size)
+        assertEquals(listOf("pending", "pending"), mac.card("card:a").items.map { it.status })
+        assertEquals("Friday works.", app.parts.mac.now.value.kept["card:a"]?.edits?.get("i1")?.values?.single())
+    }
+
+    @Test fun `an answer nobody understands stops nothing`() {
+        mac.put(needs("a", item("i1", "Thursday works.")))
+        start()
+        see("Thursday works.")
+        val odd = { mockwebserver3.MockResponse.Builder().code(200).body("[\"from another time\"]").build() }
+        mac.odd = odd
+        kotlinx.coroutines.runBlocking {
+            assertEquals(false, app.parts.mac.look())
+            app.parts.mac.lookAtDay(); app.parts.mac.lookAtDays(); assertEquals(null, app.parts.mac.settings()); assertEquals(null, app.parts.mac.levels())
+            app.parts.control.lookEngine(true); app.parts.control.lookJob("j"); app.parts.control.openSkill("s"); assertEquals(null, app.parts.control.runSkill("s"))
+            assertTrue(app.parts.mac.pair(mac.link()) is com.ryderdavid.pilauncher.pi.Pairing.Failed)
+        }
+        app.parts.control.tell("j", "sooner"); app.parts.control.preset("mail", "all"); app.parts.control.tryIt("a"); app.parts.chats.refresh()
+        rule.onNodeWithText("Send").performClick()
+        passTime(2_000)
+        rule.onNodeWithText("Ask or open anything").assertIsDisplayed()
+        mac.odd = null
+        app.parts.mac.hurry()
+        until("the Mac again") { app.parts.mac.now.value.contact == com.ryderdavid.pilauncher.pi.Contact.Good }
+    }
+
     @Test fun `one of several can be left out`() {
         mac.put(needs("a", item("i1", "Reply one"), item("i2", "Reply two", title = "Send this to Sam?")))
         start()

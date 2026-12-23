@@ -241,6 +241,31 @@ class StandingTest {
         assertTrue(brightest() <= Red.TRACE)
     }
 
+    @Test fun `the red screen offers no yes to what it can't show`() {
+        start(); toScope(); see("No telescope is connected")
+        mac.put(needs("a", item("i1", (1..20).joinToString("\n") { "Line $it." })))
+        see("There is more to this than fits here, so it waits until you leave.")
+        rule.onNodeWithText("Send").assertDoesNotExist()
+        rule.onNodeWithText("Not now").performClick()
+        mac.put(needs("b", item("i2", "Hello"), item("i3", "Hello", title = "Send this to Sam?")))
+        until("two things") { shown("• Send this to Sam?") && shown("waits until you leave") }
+        rule.onNodeWithText("Do both").assertDoesNotExist(); rule.onNodeWithText("Do all 2").assertDoesNotExist()
+    }
+
+    @Test fun `the lights come back whichever way the owner leaves`() {
+        withHouse(); start(); until("the house") { app.parts.house.now.value.live }
+        val on = { app.parts.house.now.value.things.values.filter { it.id.startsWith("light.") && !it.group && it.on }.map { it.id } }
+        val lit = on()
+        toScope(); rule.onNodeWithText("House dark").performScrollTo().performClick()
+        until("dark") { on().isEmpty() }; see("Until you leave")
+        // Turning the phone is not leaving.
+        home.recreate(); rule.waitForIdle(); passTime(1_000); see("Until you leave")
+        assertTrue(on().isEmpty())
+        home.newIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+        see("Ask or open anything")
+        until("light again") { on() == lit }
+    }
+
     @Test fun `No telescope`() {
         withHouse(); start(); until("the house") { app.parts.house.now.value.live }
         toScope()

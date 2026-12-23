@@ -282,7 +282,7 @@ private fun EntryPart(key: String, now: Now, time: Long, act: NowActions, look: 
     when {
         entry == null && !looked -> Unit
         entry == null -> Text(if (now.contact != Contact.Good) "This shows when your Mac can be reached." else if (key.startsWith("card:")) "This no longer waits for you." else "This is done.", style = Type.note, color = Pi.colors.soft, modifier = Modifier.padding(horizontal = 4.dp))
-        entry.section == "needs" -> DecideCard(entry, now.replies[key], now.hints[key], null, act)
+        entry.section == "needs" -> DecideCard(entry, now, null, act)
         else -> Card(color = Pi.colors.tile, padding = PaddingValues(horizontal = 16.dp, vertical = 2.dp)) { EntryRow(entry, time, act) }
     }
 }

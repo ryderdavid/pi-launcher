@@ -78,6 +78,32 @@ describe("open-screens", () => {
     assert.equal((await world.raw("POST", `/v1/chats/${screen.chat}/without`, { sources: [9] })).status, 404);
   });
 
+  test("working an answer out again gives no role what another one read", async () => {
+    const mail = world.post.mail(PRIYA, "Test results", "The clinic says all is well.");
+    world.model.script({ tools: [use("search_web", { query: "7 slot wheel noise" })] }, "Get the 7 slot.");
+    await screen.say("Is the 7 slot wheel noisy?", { forwardedProps: { role: "scout" } });
+    await screen.follow();
+    await screen.ended();
+    world.model.script({ tools: [use("read_mail", { thread: mail.threadId })] }, "All is well.");
+    await screen.say("And what did the clinic say?", { forwardedProps: { role: "desk" } });
+    await screen.ended(2);
+    const sources = await world.call("GET", `/v1/chats/${screen.chat}/sources`);
+    assert.ok(sources.length >= 3, "two pages and a mail");
+    const mailN = sources.at(-1).n;
+    // A page is left out: Scout read it, so Scout does it again, and sees nothing of the mail.
+    world.model.clear();
+    let before = world.model.asked.length;
+    assert.equal((await world.raw("POST", `/v1/chats/${screen.chat}/without`, { sources: [1] })).body.role, "scout");
+    await screen.ended(3);
+    assert.match(asked(before), /45 dB/);
+    assert.doesNotMatch(JSON.stringify(world.model.asked.slice(before)), /all is well\.|Test results/);
+    // The mail is left out too: Desk does it again, without the pages.
+    before = world.model.asked.length;
+    assert.equal((await world.raw("POST", `/v1/chats/${screen.chat}/without`, { sources: [1, mailN] })).body.role, "desk");
+    await screen.ended(4);
+    assert.doesNotMatch(JSON.stringify(world.model.asked.slice(before)), /45 dB|over the fan/);
+  });
+
   test("Source can't be opened", async () => {
     world.model.script({ tools: [use("search_web", { query: "wheel" })] }, "Here.");
     await screen.say("Look up the wheel", { forwardedProps: { role: "scout" } });

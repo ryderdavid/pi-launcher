@@ -111,6 +111,7 @@ export function buildApi(service: Service): FastifyInstance {
     scope.get("/v1/phones", (request: any) => phones.list().map((phone) => ({ ...phone, me: phone.id === request.phone })));
     scope.delete<Id>("/v1/phones/:id", (request, reply) => {
       phones.revoke(request.params.id);
+      chats.hangUp(request.params.id);
       return reply.code(204).send();
     });
     scope.put("/v1/me/push", (request: any, reply) => {
@@ -121,29 +122,34 @@ export function buildApi(service: Service): FastifyInstance {
     });
 
     // Answers at once when there is something new, and otherwise holds the line until there is.
-    scope.get<{ Querystring: Record<string, string> }>("/v1/feed", async (request, reply) => {
+    scope.get<{ Querystring: Record<string, string> }>("/v1/feed", async (request: any, reply) => {
       const { since, wait, feed: known } = check(z.object({ since: z.coerce.number().int().min(0).default(0), wait: z.coerce.number().min(0).max(55).default(0), feed: z.string().optional() }), request.query);
       const first = feed.since(since, known);
       if (!wait || first.reset || first.entries.length || first.version !== since) return first;
       const gone = new AbortController();
       reply.raw.on("close", () => gone.abort());
+      const { phone } = request;
+      const off = () => gone.abort();
+      if (phone) phones.gone.once(phone, off);
       await feed.next(wait * 1000, gone.signal);
+      if (phone) phones.gone.off(phone, off);
+      if (phone && !phones.rows().some((p) => p.id === phone)) throw new ServiceError(401, "unauthorized", "This phone is no longer paired.");
       return feed.since(since, known);
     });
 
     // Live chat. A run starts with AG-UI's own input; following it is ours, because AG-UI can't rejoin a stream.
-    scope.post("/v1/chats/run", (request, reply) => {
+    scope.post("/v1/chats/run", (request: any, reply) => {
       const input = check(RunInput, request.body);
       const started = chats.say(input);
       if (!/event-stream/.test(request.headers.accept ?? "")) return reply.code(202).send(started);
       reply.hijack();
-      chats.follow(started.chat, 0, reply.raw, started.run);
+      chats.follow(started.chat, 0, reply.raw, started.run, request.phone);
     });
-    scope.get<{ Params: { id: string }; Querystring: { after?: string } }>("/v1/chats/:id/events", (request, reply) => {
+    scope.get<{ Params: { id: string }; Querystring: { after?: string } }>("/v1/chats/:id/events", (request: any, reply) => {
       const { after } = check(z.object({ after: z.coerce.number().int().min(0).default(0) }), request.query);
       chats.view(request.params.id);
       reply.hijack();
-      chats.follow(request.params.id, after, reply.raw);
+      chats.follow(request.params.id, after, reply.raw, undefined, request.phone);
     });
     scope.get("/v1/chats", () => chats.list());
     scope.get<Id>("/v1/chats/:id", (request) => chats.view(request.params.id));

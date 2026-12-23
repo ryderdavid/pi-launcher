@@ -1,5 +1,7 @@
 package com.ryderdavid.pilauncher.now
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.MutableState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -91,7 +93,8 @@ fun ColumnScope.NowCards(now: Now, time: Long, act: NowActions, roomy: Boolean =
     val needs = now.needs
     needs.forEachIndexed { i, entry ->
         if (i == 0 || roomy || more) key(entry.subject) {
-            Box(Modifier.carried(entry, canCarry(entry, now)) { act.yes(entry, Choice(entry.card!!.items.map { it.id })) }) { DecideCard(entry, now.replies[entry.subject], now.hints[entry.subject], if (needs.size > 1) "${i + 1} of ${needs.size}" else null, act) }
+            val whole = remember { mutableStateOf(true) }
+            Box(Modifier.carried(entry, canCarry(entry, now) && whole.value && entry.subject !in now.kept) { act.yes(entry, Choice(entry.card!!.items.map { it.id })) }) { DecideCard(entry, now, if (needs.size > 1) "${i + 1} of ${needs.size}" else null, act, whole) }
         }
     }
     if (needs.size > 1 && !roomy) Strip(if (more) "That's all of them" else if (needs.size == 2) "One more needs you" else "${needs.size - 1} more need you", null, tap = { more = !more }) {
@@ -152,7 +155,9 @@ private fun StripButton(label: String, onClick: () -> Unit) = Text(
 
 /** One decision: what it is, one tap to do it, one to see it in full, one to leave it. */
 @Composable
-fun DecideCard(entry: Entry, reply: Reply?, hint: String?, count: String?, act: NowActions) {
+fun DecideCard(entry: Entry, now: Now, count: String?, act: NowActions, /** False while there is more to it than this card has room for. */ whole: MutableState<Boolean> = remember { mutableStateOf(true) }) {
+    val reply = now.replies[entry.subject]
+    val hint = now.hints[entry.subject]
     val card = entry.card
     val items = card?.items ?: listOfNotNull(entry.item)
     val haptics = LocalHapticFeedback.current
@@ -165,8 +170,9 @@ fun DecideCard(entry: Entry, reply: Reply?, hint: String?, count: String?, act: 
         }
         Text(entry.title, style = Type.heading, modifier = Modifier.padding(top = 9.dp, bottom = 3.dp).semantics { heading() })
         if (hint != null) Text(hint, style = Type.label, modifier = Modifier.padding(bottom = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
-        val text = if (items.size == 1) items[0].lines.joinToString("\n") else items.take(3).joinToString("\n") { "• ${it.title}" + ((if (entry.brief) it.lines.lastOrNull() else it.lines.firstOrNull())?.let { l -> (if (it.title.last().isLetterOrDigit()) ": " else " ") + l } ?: "") } + if (items.size > 3) "\nand ${items.size - 3} more" else ""
-        if (text.isNotEmpty()) Text(text, style = Type.body, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        val mine = now.kept[entry.subject]
+        val text = if (mine != null) "Your own words are kept. Open it to go on with them." else textOf(entry, items)
+        if (text.isNotEmpty()) Text(text, style = Type.body, maxLines = LINES, overflow = TextOverflow.Ellipsis, onTextLayout = { whole.value = !it.hasVisualOverflow })
         items.filter { it.status == "pending" }.flatMap { it.warn }.distinct().forEach { Warning(it) }
         if (entry.detail != null) Text(entry.detail, style = Type.note, maxLines = if (items.any { it.status == "unknown" }) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         val unsure = items.firstOrNull { it.status == "unknown" }
@@ -178,14 +184,26 @@ fun DecideCard(entry: Entry, reply: Reply?, hint: String?, count: String?, act: 
             unsure != null -> SettleButtons(unsure, act)
             card != null -> FlowRow(Modifier.padding(top = 11.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 // Nobody should say yes to something this card had no room for.
-                if (entry.brief || items.size > 3) PiButton(if (entry.brief) "See them" else "See all ${items.size}", { act.open(entry) }, Modifier.weight(1f))
+                val here = !entry.brief && items.size <= 3 && whole.value && mine == null
+                if (!here) PiButton(if (mine != null) "Go on" else if (entry.brief) "See them" else if (items.size == 1) "Read it all" else if (items.size == 2) "See both" else "See all ${items.size}", { act.open(entry) }, Modifier.weight(1f))
                 else PiButton(verbFor(items), { haptics.performHapticFeedback(HapticFeedbackType.Confirm); act.yes(entry, Choice(items.map { it.id })) }, Modifier.weight(1f), icon = if (card.needsFingerprint) Paths.lock else null)
-                if (!entry.brief && items.size <= 3) PiButton(if (items.any { it.fields.isNotEmpty() }) "Edit" else "Details", { act.open(entry) }, look = Look.Outline)
+                if (here) PiButton(if (items.any { it.fields.isNotEmpty() }) "Edit" else "Details", { act.open(entry) }, look = Look.Outline)
                 IconTap(Paths.close, "Not now", { act.no(entry, null) }, size = 22.dp)
             }
         }
     }
 }
+
+/** Everything the yes would do, as far as it isn't in the title already. The brief is only a list to open. */
+private fun textOf(entry: Entry, items: List<Item>): String = when {
+    items.size == 1 -> items[0].lines.joinToString("\n")
+    else -> items.take(3).joinToString("\n") { item ->
+        val says = if (entry.brief) item.lines.takeLast(1) else item.lines
+        "• ${item.title}" + if (says.isEmpty()) "" else (if (item.title.last().isLetterOrDigit()) ": " else " ") + says.joinToString("\n")
+    } + if (items.size > 3) "\nand ${items.size - 3} more" else ""
+}
+/** What a card on Now has room for. */
+private const val LINES = 9
 
 fun verbFor(items: List<Item>) = when (items.size) { 1 -> items[0].verb; 2 -> "Do both"; else -> "Do all ${items.size}" }
 

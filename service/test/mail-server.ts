@@ -106,7 +106,7 @@ export class MailServer {
   #compose(a: any, draft: boolean) {
     const old = a.mode === "reply" ? this.#mail(a.emailId) : undefined;
     if (!old && !a.to?.length) throw new Error("Recipients are required");
-    const mail = this.mail({ email: OWNER }, old ? `Re: ${old.subject}` : a.subject, a.body, { ...(old ? { threadId: old.threadId } : {}), to: a.to ?? old!.from, cc: a.cc ?? [], read: true, labels: [draft ? "Drafts" : "Sent"], draft });
+    const mail = this.mail({ email: OWNER }, a.subject ?? (old ? `Re: ${old.subject}` : ""), a.body, { ...(old ? { threadId: old.threadId } : {}), to: a.to ?? old!.from, cc: a.cc ?? [], read: true, labels: [draft ? "Drafts" : "Sent"], draft });
     return mail.id;
   }
   #tool(name: string, a: any): any {

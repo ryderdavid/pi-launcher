@@ -88,7 +88,7 @@ fun BriefPage(brief: Brief?, now: Now, time: Long, zone: ZoneId, act: NowActions
     val clock = rememberClock()
     // Now knows more than the brief once something was decided.
     val entry = brief?.card?.let { card -> now.entries["card:${card.id}"] ?: Entry("card:${card.id}", section = if (card.status == "pending") "needs" else "done", kind = "card", role = card.role, card = card, brief = true) }
-    val clearing = remember(entry?.card, cleared) { entry?.card?.let { Clearing(it, cleared) } }
+    val clearing = remember(entry?.card, cleared, now.kept) { entry?.card?.let { Clearing(it, now.kept[entry.subject]?.typed.orEmpty(), cleared) } }
     Page(Role.Desk.title, close, head = { more.talk?.let { IconTap(Paths.mic, "Talk it through", it) } }, bottom = if (entry == null || clearing == null || now.contact == Contact.NotPaired || now.contact == Contact.Revoked) null else decideBar(entry, clearing, now, act)) {
         val today = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
         val old = brief != null && brief.day != today.toString()
@@ -182,13 +182,13 @@ data class Cleared(val card: String, val digest: String, val on: List<String>, v
 fun clearedOf(card: com.ryderdavid.pilauncher.pi.Card) = Cleared(card.id, card.digest, card.items.filter { it.warn.isEmpty() }.map { it.id })
 val saveCleared = Saver<Cleared?, String>({ it?.let { c -> wire.encodeToString(c) } ?: "" }, { if (it.isEmpty()) null else wire.decodeFromString<Cleared>(it) })
 
-private class Clearing(private val card: com.ryderdavid.pilauncher.pi.Card, private val kept: MutableState<Cleared?>) {
+private class Clearing(private val card: com.ryderdavid.pilauncher.pi.Card, /** What the owner had typed when it didn't get through. */ private val mine: Map<String, String>, private val kept: MutableState<Cleared?>) {
     private val now get() = kept.value?.takeIf { it.card == card.id } ?: clearedOf(card)
     var on get() = now.on; set(value) { kept.value = now.copy(on = value) }
     var open get() = now.open; set(value) { kept.value = now.copy(open = value) }
     var always get() = now.always; set(value) { kept.value = now.copy(always = value) }
     // What was typed belonged to the words that were there.
-    var typed get() = if (now.digest == card.digest) now.typed else emptyMap(); set(value) { kept.value = now.copy(typed = value, digest = card.digest) }
+    var typed get() = if (now.digest == card.digest) now.typed.ifEmpty { mine } else mine; set(value) { kept.value = now.copy(typed = value, digest = card.digest) }
 }
 
 /** The one decision, always in reach. */
@@ -244,8 +244,9 @@ private fun ThingRow(item: Item, asking: Boolean, on: Boolean, tick: (Boolean) -
             Column(Modifier.weight(1f)) {
                 Text(item.title, style = Type.row)
                 val state = stateOf(item)
-                val words = state ?: item.lines.lastOrNull()?.takeIf { !open }
-                if (words != null) Text(words, style = Type.note, color = if (item.status == "failed") Pi.colors.bad else Pi.colors.soft, maxLines = if (state != null) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+                // What is ticked gets done, so all of it is here. A reply's subject is the one thing its title says already.
+                val words = state ?: item.lines.filterNot { item.title.startsWith("Reply") && it.startsWith("Subject: ") }.joinToString("\n").takeIf { !open && it.isNotEmpty() }
+                if (words != null) Text(words, style = Type.note, color = if (item.status == "failed") Pi.colors.bad else Pi.colors.soft, modifier = Modifier.padding(top = 1.dp))
                 if (item.status == "pending") item.warn.forEach { Warning(it) }
             }
             Box(Modifier.rotate(if (open) 90f else 0f)) { Glyph(Paths.chevron, 18.dp, Pi.colors.soft) }

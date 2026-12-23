@@ -2,15 +2,17 @@
 
 An Android home app for one Galaxy Z Fold 8, with Pi as the assistant, and the small Mac service behind it.
 
-**State:** planning. No code yet. Every step is planned below. The owner approved step 1 on 22 December 2026.
+**State:** finished, version 1.0.0. Start with [how to install it](docs/INSTALL.md). [The release report](docs/RELEASE-REPORT.md) says what works, what was tested where, and what was not.
 
 | Read | For |
 |---|---|
 | [docs/handover/README.md](docs/handover/README.md) | What we are building, the design rules and the build order |
+| [docs/JOURNEYS.md](docs/JOURNEYS.md) | The everyday things, and the most taps each may take |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | What was decided along the way, and why |
 | [docs/REVIEW.md](docs/REVIEW.md) | What was checked against the real code and phone, and what was corrected |
 | [Design canvas](https://claude.ai/artifact/9dMyxviDcpkCHPEb5pM5wp) | How it looks and behaves (private to the owner) |
 
-Planned layout: `service/` (Node service), `packages/` (the Pi package), `app/` (the launcher).
+`service/` is the Mac service, `app/` the launcher, `catalog/` the shapes both agree on, `scripts/` everything that builds, checks and installs. `scripts/goal-check.sh` proves the whole thing.
 
 ## Plan
 

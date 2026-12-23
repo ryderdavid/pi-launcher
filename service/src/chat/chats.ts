@@ -3,6 +3,7 @@
 import type { ServerResponse } from "node:http";
 import { type AGUIEvent, EventType, PROTOCOL_VERSION } from "@ag-ui/core";
 import { z } from "zod";
+import { type Level, strictest } from "../actions/types.ts";
 import type { Core } from "../core.ts";
 import type { Why } from "../evidence.ts";
 import { type FromPi, HAND_OVER, PROPOSE, SHOW_BLOCKS, SHOW_WHY } from "../pi/protocol.ts";
@@ -32,7 +33,7 @@ export type RunInput = z.infer<typeof RunInput>;
 
 type Row = { seq: number; run_id: string; type: string; key: string | null; body: string };
 export type Numbered = { seq: number; run: string; body: string };
-type Follower = { chat: string; send: (event: Numbered) => void; close: () => void };
+type Follower = { /** The phone it goes to, if it is one. */ phone?: string | undefined; chat: string; send: (event: Numbered) => void; close: () => void };
 /** A message being written: what is held back until its word is complete. */
 type Writing = { id: string; held: string; timer: NodeJS.Timeout | undefined; at: number };
 export type ChatView = { id: string; title: string; role: string; running: string | null; createdAt: number; updatedAt: number; last: string | null };
@@ -141,8 +142,17 @@ export class Chats {
     if (!last || !said.length) throw new ServiceError(409, "nothing_said", "There is no answer to work out again.");
     if (JSON.stringify(what) === (last.without ?? "[]")) return { chat: chatId, run: last.id, role: last.role };
     this.stop(chatId);
-    const run = this.#runs.add({ kind: "owner", lane: "talk", role: chat.role, work: last.role === chat.role ? last.work : this.#core.roles.get(chat.role)!.work, floor: last.floor, prompt: without(said, evidence.standing(chatId, what).filter((row) => row.text !== null)), chatId, without: what });
-    return { chat: chatId, run, role: chat.role };
+    // Whoever read what changes here works it out again, from what was read by them. What another role read stays with that role:
+    // private things never reach the one that reads the web, and web pages never reach one that may act by itself.
+    const before = new Set(JSON.parse(last.without ?? "[]") as string[]);
+    const moved = all.filter((row) => before.has(row.what) !== what.includes(row.what));
+    const readers = new Set(moved.map((row) => db.get<{ role: string }>("SELECT role FROM runs WHERE id=?", row.run_id)?.role).filter((r) => r !== undefined));
+    const role = readers.size && !readers.has(last.role) ? [...readers].at(-1)! : last.role;
+    const its = db.get<RunRow>("SELECT r.* FROM runs r JOIN conversations c ON c.id=r.conversation_id WHERE c.chat_id=? AND r.role=? AND r.kind!='keep' ORDER BY r.queued_at DESC, r.rowid DESC", chatId, role) ?? last;
+    const mine = evidence.standing(chatId, what, role);
+    const floors = mine.map((row) => db.get<{ floor: Level }>("SELECT floor FROM runs WHERE id=?", row.run_id)?.floor);
+    const run = this.#runs.add({ kind: "owner", lane: "talk", role, work: its.work, floor: strictest(its.floor, ...floors), prompt: without(said, mine.filter((row) => row.text !== null)), chatId, without: what });
+    return { chat: chatId, run, role };
   }
 
   stop(chatId: string): void {
@@ -315,14 +325,14 @@ export class Chats {
     return [...this.#followers].some((f) => f.chat === chatId);
   }
   /** Sends what came after `after`, then everything new, until the screen goes away. */
-  follow(chatId: string, after: number, response: ServerResponse, only?: string): void {
+  follow(chatId: string, after: number, response: ServerResponse, only?: string, phone?: string): void {
     this.#chat(chatId);
     response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no" });
     response.write(": hello\n\n");
     const first = !this.watched(chatId);
     const beat = setInterval(() => response.write(": still here\n\n"), 15_000);
     const follower: Follower = {
-      chat: chatId,
+      chat: chatId, phone,
       send: ({ seq, run, body }) => {
         if (only && run !== only) return;
         response.write(`id: ${seq}\ndata: ${body}\n\n`);
@@ -339,6 +349,10 @@ export class Chats {
     response.on("close", follower.close);
     for (const row of this.#core.db.all<Row>("SELECT * FROM events WHERE chat_id=? AND seq>? ORDER BY seq", chatId, after)) follower.send({ seq: row.seq, run: row.run_id, body: row.body });
     if (first) this.watchedChanged(chatId);
+  }
+  /** This phone no longer belongs here, so its open lines end now. */
+  hangUp(phone: string): void {
+    for (const follower of [...this.#followers]) if (follower.phone === phone) follower.close();
   }
   close(): void {
     for (const writing of this.#writing.values()) clearTimeout(writing.timer);

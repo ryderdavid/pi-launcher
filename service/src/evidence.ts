@@ -2,7 +2,7 @@
 // answer, check a quote against it, and have the answer worked out again without it.
 import { z } from "zod";
 import type { Core } from "./core.ts";
-import { addresses } from "./runs.ts";
+import { addresses } from "./addresses.ts";
 import type { RunRow } from "./store.ts";
 import { tool, type Found, type Tool } from "./tools/types.ts";
 import { ServiceError, short } from "./util.ts";
@@ -83,9 +83,11 @@ export class Evidence {
     if (text === null) throw new ServiceError(410, "source_gone", "This is no longer kept on your Mac, so it can't be checked.");
     return { ...this.view(chat, n), text };
   }
-  /** What an answer may still rest on: the latest of each thing, without what is left out. */
-  standing(chat: string, without: string[]): SourceRow[] {
-    const latest = new Map(this.of(chat).map((row) => [row.what, row]));
+  /** What an answer of this role may still rest on: the latest of each thing that it read or was given, without what is left out. */
+  standing(chat: string, without: string[], role: string): SourceRow[] {
+    const mine = new Set(this.#core.db.all<{ n: number }>(
+      "SELECT s.n FROM sources s JOIN runs r ON r.id=s.run_id WHERE s.chat_id=? AND r.role=? UNION SELECT h.n FROM heard h JOIN conversations c ON c.id=h.conversation_id WHERE c.chat_id=? AND c.role=?", chat, role, chat, role).map((row) => row.n));
+    const latest = new Map(this.of(chat).filter((row) => mine.has(row.n)).map((row) => [row.what, row]));
     return [...latest.values()].filter((row) => !without.includes(row.what));
   }
   of(chat: string): SourceRow[] {

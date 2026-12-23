@@ -116,6 +116,11 @@ const commands: Record<string, () => unknown> = {
     await world.call("POST", `/v1/approvals/${last}/edit`, { digest: card.digest, item: card.items[0].id, args: { text: "Friday 9 pm is better." } });
     say("changed");
   },
+  // Says no to everything that still waits, so the next thing tried starts from a quiet page.
+  clean: async () => {
+    for (const { card } of (await world.call("GET", "/v1/feed")).entries) if (card?.status === "pending") await world.call("POST", `/v1/approvals/${card.id}/decide`, { digest: card.digest, approve: [] });
+    say("clean");
+  },
   jobs: async () => {
     const add = (job: object) => world.call("POST", "/v1/jobs", job);
     await add({ title: "Parcels", role: "desk", prompt: "Look for parcels and tell me when one arrives.", schedule: { kind: "daily", time: "09:00", days: [1, 2, 3, 4, 5] } });
@@ -148,7 +153,7 @@ const commands: Record<string, () => unknown> = {
   maildown: () => (world.post.mood = "down", say("mail is down")),
   mailup: () => (world.post.mood = "well", say("mail is up")),
   list: () => say(shelf.read()),
-  marks: () => { try { say(shelf.marks()); } catch { say("no highlights yet"); } },
+  marks: () => { try { say("marks", JSON.stringify(shelf.marks())); } catch { say("marks", "none yet"); } },
   emptylist: () => (shelf.write("Resources/Reading List.md", "# Reading List\n"), say("the list is empty")),
   handsoff: () => (handsOff = !handsOff, say("hands off", handsOff)),
   housedown: () => (house.down(), say("the house is down")),

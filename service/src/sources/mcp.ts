@@ -95,14 +95,14 @@ export class Mcp {
     return this.#session;
   }
 
-  async #post(body: object, session: string | null, writes: boolean, signal?: AbortSignal): Promise<{ status: number; session: string | null; text: string }> {
+  async #post(body: { id?: number; [key: string]: unknown }, session: string | null, writes: boolean, signal?: AbortSignal): Promise<{ status: number; session: string | null; text: string; id: number | undefined }> {
     try {
       const response = await fetch(this.#url, {
         method: "POST", body: JSON.stringify(body), redirect: "error", signal: AbortSignal.any([AbortSignal.timeout(this.#timeoutMs), ...(signal ? [signal] : [])]),
         headers: { ...(this.#key ? { authorization: `Bearer ${this.#key}` } : {}), "content-type": "application/json", accept: "application/json, text/event-stream", ...(session ? { "mcp-session-id": session } : {}) },
       });
       if (response.status < 400) this.#report(null);
-      return { status: response.status, session: response.headers.get("mcp-session-id"), text: await response.text() };
+      return { status: response.status, session: response.headers.get("mcp-session-id"), text: await response.text(), id: body.id };
     } catch (error: any) {
       if (signal?.aborted) throw new Error("Stopped.");
       if (writes && !NEVER_LEFT.has(error?.cause?.code)) throw this.#unsure();
@@ -110,7 +110,7 @@ export class Mcp {
       throw new Unreachable(`${this.#name} can't be reached.`);
     }
   }
-  #good({ status, text }: { status: number; text: string }, writes: boolean): Answer {
+  #good({ status, text, id }: { status: number; text: string; id: number | undefined }, writes: boolean): Answer {
     if (status === 401 || status === 403) {
       this.#report(`${this.#name} no longer accepts the key on the Mac.`, true);
       throw expired(this.#name);
@@ -119,7 +119,7 @@ export class Mcp {
     if (status === 429) throw new Unreachable(`${this.#name} is busy. Try again in a few minutes.`);
     if (status >= 500) throw writes ? this.#unsure() : new Unreachable(`${this.#name} isn't working right now.`);
     if (status >= 400) throw new Error(`${this.#name} refused this (${status}).`);
-    const answer = parse(/^data: (.*)$/m.exec(text)?.[1] ?? text);
+    const answer = answerIn(text, id);
     if (!answer) throw writes ? this.#unsure() : new Unreachable(`${this.#name} gave an answer that can't be read.`);
     return answer;
   }
@@ -128,6 +128,13 @@ export class Mcp {
   }
 }
 
+/** The answer to this one call. A stream may say other things first, such as how far it is. */
+function answerIn(text: string, id: number | undefined): Answer | undefined {
+  const told = /^(event|data|id|retry|:)/m.test(text) && !/^\s*[{[]/.test(text)
+    ? text.split(/\r?\n\r?\n/).map((event) => parse(event.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n")))
+    : [parse(text)];
+  return told.flat().find((one) => one && typeof one === "object" && !("method" in one) && ("result" in one || "error" in one) && (one.id === id || (one.id == null && "error" in one)));
+}
 function parse(text: string): any {
   try {
     return JSON.parse(text);

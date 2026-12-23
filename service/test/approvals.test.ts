@@ -395,4 +395,44 @@ describe("approvals", () => {
     assert.deepEqual(did, ["y"]);
     assert.equal((await world.raw("POST", `/v1/items/${body.items[1].id}/stop`)).status, 409);
   });
+
+  test("nothing is done or asked for after a run was stopped, however long the look took", async () => {
+    let started = () => {}, go = () => {};
+    const looking = new Promise<void>((done) => (started = done)), look = new Promise<void>((done) => (go = done));
+    const careful: Action = { ...mood, name: "mood.do", prepare: async () => (started(), await look, null) };
+    for (const level of ["direct", "ask"] as const) {
+      await world.close();
+      world = await World.create({}, { roles, actions: [outboxAppend, listAdd, { ...careful, level }, slowly] });
+      world.model.script({ tools: [propose([doIt("x")])] });
+      const { id } = await world.call("POST", "/v1/jobs/now", { title: "x", role: "desk", prompt: "please" }).catch(() => ({ id: undefined })) ?? {};
+      const run = id ?? (void world.run("please").catch(() => {}), await until(async () => (await world.runs()).find((r) => r.status === "running")?.id));
+      await looking;
+      await world.call("POST", `/v1/runs/${run}/stop`);
+      go();
+      await until(async () => (await world.runs()).every((r) => r.status === "stopped"));
+      await new Promise((done) => setTimeout(done, 300));
+      assert.deepEqual(did, []);
+      assert.deepEqual(db().all("SELECT * FROM items"), []);
+      assert.deepEqual(db().all("SELECT * FROM cards"), []);
+    }
+  });
+
+  test("what was done and couldn't be written down is never called failed", async () => {
+    const card = await world.ask({ tools: [propose([doIt("x")])] });
+    // The disk is full just when the outcome is written.
+    db().run("CREATE TRIGGER full BEFORE UPDATE OF status ON items WHEN NEW.status='done' BEGIN SELECT RAISE(ABORT,'database or disk is full'); END");
+    const { body } = await world.approve(card);
+    assert.deepEqual(did, ["x"]);
+    assert.deepEqual([body.items[0].status, body.items[0].unknownOf], ["unknown", "do"]);
+    // Not even that can be written: the service goes on, and finds it after a restart.
+    db().run("DROP TRIGGER full");
+    const other = await world.ask({ tools: [propose([doIt("y")])] });
+    db().run("CREATE TRIGGER full BEFORE UPDATE OF status ON items WHEN OLD.status='executing' BEGIN SELECT RAISE(ABORT,'database or disk is full'); END");
+    await world.approve(other);
+    assert.equal((await world.raw("GET", "/v1/status")).status, 200);
+    db().run("DROP TRIGGER full");
+    await world.restart();
+    assert.equal(await until(async () => { const [one] = (await view(other.id)).items; return one.status !== "executing" && one.status; }), "unknown");
+    assert.deepEqual(did, ["x", "y"], "and nothing is done twice");
+  });
 });

@@ -1,3 +1,6 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { Mcp } from "../src/sources/mcp.ts";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { ToolServer } from "./tool-server.ts";
@@ -86,5 +89,22 @@ describe("general-actions", () => {
     assert.match(server.trouble, /can't be reached/);
     assert.equal(server.tools[0].state, "on");
     board = await new ToolServer().start();
+  });
+
+  test("the answer is found in a stream that says other things first", async () => {
+    const server = createServer((request, response) => {
+      let raw = "";
+      request.on("data", (part) => (raw += part)).on("end", () => {
+        const { id, method } = JSON.parse(raw);
+        if (id === undefined) return response.writeHead(202).end();
+        const say = (o: object) => `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", ...o })}\n\n`;
+        response.writeHead(200, { "content-type": "text/event-stream" }).end(
+          `: hello\n\n${say({ method: "notifications/progress", params: { progress: 1 } })}${say({ id: 9999, result: { content: [{ type: "text", text: "another's" }] } })}${say({ id, result: method === "initialize" ? { protocolVersion: "2025-06-18", capabilities: {} } : { content: [{ type: "text", text: '{"whose":"mine"}' }] } })}`);
+      });
+    }).listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const got = await new Mcp("Test", `http://127.0.0.1:${(server.address() as any).port}`, undefined).read("look", {});
+    server.close();
+    assert.deepEqual(got, { whose: "mine" });
   });
 });

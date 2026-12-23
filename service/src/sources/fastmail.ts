@@ -109,12 +109,12 @@ export class Fastmail {
   async update(ids: string[], change: { isRead?: boolean; isFlagged?: boolean; addLabels?: string[]; removeLabels?: string[] }): Promise<void> {
     await this.#line.write("update_email", { ids, ...change });
   }
-  async addEvent(event: { title: string; start: string; minutes: number; allDay: boolean; where?: string | undefined; note?: string | undefined; guests?: Person[] | undefined }): Promise<{ id: string | null }> {
+  async addEvent(event: { title: string; start: string; minutes: number; allDay: boolean; where?: string | undefined; note?: string | undefined; guests?: Person[] | undefined }, timeZone = this.#zone.timeZone): Promise<{ id: string | null }> {
     const { title, start, minutes, allDay, where, note, guests } = event;
-    return { id: idOf(await this.#line.write("create_event", { title, ...times(start, minutes, allDay, this.#zone.timeZone), ...(where ? { location: where } : {}), ...(note ? { description: note } : {}), ...(guests?.length ? { participants: guests } : {}) })) };
+    return { id: idOf(await this.#line.write("create_event", { title, ...times(start, minutes, allDay, timeZone), ...(where ? { location: where } : {}), ...(note ? { description: note } : {}), ...(guests?.length ? { participants: guests } : {}) })) };
   }
-  async changeEvent(id: string, change: { title?: string | undefined; start: string; minutes: number; allDay: boolean; where?: string | undefined }): Promise<void> {
-    await this.#line.write("update_event", { id, ...times(change.start, change.minutes, change.allDay, this.#zone.timeZone), ...(change.title ? { title: change.title } : {}), ...(change.where !== undefined ? { location: change.where } : {}) });
+  async changeEvent(id: string, change: { title?: string | undefined; start: string; minutes: number; allDay: boolean; where?: string | undefined }, timeZone = this.#zone.timeZone): Promise<void> {
+    await this.#line.write("update_event", { id, ...times(change.start, change.minutes, change.allDay, timeZone), ...(change.title ? { title: change.title } : {}), ...(change.where !== undefined ? { location: change.where } : {}) });
   }
   async removeEvent(id: string): Promise<void> {
     await this.#line.write("delete_event", { id });
@@ -123,7 +123,7 @@ export class Fastmail {
 
 export type Outgoing = { to: Person[]; cc: Person[]; subject?: string | undefined; text: string; replyTo?: string | undefined };
 /** Exactly these people and these words: no "reply to all", and no Markdown that could change how it reads. */
-const outgoing = ({ to, cc, subject, text, replyTo }: Outgoing) => ({ to, ...(cc.length ? { cc } : {}), ...(replyTo ? { mode: "reply", emailId: replyTo, replyAll: false } : { mode: "new", subject }), body: text, format: "text" });
+const outgoing = ({ to, cc, subject, text, replyTo }: Outgoing) => ({ to, ...(cc.length ? { cc } : {}), ...(replyTo ? { mode: "reply", emailId: replyTo, replyAll: false, ...(subject ? { subject } : {}) } : { mode: "new", subject }), body: text, format: "text" });
 const times = (start: string, minutes: number, allDay: boolean, timeZone: string) =>
   allDay ? { isAllDay: true, start: start.slice(0, 10), duration: `P${Math.max(1, Math.round(minutes / 1440))}D` } : { isAllDay: false, start: `${start}:00`, timeZone, duration: `PT${minutes}M` };
 const idOf = (answer: any): string | null => answer?.id ?? answer?.emailId ?? answer?.draftId ?? answer?.eventId ?? null;
