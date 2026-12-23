@@ -9,9 +9,9 @@ Order between groups is on the Beads board.
 ## 2. Quality
 
 - [x] 2.1 Accessibility. Tests: Screen reader, Reduced motion.
-- [ ] 2.2 Speed and the long run. Tests: Speed, Long run.
+- [x] 2.2 Speed and the long run. Tests: Speed, Long run.
 
 ## 3. Release
 
 - [x] 3.1 Signed build, upgrade and way back. Tests: Fresh install, Update, Way back.
-- [ ] 3.2 Install guide, owner checklist and report. Tag the release. Test: Unfinished feature.
+- [x] 3.2 Install guide, owner checklist and report. Tag the release. Test: Unfinished feature.
