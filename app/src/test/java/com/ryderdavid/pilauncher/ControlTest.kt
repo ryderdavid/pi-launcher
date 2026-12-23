@@ -132,6 +132,8 @@ class ControlTest {
         flip("Desk: Mail")
         until("Desk has no mail any more") { !control.services[0].roles[0].on }
         until("the tick is gone") { runCatching { switch("Desk: Mail").assertIsOff() }.isSuccess }
+        // Its message comes with the answer. Until then it could take the place of the next one.
+        see("Changed Mail")
         // What can never be given says why, and asks for nothing.
         val before = mac.asked.size
         flip("Scout: Mail")

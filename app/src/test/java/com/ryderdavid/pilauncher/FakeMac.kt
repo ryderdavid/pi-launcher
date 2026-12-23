@@ -308,9 +308,20 @@ class FakeFingerprint(var answer: String? = "signed", var hasKey: Boolean = true
     }
 }
 
+/**
+ * The simulator's own library prepares itself when the first picture is read. If that first time is in the background, just as
+ * a test ends, it can't find its classes any more and stops the whole test process ("Class not found: java/nio/ShortBuffer").
+ * So it reads one here, before a test begins. A real phone does this when it starts.
+ */
+private val ready by lazy {
+    val file = java.io.File.createTempFile("pixel", ".png").apply { writeBytes(PIXEL); deleteOnExit() }
+    checkNotNull(android.graphics.BitmapFactory.decodeFile(file.path)); file.delete()
+}
+private val PIXEL = java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+
 /** Parts for a phone that is connected to [mac], unless [links] says otherwise. */
 fun fakeParts(context: Context, mac: FakeMac, apps: FakeApps = FakeApps(), links: FakeLinks = FakeLinks(Link(mac.url, "token-1", "phone-1", "proof-1")), fingerprint: FakeFingerprint = FakeFingerprint(), houseKey: FakeSecret = FakeSecret(), ear: FakeEar = FakeEar(), mouth: FakeMouth = FakeMouth(), telescope: com.ryderdavid.pilauncher.stand.Telescope = com.ryderdavid.pilauncher.stand.NoTelescope) =
-    Parts(context, apps, mac.client, links, fingerprint, houseKey = houseKey, ear = ear, mouth = mouth, telescope = telescope)
+    ready.let { Parts(context, apps, mac.client, links, fingerprint, houseKey = houseKey, ear = ear, mouth = mouth, telescope = telescope) }
 
 /** Lets the main thread and the network do their work until something is true. */
 fun until(what: String, ms: Long = 40_000, check: () -> Boolean) {
