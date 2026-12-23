@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +68,7 @@ import com.ryderdavid.pilauncher.pi.Kind
 import com.ryderdavid.pilauncher.pi.MOVING
 import com.ryderdavid.pilauncher.pi.Reach
 import com.ryderdavid.pilauncher.pi.Thing
+import com.ryderdavid.pilauncher.ui.Gap
 import com.ryderdavid.pilauncher.ui.Glyph
 import com.ryderdavid.pilauncher.ui.IconTap
 import com.ryderdavid.pilauncher.ui.Ink
@@ -80,6 +82,7 @@ import com.ryderdavid.pilauncher.ui.SwitchRow
 import com.ryderdavid.pilauncher.ui.Type
 import com.ryderdavid.pilauncher.ui.ago
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 @Immutable
 class HouseActions(
@@ -115,7 +118,7 @@ fun HouseList(house: HouseNow, evening: Evening?, time: Long, clock: (Long) -> S
     val none = house.reach == Reach.None
     val nothing = none && empty
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (none) "Your widgets" else if (house.things.isEmpty()) "Your house" else summary(house), style = Type.title, modifier = Modifier.weight(1f).semantics { heading() })
+        Text(if (none) "Your widgets" else if (house.things.isEmpty()) "Your house" else if (house.reach == Reach.Coming) "Looking at your house…" else summary(house), style = Type.title, modifier = Modifier.weight(1f).semantics { heading() })
         act.add?.let { IconTap(Paths.plus, "Add a widget", it, back = CHIP) }
     }
     if (!none) {
@@ -147,11 +150,14 @@ fun HouseList(house: HouseNow, evening: Evening?, time: Long, clock: (Long) -> S
 @Composable
 private fun Standing(house: HouseNow, time: Long) {
     val old = house.seen?.let { "This is how it was ${ago(it, time)}." }
+    // Most of the time it is there at once. A line that comes and goes would move everything below it, just as a finger comes down.
+    var late by remember(house.reach) { mutableStateOf(false) }
+    LaunchedEffect(house.reach) { delay(3_000); late = true }
     val text = when {
         house.live && house.lookOnly -> "Look only: nothing here changes the house yet."
         house.live -> return
         house.reach == Reach.Refused -> "Home Assistant no longer accepts this phone's key. Put a new one on your Mac."
-        house.reach == Reach.Coming -> old?.let { "Looking at your house. $it" } ?: "Looking at your house…"
+        house.reach == Reach.Coming -> if (house.things.isEmpty()) "Looking at your house…" else if (late && old != null) old else return
         else -> "Your house can't be reached. ${old ?: "Check that Tailscale is on."}"
     }
     Text(text, style = Type.body, color = SOFT, modifier = Modifier.padding(horizontal = 6.dp).semantics { liveRegion = LiveRegionMode.Polite })
@@ -240,7 +246,7 @@ internal fun degrees(n: Double?) = n?.let { if (it % 1.0 == 0.0) "${it.toInt()}�
 @Composable
 internal fun Heat(thing: Thing, house: HouseNow, act: HouseActions) = CompositionLocalProvider(LocalContentColor provides Ink.ink) {
     val doing = when (thing.doing) { "heating" -> "warming"; "cooling" -> "cooling"; "idle" -> "resting"; else -> if (thing.on) null else "off" }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Ink.warm).alpha(if (house.old) .8f else 1f).padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Ink.warm).alpha(if (house.old) .8f else 1f).padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp).heightIn(min = Gap.touch), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(thing.name, style = Type.row)
             Text(listOfNotNull(thing.warm?.let { "Now ${degrees(it)}" }, doing).joinToString(", "), style = Type.note, modifier = Modifier.padding(top = 2.dp))

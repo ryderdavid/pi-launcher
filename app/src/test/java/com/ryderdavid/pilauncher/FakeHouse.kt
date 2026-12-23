@@ -32,6 +32,8 @@ class FakeHouse {
     @Volatile var key = KEY
     /** What was, by hours ago. */
     val past = java.util.concurrent.ConcurrentHashMap<String, List<Pair<Double, String>>>()
+    /** The last day is only told once this is done, as a busy house does. */
+    @Volatile var historyWaits: java.util.concurrent.CountDownLatch? = null
     /** How long a lock takes. */
     @Volatile var slow = 0L
     private val things = LinkedHashMap<String, Pair<String, JsonObject>>()
@@ -108,6 +110,7 @@ class FakeHouse {
                     ids.filter { it !in stubborn }.forEach { act(it, service, data) }
                 }
                 "history/history_during_period" -> {
+                    historyWaits?.await()
                     val now = System.currentTimeMillis() / 1000.0
                     val asked = said["entity_ids"]!!.jsonArray.single().jsonPrimitive.content
                     val rows = past[asked].orEmpty().joinToString(",") { (hoursAgo, state) -> """{"s":"$state","lu":${now - hoursAgo * 3600}}""" }
