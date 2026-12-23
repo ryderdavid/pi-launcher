@@ -67,6 +67,7 @@ class Parser private constructor(
     private fun body(top: Boolean = false): Body {
         val props = ArrayList<Prop>()
         val handlers = ArrayList<Handler>()
+        val animations = ArrayList<Prop>()
         val items = ArrayList<Item>()
         val decls = ArrayList<Decl>()
         while (!t.isP("}") && t.type != T.Eof) {
@@ -80,7 +81,12 @@ class Parser private constructor(
                     fail("a tile acts only when it's touched, never from a timer or because something changed: put this in onTap, or work out what to show with let")
                 word == "if" -> items += ifItem()
                 word == "for" -> items += forItem()
-                word == "animate" && after.type == T.Ident -> fail("nothing in a tile moves by itself yet; set the property itself, like opacity: 0.5")
+                word == "animate" && after.type == T.Ident -> {
+                    next()
+                    val prop = ident("property that glides")
+                    punct(":")
+                    animations += Prop(prop, expr(), start.pos)
+                }
                 word == "let" && !top && after.type == T.Ident -> {
                     next()
                     val name = ident()
@@ -122,7 +128,7 @@ class Parser private constructor(
                 else -> fail("expected ':' or '{' after '$word'", after)
             }
         }
-        return Body(props, handlers, items, decls)
+        return Body(props, handlers, animations, items, decls)
     }
 
     private fun ifItem(): Item.If {
@@ -136,7 +142,7 @@ class Parser private constructor(
                 next()
                 if (t.isId("if")) {
                     val nested = ifItem()
-                    Body(emptyList(), emptyList(), listOf(nested), emptyList())
+                    Body(emptyList(), emptyList(), emptyList(), listOf(nested), emptyList())
                 } else {
                     punct("{")
                     body().also { punct("}") }

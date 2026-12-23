@@ -105,6 +105,7 @@ sealed interface Stmt {
 class Body(
     val props: List<Prop>,
     val handlers: List<Handler>,
+    val animations: List<Prop>,
     val items: List<Item>,
     val decls: List<Decl>,
 )

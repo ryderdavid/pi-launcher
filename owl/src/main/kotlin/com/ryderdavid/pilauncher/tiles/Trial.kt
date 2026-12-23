@@ -57,12 +57,12 @@ class Trial(text: String) {
     fun run(values: Map<Global.Source, Value>, place: Place) {
         val program = program ?: return
         val read = HashSet<String>()
-        var most = 0
+        var most = 0; var frame = 0
         fun attempt(says: String, make: () -> Tile) = try {
             val tile = make()
             val picture = tile.work(place)
             most = maxOf(most, picture.steps)
-            fun draw(parts: List<Part>): Unit = parts.forEach { part -> part.canvas?.let { it.work((part.props["width"] ?: part.props["size"])?.num() ?: (place.width - 2 * program.padding), (part.props["height"] ?: part.props["size"])?.num() ?: 120.0); most = maxOf(most, tile.steps) }; draw(part.parts) }
+            fun draw(parts: List<Part>): Unit = parts.forEach { part -> part.canvas?.let { it.work((part.props["width"] ?: part.props["size"])?.num() ?: (place.width - 2 * program.padding), (part.props["height"] ?: part.props["size"])?.num() ?: 120.0); most = maxOf(most, tile.steps); if (it.moves) frame = maxOf(frame, tile.steps) }; draw(part.parts) }
             draw(picture.parts)
             read += tile.read
         } catch (e: TileFault) { fail(says, e) }
@@ -76,6 +76,7 @@ class Trial(text: String) {
         if (whole) for (one in program.sources) if (one.name !in read) notes += "${one.name} is read and never used, so leave it out or show it."
         for ((one, value) in values) ((value as? Obj)?.fields?.get("error") as? Str)?.let { notes += "${one.name} couldn't be read: ${it.v}." }
         for ((one, value) in values) if ((value as? Obj)?.fields?.get("allowed") == FALSE) notes += "${one.name} isn't allowed or connected yet. The launcher shows a button for that under the tile, so the picture has no data of it."
+        if (frame > Tile.FRAME) notes += "This drawing moves, and takes $frame steps for each frame. Stay under ${Tile.FRAME}, or it gets jerky and costs battery."
         if (most > Tile.HEAVY) notes += "It takes $most steps, which is slow on the phone. Try to stay under ${Tile.HEAVY}."
         if (program.says == null) notes += "There is no says: with one sentence for a screen reader."
     }

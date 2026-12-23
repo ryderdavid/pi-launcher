@@ -105,7 +105,7 @@ class Checker(private val stage: Stage, private val feeds: Feeds, private val po
             val tile = trial.tile(values, state)
             val picture = try { withContext(line) { tile.work(place) } } catch (e: TileFault) { trial.fail(state.says, e); return null to null }
             Triple(state, picture, TileUse(
-                strokes = { canvas, w, h -> withContext(line) { try { canvas.work(w, h) } catch (e: TileFault) { trial.fail(state.says, e); null } }.also { written.remove(state to canvas); drawn += state to canvas; if (it.isNullOrEmpty()) written[state to canvas] = Wrote(0f, 0f) } },
+                strokes = { canvas, w, h, time -> withContext(line) { try { canvas.work(w, h, time) } catch (e: TileFault) { trial.fail(state.says, e); null } }.also { written.remove(state to canvas); drawn += state to canvas; if (it.isNullOrEmpty()) written[state to canvas] = Wrote(0f, 0f) } },
                 image = { url -> feeds.picture(url).also { if (it == null) lost += url; loaded.incrementAndGet() } },
                 wrote = { canvas, all -> if (state to canvas in drawn) written[state to canvas] = all },
             ))
@@ -180,7 +180,10 @@ private class Look(private val root: SemanticsNode?, private val picture: Bitmap
                 if (found < if (large) 3f else 4.5f) notes += "${name(text)} is hard to read on what is behind it: contrast ${number(found)}, and it should be ${if (large) "3" else "4.5"}."
             }
         }
-        if (node.config.getOrNull(SemanticsActions.OnClick) != null) {
+        val typed = node.config.getOrNull(SemanticsActions.SetText) != null
+        if ((typed || node.config.getOrNull(SemanticsActions.SetProgress) != null) && node.config.getOrNull(SemanticsProperties.ContentDescription) == null)
+            notes += if (typed) "A field to type in has no placeholder, so nobody knows what goes there." else "A Slider has no says:, so a screen reader can't tell what it is for."
+        if (!typed && node.config.getOrNull(SemanticsActions.OnClick) != null) {
             val (w, h) = (node.size.width / density).roundToInt() to (node.size.height / density).roundToInt()
             fun said(n: SemanticsNode): String? = n.config.getOrNull(SemanticsProperties.Text)?.joinToString() ?: n.children.firstNotNullOfOrNull(::said)
             if (w < 47 || h < 47) notes += "${said(node)?.let(::name) ?: "Something"} that can be tapped is $w by $h dp. A finger needs 48."

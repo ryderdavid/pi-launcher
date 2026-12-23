@@ -774,6 +774,7 @@ object Builtins {
                     fun ch(shift: Int) = ((x ushr shift and 0xff) * (1 - t) + (y ushr shift and 0xff) * t + 0.5).toInt() shl shift
                     Col(null, ch(24) or ch(16) or ch(8) or ch(0))
                 },
+            "spring" to Builtin(0, 2) { a -> Obj(mapOf("type" to Str("spring"), "damping" to n(a.num(0, 0.6)), "stiffness" to n(a.num(1, 300.0)))) },
             "linear" to Builtin(5, 5) { a -> gradient(false, a, 4) },
             "radial" to Builtin(4, 4) { a -> gradient(true, a, 3) },
         )

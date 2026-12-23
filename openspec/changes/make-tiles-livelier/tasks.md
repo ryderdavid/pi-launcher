@@ -1,11 +1,11 @@
 # Tasks
 
-Order between groups is on the Beads board. No code before the owner says go.
+Order between groups is on the Beads board. Approved by the owner on 23 December 2026.
 
 ## 1. Move, type, slide
 
-- [ ] 1.1 `animate`, and `time` inside a `Canvas`, each frame worked out off the main thread. Measure on the A35 and write the rate and limit into `design.md`. Tests: Glide, A moving drawing, Movement out of sight, Animations are off.
-- [ ] 1.2 `Input` and `Slider`. Tests: Type and send, Data arrives while typing, Slide a light, Above the keyboard.
+- [x] 1.1 `animate`, and `time` inside a `Canvas`, each frame worked out off the main thread. Measure on the A35 and write the rate and limit into `design.md`. Tests: Glide, A moving drawing, Movement out of sight, Animations are off.
+- [x] 1.2 `Input` and `Slider`. Tests: Type and send, Data arrives while typing, Slide a light, Above the keyboard.
 
 ## 2. What is on the phone
 

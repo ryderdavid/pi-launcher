@@ -88,6 +88,22 @@ class TilesTest {
         assertEquals(listOf("Desk", "Hall", "Hall"), words(tile.work(place).parts))
     }
 
+    @Test fun `a part is the same part when others come and go`() {
+        val tile = tile("state more = false\nstate said = \"\"\nonTap: more = !more\ncomponent Line(a) { Text { text: a } }\nColumn {\nif more { Text { text: \"new\" } }\nfor x in (more ? [\"c\", \"a\", \"b\"] : [\"a\", \"b\"]) key x { Line { a: x } }\nInput { onSubmit: said = value }\nText { text: said } }")
+        fun keys(p: Picture) = p.parts.single().parts.associate { (it.props["text"]?.text() ?: it.kind) to it.key }
+        val before = tile.work(place); tile.touch(before.tap!!, 0.0, 0.0); val after = tile.work(place)
+        for (name in listOf("a", "b", "Input")) assertEquals(name, keys(before)[name], keys(after)[name])
+        assertEquals("and no two are the same", 6, keys(after).values.toSet().size)
+        tile.touch(after.parts.single().parts.first { it.kind == "Input" }.submit!!, listOf(Str("hello")))
+        assertEquals("hello", words(tile.work(place).parts).last())
+    }
+
+    @Test fun `a drawing at another moment`() {
+        val canvas = tile("Canvas { circle(time * 10, 0, 1) }").work(place).parts.single().canvas!!
+        assertTrue(canvas.moves)
+        assertEquals(listOf(5.0, 20.0), listOf(canvas.work(10.0, 10.0, .5), canvas.work(10.0, 10.0)).map { it.single().args[0].num() })
+    }
+
     @Test fun `components, loops and places`() {
         val tile = tile("let k = 2\ncomponent Pair(a, b = k * 5) { Text { text: \"\${a}:\${b}\" } }\nRow { for x in [1, 5] { Pair { a: x; weight: 1 } }\nPair { a: 7; b: 9 } }\nText { text: \"\${tileSize} \${tileWidth}\" }")
         val picture = tile.work(place)

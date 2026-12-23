@@ -10,6 +10,9 @@ interface Host {
 
     fun theme(name: String): Int?
 
+    /** Seconds since the tile came on screen. Only a Canvas asks. */
+    fun time(): Double = 0.0
+
     /** Where the tile stands: tileWidth, tileHeight and tileSize. */
     fun place(name: String): Value = Null
 
@@ -153,6 +156,14 @@ sealed interface WNode {
         val kind: String,
         val props: Map<String, Ev>,
         val tap: Action?,
+        /** A slider was let go, or a field has other words in it. */
+        val change: Action?,
+        /** What was typed is sent. */
+        val submit: Action?,
+        /** How long each of these takes to its new value, in seconds, or what kind of spring it is on. */
+        val glides: Map<String, Ev>,
+        /** A Canvas that is drawn anew as time goes on. */
+        val moves: Boolean,
         val children: List<WNode>,
         override val pos: Int,
     ) : WNode

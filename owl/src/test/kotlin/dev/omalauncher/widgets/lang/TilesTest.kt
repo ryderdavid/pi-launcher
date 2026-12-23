@@ -85,11 +85,8 @@ class TilesTest {
     @Test fun partsThatArentHereSayWhatToUse() {
         refused("let a = [1].concat([2])\nText { text: a }", "2:13", "join two lists or texts with +")
         refused("let a = [1].some(x => x > 0)\nText { text: a }", "it's any(")
-        refused("Slider { value: 3 }", "Slider isn't here", "Buttons")
         refused("Flow { Text { text: 1 } }", "wrap: true")
         refused("Popup { Text { text: 1 } }", "a state")
-        refused("Text { text: 1; animate opacity: 1 }", "moves by itself")
-        refused("Text { text: time }", "moves by itself", "now.time")
         refused("let h = history(1)\nText { text: h }", "let a script keep them")
         refused("meta { owl: 3 }\nText { text: 1 }", "no meta")
         refused("asset a = base64\"AAAA\"\nText { text: 1 }", "holds no files")
@@ -97,6 +94,33 @@ class TilesTest {
         refused("Text { text: 1; style: \"big\" }", "style is huge, title")
         refused("Text { text: 1; font: \"Comic Sans\" }", "font is sans, serif, mono")
         refused("Image { src: \"pictures/a.png\" }", "https://")
+    }
+
+    @Test fun typingAndSliding() {
+        val p = Compiler.compile("tile \"t\" {\nstate w = \"\"\nstate b = 40\nColumn {\nInput { text: w; placeholder: \"Say\"; onChange: w = value; onSubmit: ask(value) }\nSlider { value: b; onChange: { b = value; house(\"light.desk\", \"dim\", value) } }\nSlider { value: b; live: true; onChange: b = value }\n} }")
+        val (input, once, live) = (p.root.single() as WNode.Element).children.map { it as WNode.Element }
+        assertTrue(input.submit != null && input.change != null && input.tap == null && once.change != null && live.change != null)
+        refused("Input { placeholder: \"x\" }", "needs onSubmit")
+        refused("Slider { value: 3 }", "needs onChange")
+        refused("Input { onChange: ask(value) }", "2:9", "every letter", "onSubmit")
+        refused("state x = 0\nInput { onChange: { if value == \"go\" { open(\"Maps\") } } }", "every letter")
+        refused("Slider { live: true; onChange: house(\"light.a\", \"dim\", value) }", "all along the way")
+        refused("Input { onTap: ask(\"x\"); onSubmit: ask(value) }", "no onTap")
+        refused("Text { text: 1; onChange: ask(value) }", "that is for Input and Slider")
+        refused("Slider { onSubmit: ask(value) }", "Slider only has onChange, not onSubmit")
+    }
+
+    @Test fun movement() {
+        val p = Compiler.compile("tile \"t\" {\nstate on = false\nonTap: on = !on\nBox { opacity: on ? 1 : 0.3; animate opacity: 0.4; width: on ? 90 : 40; animate width: spring()\nCanvas { height: 40; circle(width / 2 + sin(time * 2) * 20, 20, 5) } }\nCanvas { height: 40; circle(1, 2, 3) }\n}")
+        val box = p.root[0] as WNode.Element
+        assertEquals(setOf("opacity", "width"), box.glides.keys)
+        assertEquals(listOf(true, false), listOf(box.children.single(), p.root[1]).map { (it as WNode.Element).moves })
+        refused("Text { text: time }", "only inside a Canvas", "now.time")
+        refused("let t = time\nCanvas { circle(t, 1, 1) }", "only inside a Canvas")
+        refused("Text { text: 1; animate opacity: 0.3 }", "needs opacity: too")
+        refused("Text { text: \"a\"; animate text: 0.3 }", "can't glide", "opacity")
+        refused("Text { text: 1; opacity: 1; animate opacity: \"slow\" }", "takes seconds")
+        refused("animate opacity: 1\nText { text: 1 }", "inside the part")
     }
 
     @Test fun theTopOfATile() {

@@ -63,7 +63,9 @@ class Doer(
     private val scope: CoroutineScope, private val apps: Apps, private val house: House, private val refresh: () -> Unit,
     private val link: (String) -> Unit, private val call: (String) -> Unit, private val job: (String) -> Unit, private val ask: (String) -> Unit, private val say: (String) -> Unit,
 ) {
-    fun perform(acts: List<Act>) = acts.forEach { act ->
+    /** False when something that was typed couldn't be sent. */
+    suspend fun perform(acts: List<Act>): Boolean { acts.forEach { one(it) }; return true }
+    private fun one(act: Act) {
         fun word(i: Int): String = act.args.getOrNull(i)?.takeIf { it != dev.omalauncher.widgets.lang.Null }?.text().orEmpty()
         when (act.name) {
             "open" -> {

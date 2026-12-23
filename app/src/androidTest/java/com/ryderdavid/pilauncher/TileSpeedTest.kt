@@ -58,5 +58,21 @@ class TileSpeedTest {
         say("a runaway stops after %.0f ms at %d steps".format(stopped, Tile.LIMIT))
     }
 
+    /** One frame of drawings that move, once they are warm: a small one, a busy one, and one that is too much. */
+    @Test fun howLongAFrameTakes() {
+        val drawings = mapOf(
+            "clock" to "Canvas { circle(50, 50, 40, stroke: accent, width: 3); rotate(time * 6, 50, 50) { line(50, 50, 50, 14, stroke: red, width: 2) }\nfor i in range(12) { rotate(i * 30, 50, 50) { line(50, 12, 50, 18, stroke: muted) } } }",
+            "waves" to "Canvas { for k in range(4) { path(range(60).map(i => [i * 5, 50 + sin(i / 6 + time * (k + 1)) * 20]), stroke: blue, width: 2) } }",
+            "snow" to "Canvas { for i in range(300) { circle(hash(i) * width, (hash(i, 1) * height + time * 20 * (1 + hash(i, 2))) % height, 2, color: white) } }",
+            "too much" to "Canvas { for i in range(60) { for j in range(60) { circle(i * 5 + sin(time + j) * 3, j * 2, 1) } } }",
+        )
+        for ((name, body) in drawings) {
+            val tile = Tile(Compiler.compile("tile \"t\" { $body }"))
+            val canvas = canvases(tile.work(place).parts).single()
+            val times = List(400) { n -> ms { canvas.work(300.0, 120.0, n / 30.0) } }
+            say("frame of $name: %d steps, first %.1f ms, then %.2f ms, slowest of the last 100 %.1f ms".format(tile.steps, times.first(), times.drop(300).average(), times.drop(300).max()))
+        }
+    }
+
     private companion object { const val ROWS = 20 }
 }

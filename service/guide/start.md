@@ -8,7 +8,7 @@ tile "Parcels" {
   // Sources come first. Each has: allowed, there, at (seconds, from when), error, and its own fields.
   source parcels = http("https://example.com/parcels.json") every 10m json
   source now = clock               // now.time, in seconds, every minute
-  // What the tile remembers while it is on screen. Only a tap changes it.
+  // What the tile remembers while it is on screen. Only a touch changes it.
   state all = false
 
   // Work things out by name. A let sees only what is above it. What isn't known is null.
@@ -56,7 +56,7 @@ tile "Parcels" {
 ## Every tile
 - covers these states: nothing yet, old, can't be read, not allowed, one value missing. The phone tries all of them.
 - never shows a made-up value. What isn't known is left out or shown as a dash, never as 0.
-- acts only on a tap. There are no timers, no animations and no typing.
+- acts only when it is touched: a tap, words that are sent, a slider that is let go. There are no timers.
 - has a `says` that tells what it shows now.
 - leaves room for real data: long names, many items, an empty list. The app's own text is 13 or larger, and things to tap are at least 48 high.
 - needs no button to allow or connect something: the launcher puts that under the tile itself.

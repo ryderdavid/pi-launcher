@@ -12,7 +12,7 @@ internal class DrawOp(
     val group: Boolean = false,
 )
 
-/** The twelve parts a tile is made of. */
+/** The parts a tile is made of. */
 internal val KINDS: Map<String, Kind> =
     mapOf(
         "Column" to Kind(setOf("gap", "align", "justify"), Children.UI),
@@ -27,6 +27,8 @@ internal val KINDS: Map<String, Kind> =
         "Sparkline" to Kind(setOf("values", "min", "max", "color", "area", "thickness"), Children.NONE),
         "Canvas" to Kind(emptySet(), Children.DRAW),
         "Spacer" to Kind(emptySet(), Children.NONE),
+        "Slider" to Kind(setOf("value", "min", "max", "step", "live", "color", "track"), Children.NONE),
+        "Input" to Kind(setOf("text", "placeholder", "lines", "clear", "color", "fontSize", "font"), Children.NONE),
     )
 
 /** What every part takes. `says` is what a screen reader says for it. */
@@ -77,6 +79,9 @@ internal val PI_SOURCES = setOf("sky", "house", "script")
 
 internal val TAP_PARAMS = listOf("x", "y")
 
+/** What can glide to a new value: `animate opacity: 0.3`. */
+internal val GLIDES = setOf("opacity", "rotation", "scale", "offset", "width", "height", "value", "color", "background")
+
 /** What a tap can do, with how many values each takes and how it is written. */
 internal class Deed(
     val arity: IntRange,
@@ -100,8 +105,6 @@ internal val DEEDS =
 internal val NOT_HERE =
     mapOf(
         "Flow" to "use Row { wrap: true }",
-        "Slider" to "a tile takes no sliding yet; use Buttons for a few fixed steps",
-        "Input" to "a tile takes no typing yet; use onTap: ask(\"...\")",
         "Popup" to "a tile has no popups; show or hide parts with a state",
         "Shader" to "a tile has no shaders; draw it on a Canvas",
         "Terminal" to "a tile has no terminal; read a script with pi.script(\"name\")",
@@ -133,5 +136,4 @@ internal val NOT_HERE =
         "toUpperCase" to "it's upper(text)",
         "toLowerCase" to "it's lower(text)",
         "flatMap" to "it's flatten(map(list, x => ...))",
-        "time" to "nothing in a tile moves by itself yet; for the time of day use source now = clock, then now.time",
     )

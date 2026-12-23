@@ -35,14 +35,14 @@
 
 `time` is the seconds since the tile came on screen and works only inside a `Canvas`. Then only that drawing is worked out again, up to 30 times a second. A drawing that can't keep up runs slower and never queues. Everything stops when the tile is out of sight. With animations off in Android's settings or battery saver on, a tile shows one still moment.
 
-The rate and the step limit for one frame are measured on the A35.
+Measured on the A35 on 23 December 2026 with a debug build, once warm: a clock face takes 0.2 ms a frame, four waves of 60 points 0.6 ms, 300 snowflakes 5 ms, and 3,600 moving dots 14 ms with 21 ms at worst. So 30 frames a second is the rate, and above 3,000 steps a frame, about 10 ms, Pi is told to make the drawing lighter.
 
 ### E2. Typing and sliding are touches
 `Input` has text, placeholder, lines, `onChange` and `onSubmit`. `Slider` has value, min, max, step, `live` and `onChange`. They set states or do anything a tap can. The rule stays that a tile acts only when it is touched: sending from the keyboard and lifting the finger from a slider are touches, and a change of data is not.
 
 `onChange` of an `Input` only sets states. Otherwise something would happen at every letter.
 
-What is typed stays while data comes in. The page moves so that the field is above the keyboard.
+Every part has the same identity each time the tile is worked out, through its place in the file and the `key` of its row, so gliding and typing go on when rows come and go. What is typed stays while data comes in, and words that couldn't be sent stay in the field. The page moves so that the field is above the keyboard.
 
 ### E3. One listener for three sources
 `pi.media`: playing, title, artist, album, app, art, position, length, canSeek, speed.

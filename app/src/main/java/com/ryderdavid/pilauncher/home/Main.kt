@@ -11,6 +11,8 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -123,13 +125,15 @@ fun CoverMain(state: MainState, act: MainActions, modifier: Modifier = Modifier,
 }
 
 /** The house and the owner's widgets, with the row of pages above and the bar below. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HouseSide(act: MainActions, strip: @Composable (Modifier) -> Unit, modifier: Modifier = Modifier, scroll: ScrollState = rememberScrollState(), content: @Composable () -> Unit) = OnNight {
     Column(modifier.fillMaxSize().sideways(before = act.tab?.let { go -> { go(Tab.Now) } }).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Tabs(Tab.House, act)
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(bottom = 12.dp)) { content() }
         strip(Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
-        SearchBar(act, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp))
+        // While something is typed into a tile, the little room above the keyboard is for that.
+        if (!WindowInsets.isImeVisible) SearchBar(act, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp))
     }
 }
 

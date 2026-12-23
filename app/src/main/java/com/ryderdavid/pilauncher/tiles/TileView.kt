@@ -1,6 +1,38 @@
 package com.ryderdavid.pilauncher.tiles
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import com.ryderdavid.pilauncher.ui.IconTap
+import com.ryderdavid.pilauncher.ui.Paths
+import dev.omalauncher.widgets.lang.Num
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToLong
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -110,8 +142,8 @@ import dev.omalauncher.widgets.lang.textOrNull
 /** What a drawn tile needs from the one at work behind it. */
 @Immutable
 class TileUse(
-    /** Null when it couldn't be worked out. What was drawn before then stays. */ val strokes: suspend (Tile.Canvas, Double, Double) -> List<Stroke>? = { _, _, _ -> null },
-    val touch: (Tap, Double, Double) -> Unit = { _, _, _ -> },
+    /** For a width, a height and a moment. Null when it couldn't be worked out. What was drawn before then stays. */ val strokes: suspend (Tile.Canvas, Double, Double, Double) -> List<Stroke>? = { _, _, _, _ -> null },
+    /** Where it was touched, or what was typed or set. False when what was typed couldn't be sent, so it has to stay. */ val touch: suspend (Tap, List<Value>) -> Boolean = { _, _ -> true },
     val image: suspend (String) -> ImageBitmap? = { null },
     /** Told which words are on a Canvas and where, when somebody wants to know. */ val wrote: ((Any, Wrote) -> Unit)? = null,
 )
@@ -141,8 +173,18 @@ private class Paints(val colors: Map<String, Int>) {
         else Brush.linearGradient(all, Offset(c[0] * size.width, c[1] * size.height), Offset(c[2] * size.width, c[3] * size.height))
     }
 }
+/** Whether things may move here now. Without it a tile shows one still moment. */
+val LocalMotion = staticCompositionLocalOf { false }
+/** Set by a part that needs a resting finger for itself, such as a field with words in it. Then holding doesn't open the launcher's menu. */
+class Claim { var taken = false }
+val LocalClaim = staticCompositionLocalOf { Claim() }
+
 private val LocalPaints = staticCompositionLocalOf { Paints(emptyMap()) }
 private val LocalUse = staticCompositionLocalOf { TileUse() }
+/** Brings the whole tile into sight. */
+private val LocalWhole = staticCompositionLocalOf { BringIntoViewRequester() }
+/** For the whole tile. A button may be gone a moment after its tap, and what it asked for has to happen all the same. */
+private val LocalWork = staticCompositionLocalOf<CoroutineScope> { error("only inside a tile") }
 /** Set when the tile has one sentence for all of it, so a screen reader doesn't read every piece as well. */
 private val LocalQuiet = staticCompositionLocalOf { false }
 
@@ -151,12 +193,14 @@ private val LocalQuiet = staticCompositionLocalOf { false }
 fun TilePicture(picture: Picture, use: TileUse, modifier: Modifier = Modifier, least: Dp = TILE_LEAST) {
     val palette = Pi.colors
     val paints = remember(palette) { Paints(colorsOf(palette)) }
+    val work = rememberCoroutineScope()
+    val whole = remember { BringIntoViewRequester() }
     val inner = (least - (picture.padding * 2).dp).coerceAtLeast(0.dp)
-    androidx.compose.runtime.CompositionLocalProvider(LocalPaints provides paints, LocalUse provides use, LocalQuiet provides (picture.says != null), androidx.compose.material3.LocalContentColor provides palette.text) {
-        Column(modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(palette.card).fill(picture.background, 0f, paints).touched(picture.tap, use).padding(room(picture.padding)).heightIn(min = inner), Arrangement.spacedBy(4.dp)) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalPaints provides paints, LocalUse provides use, LocalWork provides work, LocalWhole provides whole, LocalQuiet provides (picture.says != null), androidx.compose.material3.LocalContentColor provides palette.text) {
+        Column(modifier.bringIntoViewRequester(whole).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(palette.card).fill(picture.background, 0f, paints).touched(picture.tap, use, work).padding(room(picture.padding)).heightIn(min = inner), Arrangement.spacedBy(4.dp)) {
             // One part at the top has the whole tile, so it can put its own at the top and the bottom.
             if (picture.parts.size == 1) Box(Modifier.fillMaxWidth().heightIn(min = inner), propagateMinConstraints = true) { PartView(picture.parts[0], null, tall = true) }
-            else picture.parts.forEach { PartView(it, this, tall = true) }
+            else picture.parts.forEach { key(it.key) { PartView(it, this, tall = true) } }
         }
     }
 }
@@ -176,17 +220,17 @@ private fun PartView(part: Part, scope: Any?, /** Whether the height is known, s
     val sized = SIZING.any { part.props[it]?.truthy == true }
     val high = part.n("height") != null || part.n("size") != null
     when (part.kind) {
-        "Column" -> Column(m, up(part.word("justify"), room(part.n("gap") ?: 4.0)), when (part.word("align")) { "center" -> Alignment.CenterHorizontally; "end" -> Alignment.End; else -> Alignment.Start }) { part.parts.forEach { PartView(it, this, high || tall && scope == null) } }
+        "Column" -> Column(m, up(part.word("justify"), room(part.n("gap") ?: 4.0)), when (part.word("align")) { "center" -> Alignment.CenterHorizontally; "end" -> Alignment.End; else -> Alignment.Start }) { part.parts.forEach { key(it.key) { PartView(it, this, high || tall && scope == null) } } }
         "Row" -> {
             val across = along(part.word("justify"), room(part.n("gap") ?: 8.0))
             val stand = when (part.word("align")) { "top", "start" -> Alignment.Top; "bottom", "end" -> Alignment.Bottom; else -> Alignment.CenterVertically }
             // Asked to spread its parts, a row needs the room to do it in.
             val wide = if (part.word("justify") != null && !sized && scope !is RowScope) m.fillMaxWidth() else m
-            if (part.yes("wrap")) FlowRow(m, across, Arrangement.spacedBy(room(part.n("gap") ?: 8.0)), itemVerticalAlignment = stand) { part.parts.forEach { PartView(it, null, high) } }
-            else Row(wide, across, stand) { part.parts.forEach { PartView(it, this, high) } }
+            if (part.yes("wrap")) FlowRow(m, across, Arrangement.spacedBy(room(part.n("gap") ?: 8.0)), itemVerticalAlignment = stand) { part.parts.forEach { key(it.key) { PartView(it, null, high) } } }
+            else Row(wide, across, stand) { part.parts.forEach { key(it.key) { PartView(it, this, high) } } }
         }
-        "Box" -> Box(m, spot(part.word("align")), propagateMinConstraints = scope == null && tall) { part.parts.forEach { PartView(it, null, high) } }
-        "Grid" -> GridView(m, (part.n("columns") ?: 2.0).toInt().coerceIn(1, 12), room(part.n("gap") ?: 8.0)) { part.parts.forEach { Box { PartView(it, null, false) } } }
+        "Box" -> Box(m, spot(part.word("align")), propagateMinConstraints = scope == null && tall) { part.parts.forEach { key(it.key) { PartView(it, null, high) } } }
+        "Grid" -> GridView(m, (part.n("columns") ?: 2.0).toInt().coerceIn(1, 12), room(part.n("gap") ?: 8.0)) { part.parts.forEach { key(it.key) { Box { PartView(it, null, false) } } } }
         "Text" -> TextView(part, m, paints)
         "Button" -> {
             val ink = paints.color(part.props["color"]) ?: Pi.colors.text
@@ -194,12 +238,12 @@ private fun PartView(part: Part, scope: Any?, /** Whether the height is known, s
         }
         "Progress" -> {
             val color = paints.color(part.props["color"]) ?: accent(paints); val track = paints.color(part.props["track"]) ?: Pi.colors.tile
-            val share = share(part, 100.0)
+            val share by glide(part, "value", share(part, 100.0))
             Spacer((if (sized) m else m.fillMaxWidth().height(8.dp)).drawBehind { val r = CornerRadius(minOf(size.height, size.width) / 2); drawRoundRect(track, cornerRadius = r); if (share > 0f) drawRoundRect(color, size = Size(size.width * share, size.height), cornerRadius = r) })
         }
         "Ring" -> {
             val color = paints.color(part.props["color"]) ?: accent(paints); val track = paints.color(part.props["track"]) ?: Pi.colors.tile
-            val share = share(part, 1.0); val from = part.f("start", 0.0) - 90f; val sweep = part.f("sweep", 360.0)
+            val share by glide(part, "value", share(part, 1.0)); val from = part.f("start", 0.0) - 90f; val sweep = part.f("sweep", 360.0)
             Spacer((if (sized) m else m.size(64.dp)).drawBehind {
                 val t = part.f("thickness", 6.0).dp.toPx(); val d = minOf(size.width, size.height) - t
                 if (d <= 0f) return@drawBehind
@@ -225,6 +269,8 @@ private fun PartView(part: Part, scope: Any?, /** Whether the height is known, s
         }
         "Canvas" -> CanvasView(part, if (high || part.word("fill") == "height") (if (part.n("width") != null || part.n("size") != null || part.n("weight") != null) m else m.fillMaxWidth()) else m.fillMaxWidth().height(120.dp), paints)
         "Spacer" -> Spacer(m)
+        "Slider" -> SliderView(part, if (sized) m else m.fillMaxWidth(), paints)
+        "Input" -> InputView(part, if (sized) m else m.fillMaxWidth(), paints)
     }
 }
 @Composable private fun accent(paints: Paints) = paints.color(Str("accent")) ?: Pi.colors.link
@@ -254,11 +300,11 @@ private fun Modifier.fill(background: Value?, radius: Float, paints: Paints): Mo
 
 /** A touch knows where it was, in dp from the part's own corner. */
 @Composable
-private fun Modifier.touched(tap: Tap?, use: TileUse): Modifier {
+private fun Modifier.touched(tap: Tap?, use: TileUse, work: CoroutineScope): Modifier {
     if (tap == null) return this
     val at = remember { floatArrayOf(0f, 0f) }
     return pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull()?.let { at[0] = it.position.x / density; at[1] = it.position.y / density } } }
-        .clickable(role = Role.Button) { use.touch(tap, at[0].toDouble(), at[1].toDouble()) }
+        .clickable(role = Role.Button) { work.launch { use.touch(tap, listOf(Num(at[0].toDouble()), Num(at[1].toDouble()))) } }
 }
 
 @Composable
@@ -273,17 +319,21 @@ private fun modifierOf(part: Part, scope: Any?, tall: Boolean): Modifier {
     }
     when (val fill = p["fill"]) { null, Null -> {}; is Str -> m = if (fill.v == "height") m.fillMaxHeight() else m.fillMaxWidth(); else -> if (fill.truthy) m = m.fillMaxSize() }
     part.n("size")?.let { m = m.size(room(it)) }
-    part.n("width")?.let { m = m.width(room(it)) }
-    part.n("height")?.let { m = m.height(room(it)) }
-    (p["offset"] as? Lst)?.items?.mapNotNull { it.num()?.toFloat() }?.takeIf { it.size == 2 }?.let { (x, y) -> m = m.absoluteOffset { IntOffset((x * density).toInt(), (y * density).toInt()) } }
+    part.n("width")?.let { val wide by glide(part, "width", it.toFloat()); m = m.width(room(wide.toDouble())) }
+    part.n("height")?.let { val high by glide(part, "height", it.toFloat()); m = m.height(room(high.toDouble())) }
+    (p["offset"] as? Lst)?.items?.mapNotNull { it.num()?.toFloat() }?.takeIf { it.size == 2 }?.let { (toX, toY) -> val x = glide(part, "offset", toX); val y = glide(part, "offset", toY); m = m.absoluteOffset { IntOffset((x.value * density).toInt(), (y.value * density).toInt()) } }
     val radius = part.n("radius")?.coerceIn(0.0, 4000.0)?.toFloat() ?: if ("border" in p) 12f else 0f
-    if (listOf("opacity", "rotation", "scale").any { it in p }) m = m.graphicsLayer { alpha = part.f("opacity", 1.0).coerceIn(0f, 1f); rotationZ = part.f("rotation", 0.0); part.f("scale", 1.0).let { scaleX = it; scaleY = it } }
+    if (listOf("opacity", "rotation", "scale").any { it in p }) {
+        val opacity = glide(part, "opacity", part.f("opacity", 1.0)); val turn = glide(part, "rotation", part.f("rotation", 0.0)); val scale = glide(part, "scale", part.f("scale", 1.0))
+        m = m.graphicsLayer { alpha = opacity.value.coerceIn(0f, 1f); rotationZ = turn.value; scaleX = scale.value; scaleY = scale.value }
+    }
     if (part.yes("clip") || part.tap != null && radius > 0f) m = m.clip(RoundedCornerShape(radius.dp))
-    m = m.fill(p["background"], radius, paints)
+    val behind = paints.color(p["background"])
+    if (behind != null && "background" in part.glides) { val color = glide(part, "background", behind); m = m.drawBehind { drawRoundRect(color.value, cornerRadius = CornerRadius(radius.dp.toPx())) } } else m = m.fill(p["background"], radius, paints)
     part.n("border")?.takeIf { it > 0 }?.let { m = m.border(room(it), paints.color(p["borderColor"]) ?: Pi.colors.line, RoundedCornerShape(radius.dp)) }
     val says = p["says"]?.takeIf { it != Null }?.text()
     if (says != null) m = m.semantics(mergeDescendants = part.tap != null) { contentDescription = says }
-    m = m.touched(part.tap, LocalUse.current)
+    if (part.tap != null) m = m.touched(part.tap, LocalUse.current, LocalWork.current)
     when (val inset = p["padding"]) {
         is Lst -> inset.items.map { room(it.num() ?: 0.0) }.let { l -> if (l.size == 2) m = m.padding(PaddingValues(l[0], l[1])) else if (l.size == 4) m = m.padding(PaddingValues(l[0], l[1], l[2], l[3])) }
         else -> part.n("padding")?.let { m = m.padding(room(it)) }
@@ -317,11 +367,90 @@ private fun TextView(part: Part, m: Modifier, paints: Paints) {
     }
     // Text that has a side to go to needs the room to go there.
     val wide = if (align != TextAlign.Start && SIZING.none { it in part.props }) m.fillMaxWidth() else m
-    Text(said, if (LocalQuiet.current && part.tap == null) wide.semantics { hideFromAccessibility() } else wide, paints.color(part.props["color"]) ?: if (named == "muted") Pi.colors.soft else Color.Unspecified, style = styled(base, part.props::get, "fontSize"),
+    val given = paints.color(part.props["color"])
+    val ink = if (given != null && "color" in part.glides) glide(part, "color", given).value else given ?: if (named == "muted") Pi.colors.soft else Color.Unspecified
+    Text(said, if (LocalQuiet.current && part.tap == null) wide.semantics { hideFromAccessibility() } else wide, ink, style = styled(base, part.props::get, "fontSize"),
         textAlign = align, maxLines = lines, minLines = part.n("minLines")?.toInt()?.coerceIn(1, lines) ?: 1, overflow = TextOverflow.Ellipsis)
 }
 /** In a piece of a line the spaces around it count. */
 private fun Value.spoken() = if (this is Str) v else text()
+
+// ---- Gliding ----
+
+/** `animate x: 0.3` takes that long, `animate x: spring()` swings. Where things may not move it is there at once. */
+@Composable
+private fun <T> howTo(part: Part, name: String): FiniteAnimationSpec<T> {
+    val how = part.glides[name]
+    val spring = (how as? Obj)?.fields
+    return if (!LocalMotion.current) snap() else if (spring != null) spring((spring["damping"]?.num() ?: .6).coerceIn(.1, 2.0).toFloat(), (spring["stiffness"]?.num() ?: 300.0).coerceIn(10.0, 10_000.0).toFloat())
+        else tween(((how?.num()?.takeIf { it.isFinite() } ?: .3).coerceIn(0.0, 30.0) * 1000).toInt())
+}
+@Composable private fun glide(part: Part, name: String, to: Float): State<Float> = if (name in part.glides) animateFloatAsState(to, howTo(part, name), label = name) else rememberUpdatedState(to)
+@Composable private fun glide(part: Part, name: String, to: Color): State<Color> = if (name in part.glides) animateColorAsState(to, howTo(part, name), label = name) else rememberUpdatedState(to)
+
+// ---- Sliding and typing ----
+
+@Composable
+private fun SliderView(part: Part, m: Modifier, paints: Paints) {
+    val use = LocalUse.current; val claim = LocalClaim.current
+    val work = LocalWork.current
+    val low = part.f("min", 0.0); val high = part.f("max", 100.0).let { if (it > low) it else low + 1 }
+    val step = part.n("step")?.toFloat()?.takeIf { it > 0f }
+    val given = part.n("value")?.toFloat()
+    /** Where the finger is or was. The tile's own value counts again once it has caught up. */
+    var held by remember { mutableStateOf<Float?>(null) }
+    var sliding by remember { mutableStateOf(false) }
+    LaunchedEffect(given) { if (!sliding) held = null }
+    LaunchedEffect(sliding, held) { if (!sliding && held != null) { delay(3_000); held = null } }
+    fun at(v: Float) = (if (step == null) v else low + Math.round((v - low) / step) * step).coerceIn(low, high)
+    fun tell(v: Float) { part.change?.let { work.launch { use.touch(it, listOf(Num((v * 1000.0).roundToLong() / 1000.0))) } } }
+    val color = paints.color(part.props["color"]) ?: accent(paints); val track = paints.color(part.props["track"]) ?: Pi.colors.tile
+    val state = SliderDefaults.colors(thumbColor = color, activeTrackColor = color, inactiveTrackColor = track)
+    Slider(
+        (held ?: given ?: low).coerceIn(low, high),
+        { v -> val to = at(v); sliding = true; if (to != held) { held = to; if (part.yes("live")) tell(to) } },
+        m.heightIn(min = 48.dp).pointerInput(claim) { awaitPointerEventScope { while (true) claim.taken = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed } } },
+        valueRange = low..high, colors = state, onValueChangeFinished = { sliding = false; if (!part.yes("live")) held?.let(::tell) },
+    )
+}
+
+@Composable
+private fun InputView(part: Part, m: Modifier, paints: Paints) {
+    val use = LocalUse.current; val claim = LocalClaim.current; val focus = LocalFocusManager.current; val whole = LocalWhole.current
+    val work = LocalWork.current
+    val given = part.word("text")
+    var field by remember { mutableStateOf(TextFieldValue(given.orEmpty(), TextRange(given.orEmpty().length))) }
+    /** Told to the tile, which says it back a moment later. By then the owner has typed on, so that mustn't count as news. */
+    val told = remember { ArrayList<String>() }
+    LaunchedEffect(given) { if (given != null) { val back = told.indexOf(given); if (back >= 0) repeat(back + 1) { told.removeAt(0) } else if (given != field.text) field = TextFieldValue(given, TextRange(given.length)) } }
+    val lines = part.n("lines")?.toInt()?.coerceIn(1, 12) ?: 1
+    val hint = part.word("placeholder").orEmpty()
+    val ink = paints.color(part.props["color"]) ?: Pi.colors.text
+    val style = styled(Type.row.copy(fontWeight = FontWeight(400)), part.props::get, "fontSize").copy(color = ink)
+    fun send() {
+        val words = field.text
+        val submit = part.submit ?: return
+        if (words.isBlank()) return
+        focus.clearFocus()
+        work.launch {
+            if (use.touch(submit, listOf(Str(words)))) { if (part.yes("clear")) { field = TextFieldValue(""); told.clear() } }
+            // It couldn't be sent, so the words stay, whatever the tile does with its own copy.
+            else { told += ""; field = TextFieldValue(words, TextRange(words.length)) }
+            // What the tile makes of it may be below the field. The keyboard goes first.
+            delay(400); whole.bringIntoView()
+        }
+    }
+    DisposableEffect(claim) { onDispose { claim.taken = false } }
+    Row(m.then(if ("background" in part.props) Modifier else Modifier.clip(RoundedCornerShape(18.dp)).background(Pi.colors.tile)), verticalAlignment = Alignment.CenterVertically) {
+        BasicTextField(
+            field, { v -> val news = v.text != field.text; field = v; if (news) part.change?.let { told += v.text; work.launch { use.touch(it, listOf(Str(v.text))) } } },
+            Modifier.weight(1f).onFocusChanged { claim.taken = it.isFocused }.then(if (part.props["says"].textOrNull() == null && hint.isNotEmpty()) Modifier.semantics { contentDescription = hint } else Modifier),
+            textStyle = style, cursorBrush = SolidColor(ink), singleLine = lines == 1, maxLines = lines, minLines = 1,
+            keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (part.submit != null && lines == 1) ImeAction.Send else ImeAction.Default), keyboardActions = KeyboardActions(onSend = { send() }),
+        ) { inner -> Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp), Alignment.CenterStart) { if (field.text.isEmpty()) Text(hint, style = style, color = Pi.colors.soft); inner() } }
+        if (part.submit != null && field.text.isNotBlank()) IconTap(Paths.up, "Send", { send() })
+    }
+}
 
 // ---- Grid, line and canvas ----
 
@@ -355,6 +484,9 @@ private fun DrawScope.spark(values: List<Double?>, min: Double?, max: Double?, c
     }
 }
 
+/** Thirty a second, and a little early rather than one screen frame late. */
+private const val FRAME = 30_000_000L
+
 @Composable
 private fun CanvasView(part: Part, m: Modifier, paints: Paints) {
     val use = LocalUse.current
@@ -362,9 +494,25 @@ private fun CanvasView(part: Part, m: Modifier, paints: Paints) {
     var room by remember { mutableStateOf(IntSize.Zero) }
     var drawn by remember { mutableStateOf(emptyList<Stroke>()) }
     val density = androidx.compose.ui.platform.LocalDensity.current
-    // Worked out again for a new size or new data. Until that is done the last drawing stays.
     val canvas = part.canvas
-    LaunchedEffect(canvas, room) { if (canvas != null && room.width > 0 && room.height > 0) use.strokes(canvas, (room.width / density.density).toDouble(), (room.height / density.density).toDouble())?.let { drawn = it } }
+    val motion = LocalMotion.current && canvas?.moves == true
+    /** Seconds it has been moving. It goes on from there after a pause and with new data. */
+    val moved = remember { doubleArrayOf(0.0) }
+    // Worked out again for a new size or new data. Until that is done the last drawing stays.
+    LaunchedEffect(canvas, room, motion) {
+        if (canvas == null || room.width <= 0 || room.height <= 0) return@LaunchedEffect
+        val wide = (room.width / density.density).toDouble(); val high = (room.height / density.density).toDouble()
+        use.strokes(canvas, wide, high, if (motion || moved[0] > 0) moved[0] else Tile.STILL)?.let { drawn = it }
+        if (!motion) return@LaunchedEffect
+        // One at a time: a drawing that takes long is drawn less often, and nothing waits in line.
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            if (now - last < FRAME) continue
+            moved[0] += (now - last).coerceAtMost(200_000_000L) / 1e9; last = now
+            drawn = use.strokes(canvas, wide, high, moved[0]) ?: return@LaunchedEffect
+        }
+    }
     val ink = Pi.colors.text
     Spacer(m.onSizeChanged { room = it }.drawBehind { scale(density.density, density.density, Offset.Zero) { Wrote(size.width / density.density, size.height / density.density).let { wrote -> with(Painter(paints, texts, ink, this@drawBehind, wrote)) { paint(drawn) }; if (canvas != null) use.wrote?.invoke(canvas, wrote) } } })
 }

@@ -14,8 +14,15 @@ A tile grows taller with what is in it. `tileWidth` and `tileHeight` are the roo
 - `Ring`: value, max (1), color, track, thickness (6), start and sweep in degrees
 - `Sparkline`: values, min, max, color, area (true or a colour), thickness (2). A null leaves a gap.
 - `Canvas`: a drawing of your own. See the page about drawing.
+- `Input`: a field to type in. placeholder, text (what stands in it), lines (1), clear (true empties it once it is sent), color, font, fontSize. `onSubmit` gets the words as `value`. `onChange` runs at every letter, so it only sets a state: `onChange: words = value`.
+- `Slider`: value, min (0), max (100), step, color, track. `onChange` gets `value` once, when the finger lifts. With `live: true` it runs all along the way and only sets a state.
 - `Spacer`: room, with a size, width or height
 
+## Movement
+`animate opacity: 0.3` lets a part glide to its new opacity in 0.3 seconds, whenever that changes. It works for opacity, rotation, scale, offset, width, height, color, background, and the value of a Progress or Ring, next to the property itself: `width: open ? 200 : 80; animate width: 0.4`. `spring()` instead of seconds swings a little, `spring(0.4, 200)` more softly. Use it where something changes and the eye should follow, not everywhere.
+A drawing that moves by itself uses `time`. See the page about drawing.
+
+## All parts
 Every part takes: width, height, size, fill (true, width, height), weight (a share of the Row), padding (one number, [sides, top and bottom], or [left, top, right, bottom]), background, border, borderColor, radius, opacity (0 to 1), rotation, scale, offset ([x, y]), clip, visible, says, onTap.
 
 Colours that follow light and dark: accent, background, foreground, muted, surface, border, red, green, yellow, blue, magenta, cyan, orange, purple, brown, white, black, and `transparent`. Others are written `#rrggbb`. A background can be `linear(0, 0, 1, 1, [blue, purple])` or `radial(0.5, 0.5, 0.7, [yellow, orange])`, in shares of the part.
@@ -40,5 +47,24 @@ tile "Parts" {
     }
   }
   Sparkline { values: [3, 4, 4, 6, 5, 8]; height: 40; area: true }
+}
+```
+
+```tile
+tile "Split the bill" {
+  size: wide
+  state bill = null
+  state people = 2
+  let each = bill == null ? null : bill / people
+  says: each == null ? "Split the bill" : "${fixed(each, 2)} each"
+  Column {
+    gap: 10
+    Input { placeholder: "The bill"; onSubmit: bill = num(value) }
+    Row {
+      Text { text: "${people} people"; style: muted; width: 80 }
+      Slider { value: people; min: 1; max: 12; step: 1; live: true; says: "How many people"; weight: 1; onChange: people = value }
+    }
+    Text { text: each == null ? "–" : fixed(each, 2); style: title; opacity: each == null ? 0.4 : 1; animate opacity: 0.3 }
+  }
 }
 ```

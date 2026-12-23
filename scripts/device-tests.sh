@@ -1,9 +1,10 @@
 #!/bin/bash
-# Runs the app's tests that need a real Android: scripts/device-tests.sh [emulator|a35]
+# Runs the app's tests that need a real Android: scripts/device-tests.sh [emulator|tiles|a35] [one test class]
 # It makes the dev build the home app while they run, then puts the old one back.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/device.sh; pick_device "${1:-emulator}"
+only=${2:+-e class com.ryderdavid.pilauncher.$2}
 out=.tmp/device; mkdir -p "$out"
 ./gradlew -q :app:assembleDebug :app:assembleDebugAndroidTest :fixture:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk | tail -1
@@ -14,7 +15,7 @@ restore() { [ -n "$before" ] && adb shell cmd role add-role-holder android.app.r
 trap restore EXIT
 adb shell cmd role add-role-holder android.app.role.HOME com.ryderdavid.pilauncher.dev
 adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard
-adb shell am instrument -w -r com.ryderdavid.pilauncher.dev.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' > "$out/${1:-emulator}.txt"
+adb shell am instrument -w -r $only com.ryderdavid.pilauncher.dev.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' > "$out/${1:-emulator}.txt"
 python3 -I - "$out/${1:-emulator}.txt" "$out/${1:-emulator}.xml" <<'PY'
 import sys, re
 from xml.sax.saxutils import quoteattr

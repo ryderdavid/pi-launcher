@@ -76,6 +76,7 @@ class Compiler private constructor(
 
     private fun program(): Program {
         val body = ast.body
+        body.animations.firstOrNull()?.let { fail("animate belongs inside the part that glides", it.pos) }
         val props = HashMap<String, Prop>()
         for (p in body.props) {
             if (p.name !in TILE_PROPS) fail("a tile has no property '${p.name}' (${TILE_PROPS.joinToString()})", p.pos)
@@ -117,7 +118,7 @@ class Compiler private constructor(
             says = props["says"]?.let { ex(it.value, root) },
             globals = globals.map { it!! },
             root = rootNodes,
-            onTap = taps(body.handlers, root),
+            onTap = handlers("a tile", body.handlers, root, emptySet())["onTap"],
             nodeCount = nodes,
         )
     }
@@ -228,6 +229,7 @@ class Compiler private constructor(
     ) {
         body.props.firstOrNull()?.let { fail("properties can't go inside $where; use cond ? a : b on the property instead", it.pos) }
         body.handlers.firstOrNull()?.let { fail("handlers can't go inside $where", it.pos) }
+        body.animations.firstOrNull()?.let { fail("animate can't go inside $where", it.pos) }
         body.decls.firstOrNull()?.let { fail("declarations belong at the top of the tile", it.pos) }
     }
 
@@ -298,30 +300,69 @@ class Compiler private constructor(
             if (p.name in props) fail("'${p.name}' is set twice", p.pos)
             props[p.name] = if (n.type == "Image" && p.name == "src") address(p.value, scope) else prop(p, scope)
         }
-        val tap = taps(body.handlers, scope)
+        val own = when (n.type) { "Input" -> setOf("onChange", "onSubmit"); "Slider" -> setOf("onChange"); else -> emptySet() }
+        val done = handlers(n.type, body.handlers, scope, own)
+        if (own.isNotEmpty()) {
+            if (done.isEmpty()) fail("${if (n.type == "Input") "an Input needs onSubmit, such as onSubmit: ask(value)" else "a Slider needs onChange, such as onChange: house(\"light.desk\", \"dim\", value)"}", n.pos)
+            // Something would happen at every letter, or at every step on the way.
+            val change = body.handlers.firstOrNull { it.name == "onChange" }
+            if (change != null && acts(change.stmts)) {
+                if (n.type == "Input") fail("onChange of an Input runs at every letter, so it only sets states; act in onSubmit", change.pos)
+                if (props["live"]?.let { it.const != FALSE } == true) fail("with live: true onChange runs all along the way, so it only sets states; leave live out to act once when the finger lifts", change.pos)
+            }
+        }
+        val glides =
+            body.animations.associate { a ->
+                if (a.name !in GLIDES) fail("'${a.name}' can't glide (${GLIDES.joinToString()})", a.pos)
+                if (a.name !in props) fail("animate ${a.name} says how ${a.name} glides, so the part needs ${a.name}: too", a.pos)
+                val how = ex(a.value, scope)
+                if (how.const != null && how.const.num() == null && how.const !is Obj) fail("animate ${a.name} takes seconds, like animate ${a.name}: 0.3, or spring()", a.pos)
+                a.name to how
+            }
         if (kind.children == Children.NONE && body.items.isNotEmpty()) fail("${n.type} can't hold other nodes", body.items[0].pos)
+        var moves = false
         val children =
             when (kind.children) {
                 Children.NONE -> emptyList()
                 Children.UI -> items(body.items, scope, Children.UI)
-                Children.DRAW -> items(body.items, Scope(scope, listOf("width", "height")), Children.DRAW)
+                Children.DRAW -> {
+                    drawing = true
+                    timed = false
+                    items(body.items, Scope(scope, listOf("width", "height")), Children.DRAW).also {
+                        moves = timed
+                        drawing = false
+                    }
+                }
             }
-        return WNode.Element(n.type, props, tap, children, n.pos)
+        return WNode.Element(n.type, props, done["onTap"], done["onChange"], done["onSubmit"], glides, moves, children, n.pos)
     }
 
-    private fun taps(
-        handlers: List<Handler>,
+    /** Whether we are inside a Canvas, and whether it has asked for the time. */
+    private var drawing = false
+    private var timed = false
+
+    /** Whether any of this does more than set states. */
+    private fun acts(stmts: List<Stmt>): Boolean = stmts.any { it is Stmt.Do || it is Stmt.If && (acts(it.then) || acts(it.orElse)) }
+
+    /** [own] are those that only this kind of part has. */
+    private fun handlers(
+        part: String,
+        all: List<Handler>,
         scope: Scope,
-    ): Action? {
-        for (h in handlers) {
-            when (h.name) {
-                "onTap" -> {}
-                "onLongPress" -> fail("holding a tile opens the launcher's own menu for it; use onTap", h.pos)
-                else -> fail("a tile only has onTap, not ${h.name}", h.pos)
+        own: Set<String>,
+    ): Map<String, Action> {
+        val out = LinkedHashMap<String, Action>()
+        for (h in all) {
+            val takes = own.ifEmpty { setOf("onTap") }
+            when {
+                h.name == "onLongPress" -> fail("holding a tile opens the launcher's own menu for it; use onTap", h.pos)
+                h.name == "onTap" && own.isNotEmpty() -> fail("$part takes the touch itself, so it has ${own.joinToString(" and ")} and no onTap", h.pos)
+                h.name !in takes -> fail("$part only has ${takes.joinToString(" and ")}, not ${h.name}" + (if (own.isEmpty() && (h.name == "onChange" || h.name == "onSubmit")) "; that is for Input and Slider" else ""), h.pos)
+                h.name in out -> fail("${h.name} is set twice", h.pos)
             }
+            out[h.name] = handler(h, scope, if (h.name == "onTap") TAP_PARAMS else listOf("value"))
         }
-        if (handlers.size > 1) fail("onTap is set twice", handlers[1].pos)
-        return handlers.firstOrNull()?.let { handler(it, scope) }
+        return out
     }
 
     private fun use(
@@ -331,7 +372,7 @@ class Compiler private constructor(
     ): WNode {
         val body = n.body
         if (body.items.isNotEmpty()) fail("${n.type} takes no child nodes", body.items[0].pos)
-        if (body.handlers.isNotEmpty()) fail("put onTap inside the component, or wrap it: Box { onTap: …; ${n.type} { … } }", n.pos)
+        if (body.handlers.isNotEmpty() || body.animations.isNotEmpty()) fail("put handlers and animate inside the component, or wrap it: Box { onTap: …; ${n.type} { … } }", n.pos)
         val given = body.props.associateBy { it.name }
         for (p in body.props) if (p.name !in c.params && p.name !in COMMON) fail("${n.type} has no parameter '${p.name}' (${c.params.joinToString()})", p.pos)
         val args =
@@ -367,12 +408,13 @@ class Compiler private constructor(
     private fun handler(
         h: Handler,
         scope: Scope,
+        params: List<String>,
     ): Action {
         // A loop's x or y wins over where it was touched.
-        val inner = Scope(scope, TAP_PARAMS.map { if (lookup(it, scope) is Ref.Local) "" else it })
+        val inner = Scope(scope, params.map { if (it in TAP_PARAMS && lookup(it, scope) is Ref.Local) "" else it })
         val run = chancy { block(h.stmts, inner) }
-        return Action(TAP_PARAMS) { env, values ->
-            val e = env.child(*Array(TAP_PARAMS.size) { values.getOrElse(it) { Null } })
+        return Action(params) { env, values ->
+            val e = env.child(*Array(params.size) { values.getOrElse(it) { Null } })
             try {
                 env.host.budget.run { run(e) }
             } catch (x: RuntimeException) {
@@ -584,6 +626,11 @@ class Compiler private constructor(
         Builtins.constants[e.name]?.let { return Ev.of(it) }
         if (e.name in Builtins.theme) return Ev.of(Col(e.name, 0xff888888.toInt()))
         if (e.name in PLACE) return Ev(null) { env -> env.host.place(e.name) }
+        if (e.name == "time") {
+            if (!drawing) fail("time runs only inside a Canvas, where it moves the drawing; for the time of day use source now = clock, then now.time", e.pos)
+            timed = true
+            return Ev(null, { env -> Num(env.host.time()) }, Fast { env -> env.host.time() })
+        }
         if (e.name == "clock") fail("clock is read as a source: source now = clock, then now.time", e.pos)
         NOT_HERE[e.name]?.let { fail("'${e.name}' isn't here: $it", e.pos) }
         ENUMS.entries.firstOrNull { e.name in it.value }?.let { (prop, _) ->

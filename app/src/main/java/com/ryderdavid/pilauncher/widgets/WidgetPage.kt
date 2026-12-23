@@ -84,6 +84,8 @@ import com.ryderdavid.pilauncher.pi.Past
 import com.ryderdavid.pilauncher.pi.Reach
 import com.ryderdavid.pilauncher.pi.Thing
 import com.ryderdavid.pilauncher.pi.answerIn
+import com.ryderdavid.pilauncher.tiles.Claim
+import com.ryderdavid.pilauncher.tiles.LocalClaim
 import com.ryderdavid.pilauncher.ui.Glyph
 import com.ryderdavid.pilauncher.ui.Heading
 import com.ryderdavid.pilauncher.ui.Ink
@@ -105,7 +107,7 @@ class WidgetActions(
 )
 
 /** Runs [act] when a finger rests on it, whatever is inside. What is inside then doesn't take the touch as a tap. */
-private fun Modifier.held(act: () -> Unit) = composed {
+private fun Modifier.held(claim: Claim, act: () -> Unit) = composed {
     val haptics = LocalHapticFeedback.current
     val now by rememberUpdatedState(act)
     pointerInput(Unit) {
@@ -120,6 +122,7 @@ private fun Modifier.held(act: () -> Unit) = composed {
                     }
                 }
             } catch (_: PointerEventTimeoutCancellationException) {
+                if (claim.taken) return@awaitEachGesture
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 now()
                 do { val event = awaitPointerEvent(PointerEventPass.Initial); event.changes.forEach { it.consume() } } while (event.changes.any { it.pressed })
@@ -147,11 +150,12 @@ fun ColumnScope.WidgetBoard(list: List<Widget>, answers: Map<String, KeptAnswer>
                 row.forEach { widget ->
                     key(widget.key) {
                         val name = nameOf(widget, answers[widget.key])
-                        Box(Modifier.weight(1f).then(if (across && widget.size == Size.Small) Modifier.fillMaxHeight() else Modifier).held { act.hold(widget) }.then(if (widget.tile != null) Modifier else Modifier.semantics { contentDescription = "Widget: $name"; customActions = listOf(CustomAccessibilityAction("Change this widget") { act.hold(widget); true }) })) {
+                        val claim = remember { Claim() }
+                        Box(Modifier.weight(1f).then(if (across && widget.size == Size.Small) Modifier.fillMaxHeight() else Modifier).held(claim) { act.hold(widget) }.then(if (widget.tile != null) Modifier else Modifier.semantics { contentDescription = "Widget: $name"; customActions = listOf(CustomAccessibilityAction("Change this widget") { act.hold(widget); true }) })) {
                             when {
                                 widget.app != null && isGone(widget) -> GonePlace("${widget.app.name} is no longer on this phone.", { act.choose(widget) }, { act.remove(widget) })
                                 widget.app != null -> app(widget, Modifier.fillMaxWidth().height(if (widget.size == Size.Large) 360.dp else 170.dp).clip(RoundedCornerShape(28.dp)))
-                                widget.tile != null -> tile(widget, if (across && widget.size == Size.Small) Modifier.fillMaxHeight() else Modifier)
+                                widget.tile != null -> CompositionLocalProvider(LocalClaim provides claim) { tile(widget, if (across && widget.size == Size.Small) Modifier.fillMaxHeight() else Modifier) }
                                 widget.thing != null -> ThingWidget(widget, widget.thing, house, clock, act, houseAct)
                                 else -> AnswerWidget(widget, answers[widget.key], name, time, act)
                             }

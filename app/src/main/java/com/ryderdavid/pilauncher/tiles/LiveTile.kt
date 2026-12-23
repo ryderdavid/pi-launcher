@@ -70,8 +70,8 @@ class LiveTile(val text: String, private val feeds: (Global.Source, String?, Map
     }
 
     /** Null when it fails. The last drawing then stays, and the tile says why. */
-    suspend fun strokes(canvas: Tile.Canvas, width: Double, height: Double): List<Stroke>? = withContext(line) { try { canvas.work(width, height) } catch (e: TileFault) { fail(say(e)); null } }
+    suspend fun strokes(canvas: Tile.Canvas, width: Double, height: Double, time: Double): List<Stroke>? = withContext(line) { try { canvas.work(width, height, time) } catch (e: TileFault) { fail(say(e)); null } }
 
     /** Does what a touch does to the tile, and returns what it asks of the launcher. */
-    suspend fun touch(tap: Tap, x: Double, y: Double): List<Act> = withContext(line) { try { tile?.touch(tap, x, y).orEmpty().also { kick.trySend(Unit) } } catch (e: TileFault) { fail(say(e)); emptyList() } }
+    suspend fun touch(tap: Tap, given: List<dev.omalauncher.widgets.lang.Value>): List<Act> = withContext(line) { try { tile?.touch(tap, given).orEmpty().also { kick.trySend(Unit) } } catch (e: TileFault) { fail(say(e)); emptyList() } }
 }

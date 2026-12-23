@@ -11,6 +11,8 @@ A `Canvas` is as wide as it can be and 120 high, unless it gets a width or heigh
 - `sprite(rows, x, y, cell)`: pixel art. Each letter is a square: `sprite([".aa.", "abba"], 0, 0, 4, palette: {a: orange, b: yellow})`. Dots are empty.
 - `translate(x, y) { ... }`, `rotate(degrees, x, y) { ... }`, `scale(by) { ... }`, `clip(x, y, width, height) { ... }`
 
+`time` is the seconds since the tile came on screen. A drawing that uses it moves, up to 30 times a second, as long as it can be seen: `circle(x + sin(time) * 10, y, 4)`, `rotate(time * 6 % 360, x, y) { ... }`. Keep such a drawing small, a few hundred strokes at most, and only move what means something. It has to look right at any moment, because the picture you get shows one. `time` isn't the time of day; that is a `clock`.
+
 Each takes `color`, or `fill` and `stroke` with a `width` and `cap` (round, butt, square).
 Give the Canvas a `says`. Keep words inside its edges and apart from each other.
 
@@ -34,6 +36,19 @@ tile "Temperature" {
     }
   } else {
     Text { text: "Nothing yet"; style: muted }
+  }
+}
+```
+
+```tile
+tile "Breathe" {
+  size: small
+  says: "A circle to breathe with"
+  Canvas {
+    height: 120
+    let in_ = (1 - cos(time * 2 * pi / 8)) / 2
+    circle(width / 2, height / 2, 22 + in_ * 30, color: alpha(cyan, 0.35))
+    text(time % 8 < 4 ? "in" : "out", width / 2, height / 2, size: 15, align: "center")
   }
 }
 ```

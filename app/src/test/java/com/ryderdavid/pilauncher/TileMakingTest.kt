@@ -110,6 +110,14 @@ class TileMakingTest {
         )
     }
 
+    @Test fun `A still picture of a moving tile`() {
+        val seen = check("state w = 40\nCanvas { height: 60; circle(width / 2 + sin(time) * 40, 30, 12, color: blue) }\nBox { width: w; height: 8; background: red; animate width: 4 }\nInput { placeholder: \"Note\"; onSubmit: ask(value) }\nSlider { value: w; says: \"Width\"; onChange: w = value }").save("moving")
+        assertEquals(emptyList<String>(), seen.errors + seen.notes)
+        assertNotNull(seen.picture)
+        check("Input { onSubmit: ask(value) }\nSlider { value: 3; onChange: refresh() }").has("has no placeholder", "a screen reader can't tell")
+        check("Canvas { height: 60; for i in range(60) { for j in range(60) { circle(i * 4 + sin(time + j), j, 1) } } }").has("This drawing moves", "steps for each frame")
+    }
+
     @Test fun `only wrong with nothing yet`() {
         web.pages["https://a.test"] = { "fine" }
         val seen = check("source n = http(\"https://a.test\")\nText { text: n.there ? n.data : \"wait\"; fontSize: n.there ? 15 : 8 }")

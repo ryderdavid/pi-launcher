@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
@@ -58,6 +60,7 @@ import com.ryderdavid.pilauncher.widgets.Size
 import com.ryderdavid.pilauncher.widgets.TilePlace
 import dev.omalauncher.widgets.lang.SourceKind
 import okhttp3.MediaType.Companion.toMediaType
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -239,7 +242,7 @@ class TilesTest {
         for (row in rule.onAllNodesWithText("sun", substring = true, ignoreCase = true).fetchSemanticsNodes().map { it.boundsInRoot }.groupBy { it.top }.values) row.sortedBy { it.left }.zipWithNext { a, b -> assertTrue("$a and $b", b.left - a.right >= 12 * 1.5f - 1) }
     }
 
-    @Composable private fun Host(live: LiveTile, size: Size, does: (List<Act>) -> Unit = {}) = TileHost("Tile", live, size, picture = { null }, clock = { "1205" }, perform = does, allow = {})
+    @Composable private fun Host(live: LiveTile, size: Size, does: suspend (List<Act>) -> Boolean = { true }) = TileHost("Tile", live, size, picture = { null }, clock = { "1205" }, perform = does, allow = {})
     private fun still(body: String) = LiveTile(if (body.startsWith("tile")) body else "tile \"t\" {\n$body\n}", app.parts.tiles.feeds::follow)
 
     @Test fun `Screen reader on a tile`() {
@@ -316,6 +319,113 @@ class TilesTest {
         until("it to go for good", 60_000) { passTime(5_000); id !in app.parts.tiles.all.value }
     }
 
+    // ---- Typing, sliding and moving ----
+
+    @Test fun `Type and send`() {
+        start("Ask" to "state said = \"nothing\"\nColumn { Input { placeholder: \"Ask something\"; clear: true; onSubmit: { said = value; ask(value) } }\nText { text: \"said \${said}\" } }")
+        see("said nothing")
+        rule.onAllNodes(hasSetTextAction()).onFirst().performScrollTo().performTextInput("When is \"high tide\"?"); rule.waitForIdle()
+        rule.onAllNodes(hasContentDescription("Send")).onFirst().performClick()
+        until("exactly these words at Pi") { rule.waitForIdle(); mac.asked.any { (path, body) -> path.endsWith("/v1/chats/run") && "When is \\\"high tide\\\"?" in body.toString() } }
+    }
+
+    @Test fun `Data arrives while typing`() {
+        var n = 1
+        web.pages["https://news.test/n"] = { List(n) { "\"row $it\"" }.toString() }
+        val live = still("state words = \"\"\nsource rows = http(\"https://news.test/n\") every 5s json\nColumn { for r in rows.data { Text { text: r } }\nInput { text: words; onChange: words = value; onSubmit: words = \"\" }\nText { text: \"typed (\${words})\" } }")
+        rule.setContent { InFrame(Frame("cover", 296, 600, false, 1f)) { Host(live, Size.Large) } }
+        see("row 0")
+        val field = rule.onAllNodes(hasSetTextAction()).onFirst()
+        field.performTextInput("tomatoes"); field.performTextInputSelection(androidx.compose.ui.text.TextRange(3)); see("typed (tomatoes)")
+        n = 3; passTime(6_000); see("row 2"); settle()
+        fun now() = rule.onAllNodes(hasSetTextAction()).onFirst().fetchSemanticsNode().config
+        assertEquals("tomatoes", now()[SemanticsProperties.EditableText].text)
+        assertEquals("the cursor too", androidx.compose.ui.text.TextRange(3), now()[SemanticsProperties.TextSelectionRange])
+        rule.onAllNodes(hasContentDescription("Send")).onFirst().performClick(); see("typed ()"); settle()
+        assertEquals("empty once the tile says so", "", now()[SemanticsProperties.EditableText].text)
+    }
+
+    @Test fun `words that couldn't be sent stay in the field`() {
+        rule.setContent { InFrame(Frame("cover", 296, 600, false, 1f)) { Host(still("state w = \"\"\nInput { text: w; clear: true; onChange: w = value; onSubmit: { ask(value); w = \"\" } }"), Size.Large) { false } } }
+        until("the field") { rule.waitForIdle(); rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("On my way"); settle()
+        rule.onAllNodes(hasContentDescription("Send")).onFirst().performClick(); settle()
+        assertEquals("On my way", rule.onAllNodes(hasSetTextAction()).onFirst().fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
+
+    @Test fun `Slide a light`() {
+        val did = mutableListOf<List<Act>>()
+        rule.setContent { InFrame(Frame("cover", 296, 600, false, 1f)) { Host(still("state b = 20\nSlider { value: b; step: 5; says: \"Desk\"; onChange: { b = value; house(\"light.desk\", \"dim\", value) } }"), Size.Large) { if (it.isNotEmpty()) did += it; true } } }
+        hear("Desk")
+        rule.onAllNodes(hasContentDescription("Desk")).onFirst().performTouchInput { down(centerLeft + androidx.compose.ui.geometry.Offset(width * .2f, 0f)); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(width * .05f, 0f)) } }
+        settle(); assertEquals("nothing on the way", 0, did.size)
+        rule.onAllNodes(hasContentDescription("Desk")).onFirst().performTouchInput { up() }; settle()
+        val act = did.single().single()
+        val to = (act.args[2] as dev.omalauncher.widgets.lang.Num).v
+        assertTrue("$to", act.name == "house" && to in 50.0..90.0 && to % 5 == 0.0)
+    }
+
+    /** Lets frames pass by hand, because something that moves is never idle. */
+    private fun frames(ms: Int) = repeat(ms / 16) { rule.mainClock.advanceTimeByFrame(); shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(3) }
+    private class Counted(val live: LiveTile) { val moments = CopyOnWriteArrayList<Double>() }
+    private var motion by mutableStateOf(true)
+    /** A tile that may move or not, and the moments its drawing was worked out for. */
+    private fun moving(body: String): Counted {
+        val it = Counted(still(body)); val place = com.ryderdavid.pilauncher.tiles.Place(280.0, 300.0, "large", emptyMap())
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch { it.live.follow(kotlinx.coroutines.flow.flowOf(place)) }
+        until("the tile") { it.live.shown.value.picture != null }
+        rule.mainClock.autoAdvance = false
+        rule.setContent { InFrame(Frame("cover", 296, 600, false, 1f)) { androidx.compose.runtime.CompositionLocalProvider(com.ryderdavid.pilauncher.tiles.LocalMotion provides motion) {
+            it.live.shown.collectAsState().value.picture?.let { p -> com.ryderdavid.pilauncher.tiles.TilePicture(p, com.ryderdavid.pilauncher.tiles.TileUse({ c, w, h, t -> it.moments += t; it.live.strokes(c, w, h, t) }, { tap, given -> it.live.touch(tap, given); true })) }
+        } } }
+        frames(100)
+        return it
+    }
+
+    @Test fun `Glide`() {
+        val tile = moving("state wide = false\nonTap: wide = !wide\nColumn { Box { width: wide ? 200 : 40; height: 60; says: \"bar\"; animate width: 0.5 } }")
+        fun wide() = rule.onAllNodes(hasContentDescription("bar"), useUnmergedTree = true).onFirst().fetchSemanticsNode().size.width / 1.5f
+        assertEquals(40f, wide(), 1f)
+        val before = tile.live.shown.value.picture
+        rule.onAllNodes(hasClickAction()).onFirst().performClick()
+        until("the new picture") { rule.mainClock.advanceTimeByFrame(); tile.live.shown.value.picture !== before }
+        val after = tile.live.shown.value.picture
+        val seen = List(8) { frames(80); wide() }
+        assertTrue("$seen", seen.any { it > 60 && it < 180 } && seen.zipWithNext().all { (a, b) -> b >= a }); assertEquals(200f, seen.last(), 1f)
+        assertTrue("worked out once", tile.live.shown.value.picture === after)
+    }
+
+    @Test fun `A moving drawing`() {
+        val tile = moving("Text { text: \"still\" }\nCanvas { height: 40; circle(20 + time * 10, 20, 5) }\nCanvas { height: 40; circle(5, 5, 5) }")
+        val whole = tile.live.shown.value.picture
+        val from = tile.moments.size
+        frames(1_600)
+        assertTrue("no more than thirty a second", tile.moments.size - from <= 60)
+        until("many moments") { frames(32); tile.moments.size > from + 15 }
+        val seen = tile.moments.drop(from)
+        assertTrue("time goes on", seen.zipWithNext().all { (a, b) -> b > a })
+        assertTrue("the rest isn't worked out again", tile.live.shown.value.picture === whole)
+    }
+
+    @Test fun `Movement out of sight`() {
+        val tile = moving("Canvas { height: 40; circle(20 + time * 10, 20, 5) }")
+        frames(500); motion = false; frames(100)
+        val then = tile.moments.size; val moment = tile.moments.last()
+        frames(1_000); assertEquals(then, tile.moments.size)
+        motion = true; until("the next moments") { frames(32); tile.moments.size > then + 2 }
+        assertTrue("it goes on from there, not from the start", tile.moments[then] - moment in 0.0.rangeUntil(.6))
+    }
+
+    @Test fun `Animations are off`() {
+        android.provider.Settings.Global.putFloat(app.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        val live = still("state wide = false\nonTap: wide = !wide\nColumn { Box { width: wide ? 200 : 40; height: 60; says: \"bar\"; animate width: 5 } }\nCanvas { height: 40; circle(20 + time * 10, 20, 5) }")
+        rule.setContent { InFrame(Frame("cover", 296, 600, false, 1f)) { Host(live, Size.Large) } }
+        hear("bar"); settle()
+        rule.onAllNodes(hasClickAction()).onFirst().performClick(); settle()
+        assertEquals("there at once", 200f, rule.onAllNodes(hasContentDescription("bar"), useUnmergedTree = true).onFirst().fetchSemanticsNode().size.width / 1.5f, 1f)
+        rule.waitForIdle()
+    }
+
     // ---- By asking ----
 
     @Test fun `The owner wants it small`() {
@@ -332,7 +442,7 @@ class TilesTest {
         val good = MadeDraft("d1", "Sky", "large", sky, "Tonight's hours, with the rain as bars")
         val pages = mapOf<String, @Composable () -> Unit>(
             "make-first" to { MakePage(Making("m", "Tonight's sky for astrophotography, with cloud and when it gets dark", step = "trying", tries = 1), null, false, MakeActions(), {}, {}) { _, _ -> } },
-            "make-ready" to { MakePage(Making("m", "Make the rain easier to see", tile = "t", status = "ready", tries = 2, said = "The rain has its own bars now.", draft = good), "Sky", false, MakeActions(), {}, {}) { d, m -> TileHost(d.name, app.parts.makings.live(d), Size.Large, m, { null }, { "1205" }, {}, {}) } },
+            "make-ready" to { MakePage(Making("m", "Make the rain easier to see", tile = "t", status = "ready", tries = 2, said = "The rain has its own bars now.", draft = good), "Sky", false, MakeActions(), {}, {}) { d, m -> TileHost(d.name, app.parts.makings.live(d), Size.Large, m, { null }, { "1205" }, { true }, {}) } },
             "make-script" to { MakePage(Making("m", "My open work next to the news", status = "script", tries = 1, scripts = listOf(ShownScript("open-work", 300, "#!/usr/bin/env python3\nimport json, subprocess\nout = subprocess.run([\"git\", \"status\", \"--short\"], capture_output=True, text=True).stdout\nprint(json.dumps({\"open\": len(out.splitlines())}))"))), null, false, MakeActions(), {}, {}) { _, _ -> } },
             "make-stuck" to { MakePage(Making("m", "How full is my fridge?", status = "stuck", tries = 6, said = "Nothing on your phone or Mac knows how full the fridge is."), null, false, MakeActions(), {}, {}) { _, _ -> } },
             "make-versions" to { VersionsPage("Sky", KnownTile("t", "Sky", "large", "", 2, listOf(Version(2, "Sky", "Make the rain easier to see", "The rain has its own bars", 1_000), Version(1, "Sky", "", "As it came with the app", 1_000))), 90_000_000, false, {}, {}, {}) },
