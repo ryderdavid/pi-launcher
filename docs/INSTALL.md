@@ -20,6 +20,8 @@ About five minutes. The service on your Mac already runs. Everything here can be
 2. On the phone, open the file from the notification. Android asks once whether this source may install apps. Say yes, then Install.
 3. Press the Home button and choose **Pi**, then **Always**.
 
+To be sure it is the right file, `shasum -a 256` on it must say `263d4832f17b5f27f4ae105f417b2fea6912961a8fc7e39fb7174e7694e963ac`.
+
 It works as a home screen from here on, with nothing connected.
 
 ## Connect it to your Mac
