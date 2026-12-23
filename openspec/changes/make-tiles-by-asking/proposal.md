@@ -10,14 +10,13 @@ Omalauncher, an open source launcher, shows that this can work: an agent writes 
 
 ## What Changes
 
-- Add a small language for tiles, copied from Omalauncher (MIT), and cut down to what a tile may do.
+- Add a small language for tiles, copied from Omalauncher (MIT), without the parts this launcher has no use for.
 - Add the whole loop for one tile: ask, draft, check, picture, correct, then keep, change or drop. Every kept version stays, so any of them can come back.
-- Add the first source of live data, the sky, from the house connection the phone already has.
+- Give tiles live data: the web, the sky with its forecast, and the house.
+- Let a tile do things when it is tapped: open an app or a link, switch something in the house, ask Pi.
 - Show a kept tile among the widgets on House. It refreshes from data, without a model.
-- Try the loop with ten invented requests and two or three models, and record what came out.
+- Try the loop with ten things the owner really wants and two or three models.
 - Draw six boards from what the trial showed.
-
-Everything is behind a setting that is off, until the owner has seen the trial.
 
 ## Capabilities
 
@@ -34,8 +33,8 @@ None.
 
 **Code:** a new Kotlin module for the language; `app/` drawing, checking and the page for making a tile; `service/` one kind of run, two tools that change nothing outside the draft, pictures in tool results, and two tables.
 
-**What a model gets to see:** the owner's words, the guide, the tile's code, and pictures drawn with invented data. Not the owner's real data or place.
+**What a model gets to see:** the owner's words, the tile's code, and the tile as it looks on the phone, with its real data.
 
-**What approving this allows:** building it on this project's emulator and the A35 test phone, copying Omalauncher's language module into this repository with its licence, and up to $5 of real model calls for the trial.
+**What approving this allows:** building it on this project's emulator and the A35 test phone, copying Omalauncher's language module into this repository with its licence, and using the owner's own requests and data in the trial. Model calls count towards the daily limit that is already set. The owner's requests, data and pictures stay out of this public repository.
 
-**Out of scope:** Now as a grid of tiles, arranging by hand, the open Fold's own layout, themes, fonts and wallpaper, tiles for messages, playing media, news or agents, tiles that do anything outside themselves, tiles made by other people, forecasts, animation, a release, and installing on the Fold. Each needs its own change after the boards.
+**Out of scope, because each is work of its own:** Now as a grid of tiles, arranging by hand, the open Fold's own layout, themes and wallpaper, tiles for messages, playing media and agents, tiles made by other people, and a release.

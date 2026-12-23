@@ -43,23 +43,19 @@ The first commit holds Omalauncher's `owl` module unchanged, so every later diff
 
 The drawing is our own and smaller, in our type and colours. The other way, copying their drawing code, would bring most of that launcher along, and with it the freezes. Inventing a language would mean writing the compiler, its messages and its tests again.
 
-### D2. A tile is its own kind of file, and the compiler guards it
-A file starts with `tile "name" { }`. This kind may:
+### D2. A tile is its own kind of file
+A file starts with `tile "name" { }`. It may read the web, `clock`, and the launcher's own sources, which in this change are `pi.sky` and `pi.house`. It may use any address, on the internet or at home.
 
-- read `clock` and the named sources of `pi`, which in this change is only `pi.sky`;
-- use `Column`, `Row`, `Flow`, `Box`, `Grid`, `Text`, `Image` with our own icons, `Progress`, `Ring`, `Sparkline`, `Canvas` and `Spacer`;
-- change its own state when it is tapped.
+A tap may open an app or a link, call, switch something in the house, run one of Pi's jobs, or ask Pi. It happens at once: the tap is the owner's yes. What asks for a fingerprint elsewhere in the app asks here too, through the same code.
 
-Everything else is refused with the reason and what to do instead: commands, web addresses, files, other fonts, shaders, input fields, scrolling, sounds, and every action. There is no switch that lifts this. What a tile may read is taken from the compiled file, never from what Pi says about it.
+One rule stays: a tile acts only when it is touched, never from a timer or because data changed. A mistake in a tile would otherwise repeat an action all night.
 
-An edit that reads something the kept version didn't is marked, and the owner sees it by name before keeping.
-
-Later, a tile that should do something will make a proposal, which the service handles like any other. That is not in this change.
+3D, shell commands and terminals are left out because nothing here runs them. Parts that are missing at first, such as scrolling, input and shaders, are missing because they aren't built yet. They are added when a tile needs them.
 
 ### D3. Worked out first, then drawn
 The phone works a tile out away from the main thread into a plain picture tree, and the screen only draws that tree. Each update has a step limit, set by measuring on the A35 so that one stays under 50 ms. A tile that goes over keeps its last picture and says so.
 
-If `Canvas` can't be worked out before its size is known, it is worked out in a second step once it is, also off the main thread. If that fails too, this decision comes back to the owner before more is built.
+If `Canvas` can't be worked out before its size is known, it is worked out in a second step once it is, also off the main thread. If that fails too, the way back is Omalauncher's own drawing code with its freezes fixed. The owner is told, and the work goes on.
 
 A tile is worked out again when its data changes, when its clock ticks, or when it is tapped, and only while it is on screen. Nothing moves by itself in this change.
 
@@ -72,19 +68,21 @@ Only the phone knows its width, its fonts and how a tile really looks, and there
 - An answer about an older draft is ignored.
 
 ### D5. What the check says
-Errors that stop a draft: it doesn't compile, it fails or runs over its limit in any state, text is cut off, it has no words for a screen reader, or something that can be tapped is smaller than 44 dp.
+Errors, because the tile doesn't work: it doesn't compile, or it fails or runs over its limit in some state.
 
-Things it mentions: text with little contrast, a colour close to the yellow of decisions, and a source it reads but doesn't show.
+Everything else is a note to Pi: text that is cut off, small text or targets, little contrast, no words for a screen reader, a source that is read and not shown. Pi corrects these unless the owner asked for it that way. The owner's words win over our design rules.
 
-Pictures: with data, at night, with old data, and with none, in the size that was asked for. They come as one image, light and dark side by side. The hidden display is never made without a size.
+It also returns a sample of what each source answered, so Pi can see the shape of a feed. Pictures come as one image: as it is now, with nothing yet, and with old data. The hidden display is never made without a size.
 
-### D6. Pictures hold invented data
-Each source comes with fixed examples: usual, awkward (long names, minus degrees), old, not allowed, not there, and nothing yet. The checks and the pictures for Pi use those. So no real data leaves for a model because of a tile, and two pictures of one tile can be compared. The owner sees the draft with real data on their own phone.
+### D6. Pictures hold real data
+Pi sees the tile as the owner will. A tile designed around invented data looks wrong as soon as real names and numbers arrive, and Pi already reads the owner's mail and calendar.
+
+Fixed examples exist only for states that can't be had on demand: nothing yet, old, not there.
 
 ### D7. The shape of a source
-`{ allowed, there, at, … }`, the same on every phone, with `null` for what isn't known. The parts of `pi.sky`: condition, temperature and its unit, cloud, humidity, wind, sunrise, sunset, whether the sun is up, and the moon's phase.
+`{ allowed, there, at, … }`, with `null` for what isn't known.
 
-Condition and sun come from the house connection the phone has. The moon's phase is worked out on the phone. So the tile also works with the Mac off, and no new service learns where the owner is. There is no forecast in this change.
+`pi.sky` comes from Open-Meteo, which needs no key: now, by the hour, by the day, sunrise, sunset and the moon. It is asked by the phone, for the phone's place, so it works with the Mac off. `pi.house` is the connection the phone already has.
 
 ### D8. How Pi makes it
 A run of a new kind, `tile`, for Desk's kind of work. It has two tools and nothing else:
@@ -92,7 +90,7 @@ A run of a new kind, `tile`, for Desk's kind of work. It has two tools and nothi
 - `try_tile` hands in the whole file with one line on what changed, waits for the check, and returns errors or the picture;
 - `tile_help` returns one page of the guide.
 
-It starts with the owner's words, the size, a short guide, and for a change the present file. It gets six drafts for each request. After that the owner sees the last one that passed, or one sentence on what didn't work.
+It starts with the owner's words, the size, a short guide, and for a change the present file. After six drafts it stops to show the owner where it is: the last one that worked, or one sentence on what didn't, with a button to carry on.
 
 The answer from a tool gets an optional picture. Only `try_tile` uses it.
 
@@ -110,18 +108,21 @@ The guide has the rules, one example with notes, the states every tile must cove
 ### D11. Where it shows
 Among the widgets on House, in their three sizes, with their long press. The long press also offers "Change it by asking" and "Earlier versions". A tile grows taller with large text and never cuts it off. Whether tiles move to Now is a question for the boards.
 
-### D12. A setting, off
-`tiles` in the service's config. While it is off, the app shows nothing new and the API answers that it isn't there.
+### D12. No setting to turn it on
+The work is on its own branch and in the test build, which installs beside the real app. That is enough. When it is good it goes into a release.
 
-### D13. The trial decides what comes next
-Ten invented requests, from "show me the sky" to a change like "make the sun smaller and put the time first". Two or three of the models already in the config. For each: whether it passed, how many drafts, how long, and what it cost. The owner looks at the pictures without the model's name.
-
-The suggested bar: eight of ten pass within six drafts, none freezes the app, and the owner would keep at least six. The owner decides either way.
+### D13. The trial
+Ten things the owner really wants on their home screen, taken from how they use Omalauncher, with two or three of the models already in the config. For each: whether it worked, how many drafts, how long, and what it cost. The owner looks at the tiles and says which they would keep. The numbers go into this file. The requests and pictures don't.
 
 ## Risks
 
-- **Tiles that pass and look dull.** The check can't judge taste. That is why the trial ends with the owner looking.
-- **Our own drawing takes longer than copying.** It covers twelve parts, not everything Omalauncher has. If the first two parts take unreasonably long, stop and say so.
+- **Tiles that work and look dull.** The check can't judge taste. That is why the trial ends with the owner looking.
+- **A web page could hold orders for Pi.** The run that makes a tile can only hand in a draft, so there is nothing to misuse.
+- **Our own drawing takes longer than copying.** It covers twelve parts, not everything Omalauncher has. If it does, copy theirs.
 - **Waking a closed app.** Android may hold a push back. The draft then waits and nothing is lost.
 - **The language moves on.** We don't follow Omalauncher's changes. The unchanged first commit makes it possible to compare later.
 - **Licence.** Omalauncher's MIT notice goes into `licenses/` and into the app. Its logos, fonts and themes are not copied.
+
+## Open, for the owner
+
+- **Commands on the Mac.** A tile with the state of coding agents needs something on the Mac to collect it. `AGENTS.md` says no Pi process gets a shell, so Pi can't write such a script itself today. That is the owner's rule to keep or lift. Until then, feeds are written like any other code here.
