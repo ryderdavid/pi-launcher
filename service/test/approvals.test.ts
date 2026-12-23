@@ -435,4 +435,21 @@ describe("approvals", () => {
     assert.equal(await until(async () => { const [one] = (await view(other.id)).items; return one.status !== "executing" && one.status; }), "unknown");
     assert.deepEqual(did, ["x", "y"], "and nothing is done twice");
   });
+
+  test("what Pi was told before stays the same, however much later it carries on", async () => {
+    const card = await world.ask({ tools: [propose([outbox("Bring milk")], { next: "Say so" })] });
+    world.offset += 26 * HOUR;
+    world.model.script("Sent.");
+    const { body } = await world.approve(card);
+    await world.ended(body.followUp);
+    const [first, later] = world.model.asked.map((a) => a.body);
+    const plain = (value: unknown) => JSON.stringify(value, (key, v) => (key === "cache_control" ? undefined : key === "content" && typeof v === "string" ? [{ type: "text", text: v }] : v));
+    // Claude refuses its own earlier thinking when anything in front of it has changed.
+    assert.equal(plain(later.system), plain(first.system));
+    assert.equal(plain(later.tools), plain(first.tools));
+    assert.equal(plain(later.messages.slice(0, first.messages.length)), plain(first.messages));
+    const times = later.messages.map((m: any) => /\(It is ([^)]+)\.\)/.exec(JSON.stringify(m))?.[1]).filter(Boolean);
+    assert.equal(times.length, 2, "each message says when it was");
+    assert.notEqual(times[0], times[1]);
+  });
 });

@@ -64,6 +64,13 @@ const nothingSaved: CreateModelRuntimeOptions["credentials"] = {
   delete: async () => {},
 };
 
+/**
+ * What a role has or is told can change between two runs of one conversation. Claude then refuses its own earlier thinking, and with it the
+ * whole conversation, unless it is told to leave that out.
+ */
+const forgiving = (payload: any, api: string): any =>
+  api === "anthropic-messages" && payload.thinking && payload.thinking.type !== "disabled" ? { ...payload, thinking: { ...payload.thinking, block_binding: { prefix_mismatch_behavior: "drop_block" } }, betas: [...new Set([...(payload.betas ?? []), "thinking-binding-controls-2026-08-01"])] } : payload;
+
 /** A failure that another route could avoid: no credit, no connection, or a host in trouble. */
 const isOurMistake = (error: string): boolean => /(?<!\d)(400|413|422)(?!\d)/.test(error) && !/credit|balance|quota|billing/i.test(error);
 
@@ -132,7 +139,7 @@ async function open(init: Open) {
   const inner = session.agent.streamFunction;
   session.agent.streamFunction = async (_model, context, options) => {
     for (;;) {
-      const stream = await inner(routes[current]!.model, context, options);
+      const stream = await inner(routes[current]!.model, context, { ...options, onPayload: async (payload, model) => forgiving((await options?.onPayload?.(payload, model)) ?? payload, model.api) });
       const iterator = stream[Symbol.asyncIterator]();
       const held: any[] = [];
       let failed: string | null = null;
