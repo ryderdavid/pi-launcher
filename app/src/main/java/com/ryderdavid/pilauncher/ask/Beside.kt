@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.ryderdavid.pilauncher.ui.PageBack
 import com.ryderdavid.pilauncher.pi.WebPageText
 import com.ryderdavid.pilauncher.pi.wire
 import com.ryderdavid.pilauncher.ui.Glyph
@@ -176,7 +177,7 @@ class WebPage(private val context: Context, first: String, /** Hands something t
 /** The page's own side. [ask] is the bar on the closed phone, where there is no room for a conversation beside it. */
 @Composable
 fun WebSide(web: WebPage, close: () -> Unit, browser: () -> Unit, modifier: Modifier = Modifier, ask: (@Composable () -> Unit)? = null) {
-    BackHandler { if (web.canGoBack) web.back() else close() }
+    if (web.canGoBack) BackHandler { web.back() } else PageBack(close)
     Column(modifier.fillMaxSize().background(Pi.colors.page).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
             IconTap(Paths.close, "Close the page", close)

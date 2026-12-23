@@ -3,10 +3,10 @@ package com.ryderdavid.pilauncher.ask
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.BoxWithConstraints
+import com.ryderdavid.pilauncher.ui.PageBack
 import com.ryderdavid.pilauncher.voice.rememberTalked
 import com.ryderdavid.pilauncher.voice.TalkAtOnce
 import com.ryderdavid.pilauncher.voice.MicTap
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,7 +84,7 @@ class BarActions(
 /** One place to open and to ask. What fits is just above the typing, the best one nearest the thumb. */
 @Composable
 fun BarScreen(state: BarState, time: Long, act: BarActions, modifier: Modifier = Modifier) {
-    BackHandler(onBack = act.close)
+    PageBack(onBack = act.close)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val typed = state.typed.isNotBlank()

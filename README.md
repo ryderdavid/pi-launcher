@@ -2,7 +2,7 @@
 
 An Android home app for one Galaxy Z Fold 8, with Pi as the assistant, and the small Mac service behind it.
 
-**State:** finished, version 1.0.1. Start with [how to install it](docs/INSTALL.md). [The release report](docs/RELEASE-REPORT.md) says what works, what was tested where, and what was not.
+**State:** finished, version 1.0.2. Start with [how to install it](docs/INSTALL.md). [The release report](docs/RELEASE-REPORT.md) says what works, what was tested where, and what was not.
 
 | Read | For |
 |---|---|

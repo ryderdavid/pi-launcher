@@ -1,8 +1,8 @@
 package com.ryderdavid.pilauncher.ask
 
+import com.ryderdavid.pilauncher.ui.PageBack
 import com.ryderdavid.pilauncher.voice.rememberTalked
 import com.ryderdavid.pilauncher.voice.MicTap
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -121,7 +121,7 @@ class AskActions(
 fun AskScreen(talk: Talk, blocks: Map<String, BlockState>, now: Now, earlier: List<ChatLine>, time: Long, act: AskActions, cards: NowActions, /** Null beside a page, which is what back closes. */ close: (() -> Unit)?, modifier: Modifier = Modifier,
     draft: MutableState<String> = rememberSaveable(talk.id) { mutableStateOf("") }, picked: Int? = null, texts: Map<Int, Chats.Text> = emptyMap(), strip: @Composable (Modifier) -> Unit = {},
 ) {
-    if (close != null) BackHandler(onBack = close)
+    if (close != null) PageBack(onBack = close)
     var typed by draft
     var more by remember { mutableStateOf(false) }
     val list = rememberLazyListState()

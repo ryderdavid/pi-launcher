@@ -164,7 +164,7 @@ def notified(m):
     if WHO == "emulator": raise Skip("this emulator has no Google services, so no push can reach it")
     was = posted(m)
     shell("am start -a android.settings.SETTINGS"); m.say("card", "card"); time.sleep(3); start()
-    shell("cmd statusbar expand-notifications"); global taps; taps += 1; time.sleep(1.5)
+    shell("input swipe 540 5 540 1500 250"); global taps; taps += 1; time.sleep(1.5)   # as a finger does it: Android's own command for this sometimes does nothing here
     if not find("(?i)" + SAY_YES):
         # Samsung shows every notification folded.
         card = see("Thursday 9 pm works")[0]; box = next((n[0] for n in screen() if n[1].startswith("Expand") and n[0][1] < card[3] and n[0][3] > card[1] - 80), None) or fail(f"no arrow next to {card}: {[(n[0], n[1][:20]) for n in screen() if n[1]]}"); touch((box[0] + box[2]) // 2, (box[1] + box[3]) // 2); time.sleep(1)
@@ -292,10 +292,7 @@ def release():
     def back():
         shell(f"cmd role add-role-holder android.app.role.HOME {other}"); time.sleep(1); home(); until("the other home app", lambda: front() == other)
         make_home(); home(); until("ours again", lambda: front() == APP)
-        # The test build is a home app too, and would make Android ask which one. The owner's phone doesn't have it.
-        shell(f"pm disable-user --user 0 {APP}.dev")
-        try: sh("uninstall", APP, wait=120); time.sleep(2); home(); until("the phone's own home app", lambda: front() == other, 20)
-        finally: shell(f"pm enable {APP}.dev")
+        sh("uninstall", APP, wait=120); time.sleep(2); home(); until("the phone's own home app", lambda: front() == other, 20)
         left = f"package:{APP}" in shell("pm list packages").splitlines()
         return fail("it is still there") if left or holder() != other else f"{other} is back by itself after uninstalling"
     record("ReleaseTest", "Way back", back)
@@ -318,7 +315,10 @@ def release():
 
 def main():
     shell("logcat -b crash -c"); shell("input keyevent 224")
-    if "--release" in flags: release()
+    if "--release" in flags:
+        # The test build is a home app too. Whenever it comes or goes, Android asks which one to use. The owner's phone doesn't have it.
+        # So it stays off until everything is done.
+        shell(f"pm disable-user --user 0 {APP}.dev"); release()
     if version() != VERSION: sys.exit(f"install {APK} first")
     shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS"); make_home()
     for how in (["cover", "open"] if WHO == "emulator" else ["phone"]):
@@ -327,7 +327,8 @@ def main():
     record("ReleaseTest", "No crash", lambda: fail(f"{crashes()[0]} crashes") if crashes()[0] else f"of the app; Android's own start fell over {crashes()[1]} times while the app was being replaced" if crashes()[1] else None)
 
 if __name__ == "__main__":
-    main()
+    try: main()
+    finally: shell(f"pm enable {APP}.dev")
     os.makedirs(".tmp/device", exist_ok=True)
     with open(f".tmp/device/journeys-{WHO}.xml", "w") as out:
         out.write(f'<testsuite name="journeys" tests="{len(results)}" version="{VERSION}" apk="{hashlib.sha256(open(APK, "rb").read()).hexdigest()}" timestamp="{time.strftime("%Y-%m-%d %H:%M")}">\n')

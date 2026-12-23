@@ -1,7 +1,6 @@
 package com.ryderdavid.pilauncher.now
 
 import androidx.compose.foundation.layout.RowScope
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ryderdavid.pilauncher.ui.PageBack
 import com.ryderdavid.pilauncher.pi.Choice
 import com.ryderdavid.pilauncher.pi.Contact
 import com.ryderdavid.pilauncher.pi.Entry
@@ -72,7 +72,7 @@ import com.ryderdavid.pilauncher.ui.ago
 /** A page on the plain background, with its buttons always in reach at the bottom. */
 @Composable
 fun Page(title: String, close: () -> Unit, modifier: Modifier = Modifier, bottom: (@Composable () -> Unit)? = null, gap: Dp = 14.dp, head: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    BackHandler(onBack = close)
+    PageBack(onBack = close)
     Box(modifier.fillMaxSize().background(Pi.colors.page).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
             PageHead(title, close, end = head)
@@ -217,7 +217,7 @@ internal fun ItemButtons(item: Item, act: NowActions, modifier: Modifier = Modif
 /** Everything Pi finished in the last week, each with its way back. */
 @Composable
 fun DonePage(now: Now, time: Long, act: NowActions, close: () -> Unit) {
-    BackHandler(onBack = close)
+    PageBack(onBack = close)
     Box(Modifier.fillMaxSize().background(Pi.colors.page).windowInsetsPadding(WindowInsets.safeDrawing), Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
             PageHead("What Pi did", close)

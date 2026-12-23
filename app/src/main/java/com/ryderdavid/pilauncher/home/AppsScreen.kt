@@ -1,6 +1,5 @@
 package com.ryderdavid.pilauncher.home
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.ryderdavid.pilauncher.ui.PageBack
 import com.ryderdavid.pilauncher.apps.AppAction
 import com.ryderdavid.pilauncher.apps.AppEntry
 import com.ryderdavid.pilauncher.ui.AppIcon
@@ -42,7 +42,7 @@ import com.ryderdavid.pilauncher.ui.Type
 
 @Composable
 fun AppsScreen(apps: List<AppEntry>, open: (AppEntry) -> Unit, hold: (AppEntry) -> Unit, search: () -> Unit, close: () -> Unit, modifier: Modifier = Modifier, settings: () -> Unit = {}, grid: LazyGridState = rememberLazyGridState()) = OnNight {
-    BackHandler(onBack = close)
+    PageBack(onBack = close)
     Column(modifier.fillMaxSize().background(Ink.night).windowInsetsPadding(WindowInsets.safeDrawing)) {
         PageHead("Apps", close, close = true) { IconTap(Paths.sliders, "Settings", settings); IconTap(Paths.search, "Search", search) }
         LazyVerticalGrid(

@@ -1,6 +1,5 @@
 package com.ryderdavid.pilauncher.widgets
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ryderdavid.pilauncher.ui.PageBack
 import com.ryderdavid.pilauncher.house.HouseActions
 import com.ryderdavid.pilauncher.pi.HouseNow
 import com.ryderdavid.pilauncher.pi.Kind
@@ -70,7 +70,7 @@ private val ORDER = listOf(Kind.Light, Kind.Heat, Kind.Lock, Kind.Door, Kind.Bli
 /** Choosing a new widget, with a look at it above. [offers] is null while the phone's apps are being asked. */
 @Composable
 fun AddPage(house: HouseNow, offers: List<Offers>?, mac: Boolean, clock: (Long) -> String, act: AddActions, close: () -> Unit, /** Another app's widget as it will look. */ look: @Composable (Offer, Modifier) -> Unit) {
-    BackHandler(onBack = close)
+    PageBack(onBack = close)
     val things = remember(house.things) { choices(house) }
     val sources = From.entries.filter { it == From.Apps || it == From.House && things.isNotEmpty() || it == From.Pi && mac }
     var from by rememberSaveable { mutableStateOf(sources.first()) }

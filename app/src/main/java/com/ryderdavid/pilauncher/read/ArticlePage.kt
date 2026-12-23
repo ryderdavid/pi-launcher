@@ -1,7 +1,6 @@
 package com.ryderdavid.pilauncher.read
 
 import android.graphics.BitmapFactory
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.ryderdavid.pilauncher.ui.PageBack
 import com.ryderdavid.pilauncher.R
 import com.ryderdavid.pilauncher.ask.SayBar
 import com.ryderdavid.pilauncher.pi.Article
@@ -103,7 +103,7 @@ class ArticleActions(
 /** An article in plain words. It opens where the owner stopped. [notice] is what was just done, with its undo. */
 @Composable
 fun ArticlePage(item: Saved, opened: Opened, marks: List<Mark>, stop: Stop?, picture: (Int) -> File, drawn: Int, act: ArticleActions, modifier: Modifier = Modifier, notice: @Composable () -> Unit = {}) {
-    BackHandler(onBack = act.close)
+    PageBack(onBack = act.close)
     val article = (opened as? Opened.Here)?.article
     val list = rememberLazyListState()
     val left by remember(article, item) { derivedStateOf { article?.let { minutesLeft(it.minutes, share(it, list.firstVisibleItemIndex - 1, 0f, !list.canScrollForward && list.layoutInfo.totalItemsCount > 0)) } } }
@@ -211,7 +211,7 @@ private fun decode(file: File): ImageBitmap? = runCatching {
 /** What the owner kept and wrote, beside the article or on a page of its own. */
 @Composable
 fun MarginPage(item: Saved, marks: List<Mark>, stuck: String?, typed: MutableState<String>, act: ArticleActions, modifier: Modifier = Modifier, /** Null beside the article. */ close: (() -> Unit)? = null, notice: @Composable () -> Unit = {}) {
-    if (close != null) BackHandler(onBack = close)
+    if (close != null) PageBack(onBack = close)
     var words by typed
     val waits = marks.count { it.waits }
     Column(modifier.fillMaxSize().background(if (Pi.colors.dark) Pi.colors.card else Color(0xFFF3F5F4)).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {

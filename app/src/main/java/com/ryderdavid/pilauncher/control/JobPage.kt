@@ -2,7 +2,6 @@ package com.ryderdavid.pilauncher.control
 
 import android.app.TimePickerDialog
 import android.text.format.DateFormat
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.LocalContentColor
+import com.ryderdavid.pilauncher.ui.PageBack
 import com.ryderdavid.pilauncher.ask.SayBar
 import com.ryderdavid.pilauncher.now.Callout
 import com.ryderdavid.pilauncher.pi.Entry
@@ -103,7 +103,7 @@ private fun means(may: String) = when (may) {
 /** One job: what it may do alone, when it runs, what it did, and a place to change it in your own words. */
 @Composable
 fun JobPage(job: Standing?, away: Boolean, paused: Boolean, /** Its card that waits for the owner. */ waiting: Entry?, quiet: Quiet?, told: Told?, time: Long, clock: (Long) -> String, act: JobActions, notice: @Composable () -> Unit = {}, close: () -> Unit) {
-    BackHandler(onBack = close)
+    PageBack(onBack = close)
     val role = Role.of(job?.role)
     var words by rememberSaveable(job?.id) { mutableStateOf("") }
     var timing by rememberSaveable(job?.id) { mutableStateOf(false) }

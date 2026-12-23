@@ -1,11 +1,11 @@
 package com.ryderdavid.pilauncher.home
 
+import com.ryderdavid.pilauncher.ui.sideways
 import com.ryderdavid.pilauncher.voice.LocalDictation
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -95,17 +95,6 @@ fun Tabs(at: Tab?, act: MainActions, modifier: Modifier = Modifier) = Row(modifi
         }
     }
     IconTap(Paths.sliders, "Settings", act.settings)
-}
-
-/** A flick sideways goes to the page next to this one. */
-@Composable
-fun Modifier.sideways(before: (() -> Unit)? = null, after: (() -> Unit)? = null): Modifier {
-    val far = with(LocalDensity.current) { 70.dp.toPx() }
-    val go by rememberUpdatedState(before to after)
-    return pointerInput(far) {
-        var moved = 0f
-        detectHorizontalDragGestures(onDragStart = { moved = 0f }, onDragEnd = { if (moved > far) go.first?.invoke() else if (moved < -far) go.second?.invoke() }) { _, by -> moved += by }
-    }
 }
 
 /** What every part of Main has: the night behind it, all apps a flick away, and Settings after a long press. */

@@ -1,6 +1,5 @@
 package com.ryderdavid.pilauncher.house
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,6 +46,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.ryderdavid.pilauncher.ui.PageBack
 import com.ryderdavid.pilauncher.pi.Evening
 import com.ryderdavid.pilauncher.pi.HouseNow
 import com.ryderdavid.pilauncher.pi.HouseRoom
@@ -76,7 +76,7 @@ fun houseAt(house: HouseNow, evening: Evening?, moment: Long): HouseNow {
  */
 @Composable
 fun Tonight(house: HouseNow, evening: Evening?, time: Long, clock: (Long) -> String, act: HouseActions, modifier: Modifier = Modifier, /** Null where it is home, on the open phone. */ close: (() -> Unit)? = null, foot: @Composable () -> Unit = {}) {
-    if (close != null) BackHandler(onBack = close)
+    if (close != null) PageBack(onBack = close)
     // How far through the night, so it stays where it is while time goes on.
     var share by rememberSaveable { mutableFloatStateOf(0f) }
     val to = evening?.to?.takeIf { it > time } ?: (time + 12 * 3_600_000)

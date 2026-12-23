@@ -80,6 +80,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,6 +93,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -124,7 +126,12 @@ import com.ryderdavid.pilauncher.home.MainState
 import com.ryderdavid.pilauncher.home.SearchBar
 import com.ryderdavid.pilauncher.home.Tab
 import com.ryderdavid.pilauncher.home.Tabs
-import com.ryderdavid.pilauncher.home.sideways
+import com.ryderdavid.pilauncher.ui.LocalMoves
+import com.ryderdavid.pilauncher.ui.PageBack
+import com.ryderdavid.pilauncher.ui.Plays
+import com.ryderdavid.pilauncher.ui.Stage
+import com.ryderdavid.pilauncher.ui.rememberMoves
+import com.ryderdavid.pilauncher.ui.sideways
 import com.ryderdavid.pilauncher.now.BriefActions
 import com.ryderdavid.pilauncher.now.BriefPage
 import com.ryderdavid.pilauncher.now.ConnectPage
@@ -277,6 +284,10 @@ private const val ROOM = "room:"
 private const val ADD = "add:"
 /** The red screen. */
 private const val SCOPE = "scope"
+// Sides that are no place of their own.
+private const val NOW = "now"
+private const val YOURS = "yours"
+private const val START = "start"
 private fun pagePlace(chat: String?, url: String) = "$PAGE${chat.orEmpty()}|$url"
 private fun chatOfPage(place: String) = place.removePrefix(PAGE).substringBefore('|').ifEmpty { null }
 private fun urlOfPage(place: String) = place.substringAfter('|')
@@ -308,6 +319,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val dock = remember(apps, dockIds) { dockIds?.mapNotNull { id -> apps.firstOrNull { it.id == id } } ?: firstDock(context.packageManager, apps) }
     val posture = rememberPosture()
     val kept = rememberSaveableStateHolder()
+    val moves = rememberMoves()
     // What was typed belongs to its conversation, wherever that is drawn.
     var drafts by rememberSaveable(stateSaver = saveMap) { mutableStateOf(emptyMap<String, String>()) }
     val draft = { key: String -> object : MutableState<String> {
@@ -344,7 +356,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     }
 
     val open = { app: AppEntry ->
-        if (parts.apps.open(app)) parts.habits.opened(app.id)
+        if (parts.apps.open(app)) { parts.habits.opened(app.id); if (path != listOf(MAIN)) moves.stayStill() }
         held = null; typed = ""; path = listOf(MAIN)
     }
     val minute = rememberMinute()
@@ -450,8 +462,8 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val houseScroll = rememberScrollState()
     // The home screen starts at the top, every page of it.
     LaunchedEffect(homePresses) { if (homePresses > 0) houseScroll.scrollTo(0) }
-    // One that was added here goes at the end, so that is where to look. One from another phone moves nothing.
-    LaunchedEffect(justAdded, atHouse) { if (atHouse && justAdded) { delay(250); houseScroll.animateScrollTo(houseScroll.maxValue); justAdded = false } }
+    // One that was added here goes at the end, so that is where to look. The page is there before it has slid in, and then nothing moves under a finger. One from another phone moves nothing.
+    LaunchedEffect(justAdded, atHouse) { if (atHouse && justAdded) { repeat(3) { withFrameNanos {} }; houseScroll.scrollTo(houseScroll.maxValue); justAdded = false } }
     val homeList: @Composable () -> Unit = {
         HouseSide(mainAct, strip, scroll = houseScroll) {
             HouseList(house, evening, minute.time, clockOf, houseAct, empty = board.isEmpty()) {
@@ -527,13 +539,16 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     carry.line = with(LocalDensity.current) { (posture.at + posture.crease).toPx() }
     val talk = talking
     if (talk != null) {
+        SideEffect { moves.forget() }
         val level = parts.talking.level
         val brief by mac.brief.collectAsStateWithLifecycle()
         LaunchedEffect(talk.about) { if (talk.about == About.DAY) mac.lookAtDay() }
         TalkScreen(talk, { level.value }, brief, minute.time, posture, TalkActions(parts.talking::yes, parts.talking::no, parts.talking::again, parts.talking::wake, { microphone.launch(Manifest.permission.RECORD_AUDIO) }, { parts.talking.end(); stood = false; path = listOf(MAIN, SCOPE) }, endTalk))
         return
     }
+    // From here to the red screen and back nothing moves: eyes are used to the dark.
     if (place == SCOPE) {
+        SideEffect { moves.forget() }
         val session by parts.telescope.session.collectAsStateWithLifecycle()
         var darkened by rememberSaveable { mutableStateOf(listOf<String>()) }
         val light = { if (darkened.isNotEmpty()) parts.house.lightAgain(darkened); darkened = emptyList() }
@@ -549,17 +564,46 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
         ))
         return
     }
-    CompositionLocalProvider(LocalCarry provides carry.takeIf { posture.open && place == MAIN }, LocalUriHandler provides remember(openPage) { object : UriHandler { override fun openUri(uri: String) = if (addressIn(uri) != null) openPage(uri) else outside(Uri.parse(uri)) } }) {
-        Night(Modifier.fillMaxSize().onGloballyPositioned { carry.frame = it }, wide = posture.open, on = posture.open || place == MAIN || atHouse, moon = !atHouse) {
-            Sides(posture, other, Modifier.fillMaxSize(), mainFirst = place == MAIN || place == SEARCH || atHouse && house.reach != Reach.None || place.startsWith(PAGE) || place.startsWith(READ) || place.startsWith(CHAT) && !overPage) {
-                kept.SaveableStateProvider(place) {
+    // ---- Moving from one page to the next ----
+    val mainFirst = place == MAIN || place == SEARCH || atHouse && house.reach != Reach.None || place.startsWith(PAGE) || place.startsWith(READ) || place.startsWith(CHAT) && !overPage
+    /** What a place shows, by name. The same name is the same thing, wherever it is. */
+    val nameOf = { at: String -> if (at.startsWith(PAGE)) PAGE else if (at == HOUSE || at == TONIGHT && posture.open) HOUSE else if (at == MAIN) NOW else at }
+    val sidesOf = { on: List<String> ->
+        val at = on.last(); val page = on.lastOrNull { it.startsWith(PAGE) }
+        val beside = when {
+            !posture.open -> null
+            at == MAIN || at == SEARCH -> YOURS
+            (at == HOUSE || at == TONIGHT) && house.reach != Reach.None -> TONIGHT
+            at.startsWith(ROOM) || at.startsWith(ADD) -> HOUSE
+            at.startsWith(PAGE) -> chatOfPage(at)?.let { CHAT + it } ?: START
+            at.startsWith(READ) -> MARGIN + at.removePrefix(READ)
+            at.startsWith(JOB) -> ALWAYS
+            at.startsWith(TOOL) -> TOOLS
+            at.startsWith(MARGIN) -> READ + at.removePrefix(MARGIN)
+            at.startsWith(CHAT) && page != null -> PAGE
+            at.startsWith(CHAT) -> SOURCE + at.removePrefix(CHAT)
+            at.startsWith(SOURCE) -> CHAT + at.removePrefix(SOURCE)
+            else -> NOW
+        }
+        val first = at == MAIN || at == SEARCH || (at == HOUSE || at == TONIGHT) && house.reach != Reach.None || at.startsWith(PAGE) || at.startsWith(READ) || at.startsWith(CHAT) && page == null
+        if (beside == null) listOf(nameOf(at)) else if (first || posture.stacked) listOf(nameOf(at), beside) else listOf(beside, nameOf(at))
+    }
+    val sides: List<String?> = sidesOf(path)
+    val half = if (posture.open && other != null && !(mainFirst || posture.stacked)) 1 else 0
+    val row = mainAct.tabs.map { when (it) { Tab.Reading -> READING; Tab.Now -> MAIN; Tab.House -> HOUSE } }
+    val turn = moves.seen(path, sides, if (path.size > 1) sidesOf(path.dropLast(1)) else null, path.indices.flatMap { sidesOf(path.take(it + 1)) }.toSet(), row, posture.shape to posture.stacked)
+    moves.Plays(turn)
+    CompositionLocalProvider(LocalMoves provides moves, LocalCarry provides carry.takeIf { posture.open && place == MAIN }, LocalUriHandler provides remember(openPage) { object : UriHandler { override fun openUri(uri: String) = if (addressIn(uri) != null) openPage(uri) else outside(Uri.parse(uri)) } }) {
+        Night(Modifier.fillMaxSize().onGloballyPositioned { carry.frame = it }, wide = posture.open, on = { posture.open || place == MAIN || atHouse || moves.moving }, moon = !atHouse) {
+            Sides(posture, other?.let { { Stage(moves, 1 - half, "beside", listOf("beside" to sides[1 - half]!!)) { _ -> it() } } }, Modifier.fillMaxSize(), mainFirst = mainFirst) {
+                Stage(moves, half, place, listOfNotNull(place, moves.next?.takeIf { it != place }).map { it to nameOf(it) }) { place -> kept.SaveableStateProvider(place) {
                     when {
                         place == APPS -> AppsScreen(apps, open, { held = it }, { go(SEARCH) }, back, settings = settings)
                         place == SEARCH -> Bar(parts, typed, apps, now, minute.time, { typed = it }, open, { held = it }, { chat -> typed = ""; path = listOf(MAIN, CHAT + chat) }, { typed = ""; path = listOf(MAIN) }, { typed = ""; path = listOf(MAIN, BRIEF) }, { url -> typed = ""; path = listOf(MAIN, pagePlace(null, url)) }, { typed = ""; back() }, talkNow, { typed = ""; path = listOf(MAIN); startTalk(About.NEEDS) }) { typed = ""; path = listOf(MAIN, SCOPE) }
                         place.startsWith(CHAT) -> chat(chatAt!!, false)
                         place.startsWith(SOURCE) -> source(chatAt!!, false)
                         place.startsWith(PAGE) && web != null -> WebSide(web, back, { outside(Uri.parse(web.url)) }, ask = if (posture.open || now.contact == Contact.NotPaired || now.contact == Contact.Revoked) null else ({ PageBar(draft(PAGE), askPage, chatOfPage(place)?.let { id -> { go(CHAT + id) } }) }))
-                        place == HOUSE || place == TONIGHT && posture.open -> { BackHandler(onBack = back); homeList() }
+                        place == HOUSE || place == TONIGHT && posture.open -> { PageBack(back); homeList() }
                         place == TONIGHT -> later(false)
                         place.startsWith(ADD) -> adding(place.removePrefix(ADD).ifEmpty { null })
                         place.startsWith(ROOM) -> {
@@ -589,7 +633,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
                         // Home is where back ends. Without this, Android would close the home screen and start it again.
                         else -> { BackHandler {}; CoverMain(main, mainAct, scroll = scroll, strip = strip) { NowCards(now, minute.time, act) } }
                     }
-                }
+                } }
             }
             Carried(carry)
             // The control pages have nothing to talk about, and the button would lie on their switches.

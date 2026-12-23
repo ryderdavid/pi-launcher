@@ -1,4 +1,4 @@
-# Release report: Pi launcher 1.0.1
+# Release report: Pi launcher 1.0.2
 
 One signed Android app and one Mac service. How to install: [INSTALL.md](INSTALL.md). Proof: `scripts/goal-check.sh`.
 
@@ -16,6 +16,7 @@ One signed Android app and one Mac service. How to install: [INSTALL.md](INSTALL
 | Talking, the standing phone, the red screen | `add-standing-and-voice` | done, except a telescope to connect to |
 | Always on, Tools, Skills, Engine, teaching new abilities | `add-control-and-grow` | done |
 | Journeys, speed, the long run, this release | `finish-and-release` | done |
+| Pages that move, and follow the finger (1.0.2) | `move-between-pages` | done |
 
 ## What was tested where
 
@@ -34,6 +35,8 @@ One signed Android app and one Mac service. How to install: [INSTALL.md](INSTALL
 | Scrolling | 0.84 % slow frames | 1.73 % slow frames | 1 % slow frames | yes |
 
 The A35 is a slower phone than the Fold. These numbers are with the app compiled, which Android does by itself the first night on the charger. Right after installing, everything also meets its bar except scrolling, which has 1.2 to 1.3 % slow frames. That is one frame per swipe, 1 to 3 ms late, at the moment the screen switches from 60 to 120 pictures a second. Pi's own part of that frame takes about 2 ms.
+
+**Moving between pages (1.0.2):** 69 of 1375 frames were slow on the A35, 5.0 %. Nearly all of them are the first frame of a move, about 20 ms late, while the new page is made. The other numbers above are from 1.0.0. A cold start of 1.0.2 took 501.5 ms right after installing, before Android had compiled it.
 
 ## What was not tested
 

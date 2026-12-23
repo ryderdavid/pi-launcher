@@ -76,7 +76,8 @@ class WidgetsTest {
         page()
     }
     private fun page() { rule.onAllNodesWithText("House").onFirst().performClick(); rule.waitForIdle(); see("lights on, locked up") }
-    private fun newWidget() { rule.onAllNodes(hasContentDescription("Add a widget")).onFirst().performClick(); rule.waitForIdle(); see("New widget") }
+    /** After one was added the page is at its end, and the button is above. */
+    private fun newWidget() { rule.onAllNodes(hasContentDescription("Add a widget")).onFirst().performScrollTo().performClick(); rule.waitForIdle(); see("New widget") }
     /** Finds it in the long list of choices first. */
     private fun choose(text: String) { rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(text)); rule.waitForIdle(); tap(text) }
     private fun hold(name: String) { rule.onAllNodes(hasContentDescription("Widget: $name")).onFirst().performScrollTo().performTouchInput { longClick() }; rule.waitForIdle() }

@@ -3,6 +3,7 @@ package com.ryderdavid.pilauncher.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.DrawResult
@@ -30,10 +31,14 @@ fun CacheDrawScope.once(draw: DrawScope.() -> Unit): DrawResult {
 
 /** The hills and the observatory from the canvas, behind Main. Drawn once per size, then reused. */
 @Composable
-fun Night(modifier: Modifier = Modifier, wide: Boolean = false, /** Off when a page covers all of it. */ on: Boolean = true, /** Off where words are in front of the sky. */ moon: Boolean = true, content: @Composable BoxScope.() -> Unit) {
+fun Night(modifier: Modifier = Modifier, wide: Boolean = false, /** Off when a page covers all of it. Asked while drawing. */ on: () -> Boolean = { true }, /** Off where words are in front of the sky. */ moon: Boolean = true, content: @Composable BoxScope.() -> Unit) {
     // Large text needs the room where the moon would be.
     val moonUp = moon && !wide && LocalDensity.current.fontScale < 1.4f
-    Box(if (!on) modifier else modifier.drawWithCache {
+    val there by androidx.compose.animation.core.animateFloatAsState(if (moon) 1f else 0f, androidx.compose.animation.core.tween(Moves.LONG), label = "moon")
+    val shine by androidx.compose.animation.core.animateFloatAsState(if (moonUp) 1f else 0f, androidx.compose.animation.core.tween(Moves.LONG), label = "shine")
+    // Asked through this, so a new page doesn't make the whole sky be drawn again just when it starts to move.
+    val shows by androidx.compose.runtime.rememberUpdatedState(on)
+    Box(modifier.drawWithCache {
         val k = size.width / if (wide) 756f else 392f
         val far = shape(if (wide) "M0 190C80 160 150 110 240 132s120 50 210 14s180-50 260-14s100 20 150 6v120H0z" else "M0 176C50 160 80 134 130 142s70 26 120 6s110-22 162-6v90H0z")
         val middle = if (wide) null else shape("M0 196c60-24 110 0 170-12s120-34 242-20v70H0z")
@@ -47,22 +52,26 @@ fun Night(modifier: Modifier = Modifier, wide: Boolean = false, /** Off when a p
             "M344 262.500a33 33 0 0 1 26 31.500h-20c0-14-2-24-6-31.500z" to Color(0xFFBCCAD0), "M322 266l9-4 8 32h-13z" to Ink.night,
             "M328 279l-17-22 5-4 18 21z" to Color(0xFFE8ECEA), "M316 302h8v14h-8z" to Ink.decide,
         ).map { (path, color) -> shape(path) to color }
-        once {
-            drawRect(Ink.deepNight)
-            withTransform({ scale(k, k, Offset.Zero) }) {
-                drawRect(sky, size = Size(860f, 240f))
-                if (!wide) {
-                    if (moonUp) {
-                        drawCircle(Color(0xFFF7EAD6), 19f, Offset(238f, 96f))
-                        drawPath(shade, Color(0xFFE6D3B8))
-                    }
-                    drawPath(far, Color(0xFF4B7C9B))
-                    drawPath(middle!!, Color(0xFF2F5E80))
-                } else drawPath(far, Color(0xFF2F5E80))
-                drawPath(near, ground)
-                if (front != null) drawPath(front, Ink.deepNight)
-                if (!wide && moon) translate(-22f, -164f) { house.forEach { (path, color) -> drawPath(path, color) } }
-            }
+        val picture = { draw: DrawScope.() -> Unit -> obtainGraphicsLayer().apply { compositingStrategy = CompositingStrategy.Offscreen; record { withTransform({ scale(k, k, Offset.Zero) }) { draw() } } } }
+        val land = picture {
+            drawRect(Ink.deepNight, size = size / k)
+            drawRect(sky, size = Size(860f, 240f))
+            if (wide) drawPath(far, Color(0xFF2F5E80))
+        }
+        // The moon, the hills before it and the observatory come and go with the page.
+        val light = if (wide) null else picture { drawCircle(Color(0xFFF7EAD6), 19f, Offset(238f, 96f)); drawPath(shade, Color(0xFFE6D3B8)) }
+        val hills = picture {
+            if (!wide) { drawPath(far, Color(0xFF4B7C9B)); drawPath(middle!!, Color(0xFF2F5E80)) }
+            drawPath(near, ground)
+            if (front != null) drawPath(front, Ink.deepNight)
+        }
+        val home = if (wide) null else picture { translate(-22f, -164f) { house.forEach { (path, color) -> drawPath(path, color) } } }
+        onDrawBehind {
+            if (!shows()) return@onDrawBehind
+            drawLayer(land)
+            if (light != null && shine > 0f) { light.alpha = shine; drawLayer(light) }
+            drawLayer(hills)
+            if (home != null && there > 0f) { home.alpha = there; drawLayer(home) }
         }
     }, content = content)
 }
