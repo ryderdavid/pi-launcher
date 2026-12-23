@@ -11,6 +11,7 @@ export type RunKind =
   | "keep" // turns a request into a job, and can do nothing else
   | "change" // changes one job as the owner said, and can do nothing else
   | "grow" // writes a new ability, and can do nothing else
+  | "tile" // makes a tile: hands in drafts, and can do nothing else
   | "try" // tries an ability: what it proposes is only written down
   | "handover"; // work from another role
 export type Lane = "owner" | "schedule" | "talk";

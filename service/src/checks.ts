@@ -13,7 +13,7 @@ export const CheckedInput = z.object({
 });
 /** What the phone found. The picture is apart from the words. */
 export type Checked = { errors: string[]; notes: string[]; samples: Record<string, string>; height: number | null; picture: Buffer | null };
-export type DraftInput = { making: string; /** The phone the owner asked on. Null for any. */ phone: string | null; size: string; text: string; scripts: Record<string, ScriptSaid> };
+export type DraftInput = { making: string; /** The phone the owner asked on. Null for any. */ phone: string | null; size: string; text: string; scripts: Record<string, ScriptSaid>; /** What Pi says about it. */ line?: string; /** Its scripts, as they were handed in. */ inputs?: string };
 type Row = { id: string; making: string; n: number; phone: string | null; size: string; text: string; scripts: string; asked_at: number; checked_at: number | null; result: string | null; picture: Buffer | null };
 /** What the phone gets to try. */
 export type DraftView = { id: string; size: string; text: string; scripts: Record<string, ScriptSaid> };
@@ -48,7 +48,7 @@ export class Checks {
       const last = db.get<{ n: number }>("SELECT max(n) AS n FROM drafts WHERE making=?", input.making)?.n ?? 0;
       // Pictures are large, and only the latest is ever looked at.
       db.run("UPDATE drafts SET picture=NULL WHERE making=?", input.making);
-      db.insert("drafts", { id, making: input.making, n: last + 1, phone: input.phone, size: input.size, text: input.text, scripts: JSON.stringify(input.scripts), asked_at: now() });
+      db.insert("drafts", { id, making: input.making, n: last + 1, phone: input.phone, size: input.size, text: input.text, scripts: JSON.stringify(input.scripts), line: input.line, inputs: input.inputs, asked_at: now() });
     });
     this.#waiting.add(id);
     const answered = new Promise<void>((done) => {

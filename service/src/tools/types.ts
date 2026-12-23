@@ -7,7 +7,9 @@ export type ToolContext = { runId: string; role: string; signal: AbortSignal; /*
 /** Something read, kept so the owner can look at it beside the answer. `more` adds to what was read before. */
 export type Found = { title: string; detail?: string | undefined; url?: string | undefined; text: string; more?: boolean };
 /** Plain words, or what was found with an optional note above it. */
-export type Read = string | { note?: string; found: Found[] };
+export type Read = string | { note?: string; found: Found[] } | Seen;
+/** Words with a picture. Only the draft of a tile comes back like this. `stop` ends the run here. */
+export type Seen = { say: string; picture?: Uint8Array | null; stop?: boolean };
 export type Tool = { name: string; description: string; schema: z.ZodType; run: (args: any, context: ToolContext) => Promise<Read>;
   /** What the owner sees it doing: "Read example.com". Empty when the result shows for itself. */
   label?: (args: any) => string;

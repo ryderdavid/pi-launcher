@@ -166,7 +166,18 @@ CREATE TABLE scripts (id TEXT PRIMARY KEY, every INTEGER NOT NULL, text TEXT NOT
 -- Drafts of tiles, and what the phone said when it tried each. "making" is the piece of work a draft belongs to; only its latest counts.
 CREATE TABLE drafts (
   id TEXT PRIMARY KEY, making TEXT NOT NULL, n INTEGER NOT NULL, phone TEXT, size TEXT NOT NULL, text TEXT NOT NULL, scripts TEXT NOT NULL, asked_at INTEGER NOT NULL,
-  checked_at INTEGER, result TEXT, picture BLOB, UNIQUE (making, n)
+  checked_at INTEGER, result TEXT, picture BLOB, line TEXT NOT NULL DEFAULT '', inputs TEXT NOT NULL DEFAULT '[]', UNIQUE (making, n)
 ) STRICT;
+-- Tiles being made or changed. "allowed" are the scripts that may run, "pending" a draft that waits for the owner's yes, "shown" the draft whose picture the run starts with.
+CREATE TABLE makings (
+  id TEXT PRIMARY KEY, phone TEXT, words TEXT NOT NULL, size TEXT NOT NULL, tile_id TEXT, status TEXT NOT NULL, run_id TEXT, tries INTEGER NOT NULL, web INTEGER NOT NULL, allowed TEXT NOT NULL,
+  pending TEXT, said TEXT, shown TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX makings_run ON makings(run_id);
+-- The owner's tiles and every version they kept, with their words and Pi's line about it.
+CREATE TABLE tiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, size TEXT NOT NULL, version INTEGER NOT NULL, created_at INTEGER NOT NULL, removed_at INTEGER) STRICT;
+CREATE TABLE tile_versions (
+  tile_id TEXT NOT NULL, n INTEGER NOT NULL, name TEXT NOT NULL, size TEXT NOT NULL, text TEXT NOT NULL, scripts TEXT NOT NULL, words TEXT NOT NULL, line TEXT, web INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (tile_id, n)
+) STRICT, WITHOUT ROWID;
 `,
-];;
+];

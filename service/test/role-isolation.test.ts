@@ -36,6 +36,19 @@ describe("role-isolation", () => {
     assert.equal((await world.call("GET", "/v1/approvals?show=recent")).length, 0);
   });
 
+  test("Script from another run", async () => {
+    world.model.script({ tools: [{ name: "try_tile", args: { tile: 'tile "x" { Text { text: 1 } }', changed: "x", scripts: [{ name: "mine", every: 60, text: `#!/bin/sh\ntouch '${world.sandbox.data}/ran'` }] } }], delayMs: 300 }, "I can't.");
+    const running = world.run("x", { role: "desk" });
+    const id = await until(async () => (await world.runs()).find((run) => run.status === "running")?.id, "the run");
+    // Pi itself doesn't know the tool. The service refuses it too, whoever asks with the key of such a run.
+    const asked = await world.raw("POST", "/run/tool", { callId: "c1", name: "try_tile", args: {} }, world.service.runs.keyForTest(id));
+    assert.deepEqual([asked.status, asked.body.code], [403, "no_tool"]);
+    assert.equal((await running).status, "done");
+    assert.equal(existsSync(join(world.sandbox.data, "ran")), false);
+    assert.deepEqual(await world.call("GET", "/v1/scripts"), []);
+    assert.deepEqual(ROLES.filter((role) => role.tools.some((name) => /tile/.test(name))), []);
+  });
+
   test("Unexpected tool", async () => {
     // A stand-in Pi process that has one tool too many and writes down whether it was told to go.
     const file = join(world.sandbox.root, "extra.mjs");

@@ -39,6 +39,7 @@ import { Connected } from "./connected.ts";
 import { route } from "./chat/routing.ts";
 import { Checks } from "./checks.ts";
 import { Scripts } from "./scripts.ts";
+import { TILE_HELP, Tiles, TRY_TILE } from "./tiles.ts";
 import { Widgets } from "./widgets.ts";
 import { Evenings } from "./evening.ts";
 import { houseAction } from "./actions/house.ts";
@@ -94,6 +95,8 @@ export class Service {
   readonly scripts: Scripts;
   /** Drafts of tiles that a phone tries. */
   readonly checks: Checks;
+  /** The owner's tiles, and those being made. */
+  readonly tiles: Tiles;
   readonly changes: Changes;
   readonly access: Access;
   readonly skills: Skills;
@@ -131,7 +134,7 @@ export class Service {
     const missing = [...NEED_HOUSE, ...NEED_SERVERS, ...NEED_FASTMAIL, ...NEED_SEARCH].filter((name) => !here(name));
     const roles = (options.roles ?? ROLES).map((role) => ({ ...role, tools: role.tools.filter(here), actions: role.actions.filter(here), about: adviceWithout(role.about, missing) }));
     this.core = {
-      config, keys: options.keys ?? {}, models: new Models(config.models, localModels?.work), local: localModels ? new Local(localModels) : undefined, actions: new Actions([...(options.actions ?? [outboxAppend, listAdd]), ...mailActions(fastmail), ...calendarActions(fastmail, config), houseAction(this.house, { lights: homeAssistant?.lights ?? [], heat: homeAssistant?.heat }), this.connected.action(), jobCreate(() => this.jobs, config, roles.map((role) => role.name)), jobChange(() => this.jobs, () => this.changes, config)]), tools: new Tools([...(options.tools ?? [readPage]), ...search, ...mailTools(fastmail, now, config), ...houseTools(this.house), ...this.connected.tools(), seeJobs(() => this.jobs), this.skills.tool(), { ...DRAFT, run: (args, context) => this.grow.tool().run(args, context) }, showOnNow((role, news) => this.feed.tell(role, news)), showBlocks((run, blocks) => this.chats.show(run, blocks), (block) => this.brief.fill(block)), showWhy(() => this.runs.evidence, () => this.core, (run, why) => this.chats.why(run, why))]),
+      config, keys: options.keys ?? {}, models: new Models(config.models, localModels?.work), local: localModels ? new Local(localModels) : undefined, actions: new Actions([...(options.actions ?? [outboxAppend, listAdd]), ...mailActions(fastmail), ...calendarActions(fastmail, config), houseAction(this.house, { lights: homeAssistant?.lights ?? [], heat: homeAssistant?.heat }), this.connected.action(), jobCreate(() => this.jobs, config, roles.map((role) => role.name)), jobChange(() => this.jobs, () => this.changes, config)]), tools: new Tools([...(options.tools ?? [readPage]), ...search, ...mailTools(fastmail, now, config), ...houseTools(this.house), ...this.connected.tools(), seeJobs(() => this.jobs), this.skills.tool(), { ...DRAFT, run: (args, context) => this.grow.tool().run(args, context) }, ...[TRY_TILE, TILE_HELP].map((made, i) => ({ ...made, run: (args: any, context: any) => this.tiles.tools()[i]!.run(args, context) }) as Tool), showOnNow((role, news) => this.feed.tell(role, news)), showBlocks((run, blocks) => this.chats.show(run, blocks), (block) => this.brief.fill(block)), showWhy(() => this.runs.evidence, () => this.core, (run, why) => this.chats.why(run, why))]),
       roles: new Roles(roles), log: options.log ?? createLog(), bus: newBus(), now, checkProof: options.checkProof ?? ((proof, about) => this.phones.checkProof(proof, about)),
       db: new Db(join(config.dataDir, "launcher.db")),
     };
@@ -159,6 +162,7 @@ export class Service {
     this.widgets = new Widgets(this.core, this.jobs, this.runs);
     this.scripts = new Scripts(this.core, options.scriptMs);
     this.checks = new Checks(this.core, options.checkMs);
+    this.tiles = new Tiles({ core: this.core, runs: this.runs, changes: this.changes, checks: this.checks, scripts: this.scripts, house: this.house });
     this.widgets.route = (question) => route(question, (name) => this.awake(name));
     this.grow = new Grow({ core: this.core, access: this.access, changes: this.changes, jobs: this.jobs, runs: this.runs, skills: this.skills, widgets: this.widgets });
     this.runs.usesOfTrial = (run) => this.grow.usesOfTrial(run);
@@ -198,6 +202,7 @@ export class Service {
       this.jobs.retime(rows.filter((r) => r.table === "jobs" && r.columns.some((c) => ["schedule", "enabled", "deleted_at"].includes(c))).map((r) => r.row.id as string));
       for (const id of jobs) this.core.bus.emit("change", { kind: "job", id });
     }
+    if (tables.has("tiles")) this.tiles.settle();
     if (["access", "levels", "skills", "connected_tools", "meta"].some((table) => tables.has(table))) this.runs.renew();
     if (tables.has("meta")) queueMicrotask(() => this.runs.pump());
   }
@@ -239,6 +244,7 @@ export class Service {
     this.core.log("started", { port: Number(new URL(this.url).port) });
     this.skills.sync();
     void this.#findHome();
+    this.tiles.recover();
     this.tick();
     this.#timer = setInterval(() => this.tick(), this.#tickMs);
     return this;

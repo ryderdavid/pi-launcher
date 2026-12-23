@@ -14,7 +14,7 @@ export const TOKEN = "test-token-test-token-test-token-0001";
 export const HOUR = 3_600_000;
 
 export function modelsFor(url: string): ModelsConfig {
-  const router = (id: string) => ({ provider: "openrouter", id, api: "openai-completions" as const, baseUrl: url, key: "openrouter", cost: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 }, routing: { require_parameters: true }, free: false, contextWindow: 100_000, maxTokens: 1000, reasoning: false, input: ["text" as const] });
+  const router = (id: string) => ({ provider: "openrouter", id, api: "openai-completions" as const, baseUrl: url, key: "openrouter", cost: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 }, routing: { require_parameters: true }, free: false, contextWindow: 100_000, maxTokens: 1000, reasoning: false, input: ["text" as const, "image" as const] });
   const { routing: _, ...plain } = router("claude-sonnet-5-6");
   const direct = { ...plain, provider: "anthropic", api: "anthropic-messages" as const, key: "anthropic" };
   return {

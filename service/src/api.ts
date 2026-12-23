@@ -17,6 +17,7 @@ import { NO_MODEL } from "./local.ts";
 import { ServiceError, VERSION } from "./util.ts";
 import { NewWidget } from "./widgets.ts";
 import { CheckedInput } from "./checks.ts";
+import { NewMaking } from "./tiles.ts";
 
 const same = (a: string, b: string): boolean => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 export const bearer = (request: FastifyRequest): string => /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1] ?? "";
@@ -226,6 +227,19 @@ export function buildApi(service: Service): FastifyInstance {
       if (!service.checks.answer(request.phone || null, request.params.id, check(CheckedInput, request.body))) throw new ServiceError(409, "older_draft", "There is a newer draft by now.");
       return reply.code(204).send();
     });
+
+    // Tiles by asking. A draft shows on the phone; only keeping one changes the page.
+    const { tiles } = service;
+    scope.get("/v1/tiles/makings", () => tiles.list());
+    scope.put<Id>("/v1/tiles/makings/:id", (request: any) => tiles.start(check(z.string().regex(/^[\w-]{8,64}$/), request.params.id), request.phone || null, check(NewMaking, request.body)));
+    scope.get<Id>("/v1/tiles/makings/:id", (request) => tiles.view(request.params.id));
+    scope.post<Id>("/v1/tiles/makings/:id/tell", (request, reply) => reply.code(202).send(once(service, request, () => tiles.tell(request.params.id, check(z.strictObject({ text: z.string().trim().min(1).max(4000).nullable() }), request.body).text))));
+    scope.post<Id>("/v1/tiles/makings/:id/script", (request, reply) => reply.code(202).send(tiles.answer(request.params.id, check(z.strictObject({ yes: z.boolean() }), request.body).yes)));
+    scope.post<Id>("/v1/tiles/makings/:id/keep", (request) => tiles.keep(request.params.id));
+    scope.delete<Id>("/v1/tiles/makings/:id", (request, reply) => (tiles.drop(request.params.id), reply.code(204).send()));
+    scope.get<Id>("/v1/tiles/:id", (request) => tiles.tile(request.params.id));
+    scope.post<{ Params: { id: string; n: string } }>("/v1/tiles/:id/versions/:n", (request) => tiles.back(request.params.id, check(z.coerce.number().int(), request.params.n)));
+    scope.delete<Id>("/v1/tiles/:id", (request) => tiles.remove(request.params.id) ?? {});
 
     scope.get("/v1/house/access", () => service.houseAccess());
     scope.get("/v1/house/evening", () => service.evenings.view());

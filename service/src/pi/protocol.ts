@@ -19,7 +19,7 @@ export type Open = {
   service: string;
 };
 /** Starts a run with its own key. `stay` keeps the process for the next one. */
-export type Go = { t: "go"; prompt: string; runKey: string; stay: boolean };
+export type Go = { t: "go"; prompt: string; runKey: string; stay: boolean; /** A PNG in base64, to look at first. */ picture?: string };
 export type ToPi = Open | Go | { t: "steer"; text: string } | { t: "abort" };
 
 export type FromPi =
@@ -34,7 +34,7 @@ export type FromPi =
   | { t: "end"; outcome: "done" | "asked" | "aborted" | "error"; error: string | null };
 
 /** What a tool call to the service returns. */
-export type ToolAnswer = { text: string; failed?: boolean; asked?: boolean };
+export type ToolAnswer = { text: string; failed?: boolean; asked?: boolean; /** A PNG in base64. */ picture?: string };
 export const PROPOSE = "propose_action";
 export const HAND_OVER = "hand_over";
 export const SHOW_BLOCKS = "show_blocks";
