@@ -21,7 +21,8 @@ fi
 # 1. The suites, in full, both at the same time. The app's slow part is in, so nothing is left out.
 rm -rf app/build/test-results
 (cd service && npx tsc --noEmit -p . && node --disable-warning=ExperimentalWarning --test --test-timeout=180000 --test-concurrency=4 --test-reporter=junit --test-reporter-destination="$out/service.xml" --test-reporter=spec --test-reporter-destination=stdout "test/**/*.test.ts") >"$out/service.log" 2>&1 & service=$!
-./gradlew -q :app:testDebugUnitTest :app:lintDebug -Pslow=true </dev/null >"$out/app.log" 2>&1; app=$?
+# --rerun: a stored result of an earlier run is not a run.
+./gradlew -q :app:testDebugUnitTest --rerun :app:lintDebug -Pslow=true </dev/null >"$out/app.log" 2>&1; app=$?
 wait $service; service=$?
 cp app/build/test-results/testDebugUnitTest/*.xml "$out"/ 2>/dev/null; cp .tmp/device/*.xml "$out"/ 2>/dev/null
 count() { python3 - "$@" <<'PY'
