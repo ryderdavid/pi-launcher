@@ -242,7 +242,7 @@ class NowFeedTest {
         see("Thursday works.")
         val odd = { mockwebserver3.MockResponse.Builder().code(200).body("[\"from another time\"]").build() }
         mac.odd = odd
-        kotlinx.coroutines.runBlocking {
+        finish("every question") {
             assertEquals(false, app.parts.mac.look())
             app.parts.mac.lookAtDay(); app.parts.mac.lookAtDays(); assertEquals(null, app.parts.mac.settings()); assertEquals(null, app.parts.mac.levels())
             app.parts.control.lookEngine(true); app.parts.control.lookJob("j"); app.parts.control.openSkill("s"); assertEquals(null, app.parts.control.runSkill("s"))

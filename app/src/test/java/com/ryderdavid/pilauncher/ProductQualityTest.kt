@@ -31,9 +31,11 @@ import com.ryderdavid.pilauncher.pi.Gap
 import com.ryderdavid.pilauncher.pi.Looked
 import com.ryderdavid.pilauncher.pi.OwnNote
 import com.ryderdavid.pilauncher.pi.Piece
+import com.ryderdavid.pilauncher.pi.Plan
 import com.ryderdavid.pilauncher.pi.Run
 import com.ryderdavid.pilauncher.pi.Saved
 import com.ryderdavid.pilauncher.pi.Shelf
+import com.ryderdavid.pilauncher.pi.Standing
 import com.ryderdavid.pilauncher.pi.wire
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObject
@@ -54,7 +56,7 @@ import java.time.ZoneId
 /** Goes to every page of the whole app on an invented, busy day, and uses everything on it. Takes minutes: -Pslow=true */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @Config(sdk = [36], application = PiApp::class, qualifiers = "w444dp-h957dp-port-450dpi")
-class ProductQualityTest(private val page: String, private val open: Boolean) {
+abstract class QualityRobot(private val page: String, private val open: Boolean) {
     @get:Rule val rule = createComposeRule()
     private val app get() = RuntimeEnvironment.getApplication() as PiApp
     private lateinit var mac: FakeMac
@@ -67,10 +69,15 @@ class ProductQualityTest(private val page: String, private val open: Boolean) {
 
     private val zone = ZoneId.systemDefault()
     private val today = LocalDate.now(zone)
+    /** The times that are shown stay the same however long the robot takes. */
+    private val began = System.currentTimeMillis()
     private fun at(day: Int, hour: Int) = today.plusDays(day.toLong()).atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
     private val events = listOf(DayEvent("e1", "Vendor call", at(0, 13), at(0, 14), about = "Vendor call, 1 pm to 2 pm."), DayEvent("e2", "Dentist", at(1, 10), at(1, 11), about = "Dentist, 10 am to 11 am."))
     private fun fill() {
         val now = System.currentTimeMillis()
+        // Every job on Now exists: the service sees to that.
+        mac.control.always = sampleAlways(began).let { it.copy(jobs = it.jobs + Standing("d", "Compare three filter wheels", "scout", "Compare three filter wheels.", Plan("request"), "When you ask", true, null, "ask")) }
+        mac.control.engine = sampleEngine(began)
         mac.put(needs("a", item("i1", "Wednesday works for me."), why = "Priya asked which evening suits you.", at = now - 2_000))
         mac.put(needs("b", item("i2", "milk", "list.add", "Add to shopping", "Add"), item("i3", "Friday works.", title = "Write to Sam?"), at = now - 1_000))
         mac.put(Entry("news:keeper:parcel", section = "underway", role = "keeper", title = "Your parcel is two stops away", progress = .8f, at = now))
@@ -187,7 +194,7 @@ class ProductQualityTest(private val page: String, private val open: Boolean) {
     }
 
     companion object {
-        private val PAGES = linkedMapOf<String, ProductQualityTest.() -> Unit>(
+        private val PAGES = linkedMapOf<String, QualityRobot.() -> Unit>(
             "now" to {},
             "card" to { tap("Send this reply to Priya?") },
             "two things" to { if (!open) tap("Show"); tap("2 things to check") },
@@ -204,8 +211,9 @@ class ProductQualityTest(private val page: String, private val open: Boolean) {
             "red screen" to { tap("Ask or open anything"); write("telescope"); rule.onAllNodes(hasText("red", substring = true, ignoreCase = true) and hasClickAction()).onFirst().performClick() },
             "roles" to { tap("Settings"); see("One Pi, three roles"); see("1 standing job") },
             "engine" to { tap("Settings"); tap("Engine"); see("Your Mac is ready") },
-            "tools" to { tap("Settings"); tap("Tools"); see("House") },
-            "one tool" to { tap("Settings"); tap("Tools"); tap("House"); see("Look") },
+            "tools" to { tap("Settings"); tap("Tools"); see("Asks to use the house") },
+            // On an open phone "House" is also a page beside this one, so the list has to be there first.
+            "one tool" to { tap("Settings"); tap("Tools"); see("Asks to use the house"); tap("House"); see("Look") },
             "skills" to { tap("Settings"); tap("Skills") },
             "always" to { tap("Settings"); tap("Always on"); see("Dew heater when it stays clear") },
             "job" to { tap("Settings"); tap("Always on"); tap("Morning brief"); see("What Pi may do alone") },
@@ -213,7 +221,18 @@ class ProductQualityTest(private val page: String, private val open: Boolean) {
             "teach" to { tap("Settings"); tap("Teach it something new") },
             "this phone" to { tap("Settings"); tap("This phone"); see("Quiet hours"); see("Send mail") },
         )
-        @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0} open={1}")
-        fun all() = PAGES.keys.flatMap { listOf(arrayOf<Any>(it, false), arrayOf<Any>(it, true)) }
+        fun closed() = PAGES.keys.map { arrayOf<Any>(it, false) }
+        fun open(half: Int) = PAGES.keys.chunked((PAGES.size + 1) / 2)[half].map { arrayOf<Any>(it, true) }
     }
+}
+
+// Three classes, so that three workers share the minutes this takes. Together: every page, closed and open.
+class ProductQualityTest(page: String, open: Boolean) : QualityRobot(page, open) {
+    companion object { @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0} open={1}") fun all() = closed() }
+}
+class ProductQualityOpenTest(page: String, open: Boolean) : QualityRobot(page, open) {
+    companion object { @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0} open={1}") fun all() = open(0) }
+}
+class ProductQualityOpenToo(page: String, open: Boolean) : QualityRobot(page, open) {
+    companion object { @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0} open={1}") fun all() = open(1) }
 }

@@ -94,7 +94,7 @@ class PairingTest {
         try {
             start()
             see("From the first Mac.")
-            kotlinx.coroutines.runBlocking { app.parts.mac.pair(second.link()) }
+            finish("pairing") { app.parts.mac.pair(second.link()) }
             second.put(needs("b", item("i2", "From the second Mac.")))
             see("From the second Mac.")
             assertEquals("nothing of the first is left", 0, rule.onAllNodesWithText("From the first Mac.").fetchSemanticsNodes().size)
@@ -138,10 +138,10 @@ class PairingTest {
 
     @Test fun `only safe addresses are used`() {
         start()
-        until("an answer") { (kotlinx.coroutines.runBlocking { app.parts.mac.pair("pilauncher://pair?u=http%3A%2F%2Fevil.example&c=x") } as com.ryderdavid.pilauncher.pi.Pairing.Failed).why.contains("isn't safe") }
-        until("an answer") { (kotlinx.coroutines.runBlocking { app.parts.mac.pair("https://example.com") } as com.ryderdavid.pilauncher.pi.Pairing.Failed).why.contains("isn't a code") }
+        until("an answer") { (finish("pairing") { app.parts.mac.pair("pilauncher://pair?u=http%3A%2F%2Fevil.example&c=x") } as com.ryderdavid.pilauncher.pi.Pairing.Failed).why.contains("isn't safe") }
+        until("an answer") { (finish("pairing") { app.parts.mac.pair("https://example.com") } as com.ryderdavid.pilauncher.pi.Pairing.Failed).why.contains("isn't a code") }
         for (odd in listOf("pilauncher:x", "mailto:a@b.example", "pilauncher://pair?u=https%3A%2F%2F&c=x", "pilauncher://pair?u=https%3A%2F%2Fa%20b&c=x", "", "\u0000"))
-            until("an answer") { kotlinx.coroutines.runBlocking { app.parts.mac.pair(odd) } is com.ryderdavid.pilauncher.pi.Pairing.Failed }
+            until("an answer") { finish("pairing") { app.parts.mac.pair(odd) } is com.ryderdavid.pilauncher.pi.Pairing.Failed }
         // Any app may send the phone such a link.
         for (odd in listOf("pilauncher:x", "pilauncher://elsewhere?u=x")) { start(Intent(Intent.ACTION_VIEW, Uri.parse(odd))); see("Connect Pi") }
     }

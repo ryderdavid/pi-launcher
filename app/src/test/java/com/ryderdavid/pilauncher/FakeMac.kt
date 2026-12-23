@@ -15,6 +15,7 @@ import com.ryderdavid.pilauncher.pi.NoFingerprint
 import com.ryderdavid.pilauncher.pi.ProofKey
 import com.ryderdavid.pilauncher.pi.Settings
 import com.ryderdavid.pilauncher.pi.wire
+import kotlinx.coroutines.async
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -319,6 +320,12 @@ fun until(what: String, ms: Long = 40_000, check: () -> Boolean) {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
         Thread.sleep(5)
     }
+}
+/** Does [work] the way the app does: the main thread goes on meanwhile. Blocking it can wait forever for something that needs it. */
+fun <T> finish(what: String, work: suspend () -> T): T {
+    val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).async { runCatching { work() } }
+    until(what) { job.isCompleted }
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class) return job.getCompleted().getOrThrow()
 }
 fun passTime(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 

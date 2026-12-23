@@ -104,3 +104,5 @@ One line each: what, why, how to change it.
 - **A scene or script that was changed after you were asked doesn't run on the old yes.** Pi reads what a script does: if it opens or unlocks something, it needs your finger. If that can't be seen, the card says so.
 - **A reply shows the subject it will really have**, and a subject on the card is the one that is sent.
 - **Taking a phone off ends what it still has open at once.**
+- **The result of a removed job stays on Now** as an ordinary answer, without the button to its settings. Putting the job back brings the button back.
+- **The service can be newer than the app.** A fix that needs no new app gets its own tag, such as `service-1.0.0-2`, and nothing has to be installed on the phone.

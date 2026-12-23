@@ -14,7 +14,13 @@ export class MailWorld extends World {
     super(createSandbox(), model);
     this.post = post;
   }
+  /** Without a morning brief that starts by itself: whether seven o'clock passes during a test depends on when it is run. */
   static async open(config: Partial<ConfigInput> = {}, options: Partial<Options> = {}): Promise<MailWorld> {
+    const world = await MailWorld.withBrief(config, options);
+    world.service.core.db.run("UPDATE jobs SET enabled=0, next_due=NULL");
+    return world;
+  }
+  static async withBrief(config: Partial<ConfigInput> = {}, options: Partial<Options> = {}): Promise<MailWorld> {
     const post = await new MailServer().start();
     const world = new MailWorld(post, await new ModelServer().start());
     await world.start({ fastmailUrl: post.url, ...config }, { keys: { openrouter: "k1", anthropic: "k2", fastmail: "mail-key" }, ...options });

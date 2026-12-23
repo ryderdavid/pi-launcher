@@ -6,7 +6,7 @@ import { propose, until } from "./world.ts";
 describe("brief", () => {
   let world: MailWorld;
   beforeEach(async () => {
-    world = await MailWorld.open();
+    world = await MailWorld.withBrief();
     // Half past six in the morning, whenever this is run.
     const time = new Date().toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" }).split(":").map(Number) as [number, number];
     world.offset = (24 * 60 - (time[0] * 60 + time[1]) + 6 * 60 + 30) * 60_000;
