@@ -58,10 +58,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       for (const card of await call("GET", "/v1/approvals")) for (const item of card.items) if (item.status === "unknown") { settled++; await call("POST", `/v1/items/${item.id}/settle`, { answer: sent().includes(item.args.text) ? "happened" : "didnt" }); }
       say({ settled });
     }
-    // A job that was cut off waits for a tap on "Carry on".
+    // A job that was cut off stands on Now with "Carry on". The owner taps it, once each.
     else if (command === "carry") {
       let carried = 0;
-      for (const e of (await call("GET", "/v1/feed")).entries) if (e.run && e.section === "needs") { const run = await call("GET", `/v1/runs/${e.run}`); if (run.status === "interrupted") { carried++; await call("POST", `/v1/runs/${run.id}/continue`); } }
+      for (const { run } of (await call("GET", "/v1/feed")).entries) if (run?.status === "interrupted" && run.canContinue) { carried++; await call("POST", `/v1/runs/${run.id}/continue`); }
       say({ carried });
     }
     else if (command === "quit") { closing = true; child.kill("SIGKILL"); await model.stop(); sandbox.cleanup(); process.exit(0); }

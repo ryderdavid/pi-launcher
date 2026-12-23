@@ -30,7 +30,7 @@ class Mac:
         return answer
     def link(self): return self.say("link")["link"]
 
-mac = Mac(); count = 0; yes = set(); no = set(); answered = 0; lost = []; stuck = []; kills = 0; losses = 0; away = threading.Event(); over = threading.Event()
+mac = Mac(); count = 0; yes = set(); no = set(); answered = 0; lost = []; stuck = []; kills = 0; losses = 0; carried = 0; away = threading.Event(); over = threading.Event()
 def log(*words): print(time.strftime("%H:%M:%S"), *words, flush=True)
 
 def trouble():
@@ -48,7 +48,8 @@ def number():
     global count; count += 1; return 1000 + count
 def calm():
     """What the owner does when something was cut off: carry on, and say whether it happened."""
-    try: mac.say("carry"); mac.say("settle")
+    global carried
+    try: carried += mac.say("carry")["carried"]; mac.say("settle")
     except j.Failed as why: log("calm:", why)
 def shows(words, seconds):
     end = time.time() + seconds; tried = 0
@@ -127,7 +128,7 @@ try:
     if wrong: bad.append(f"done after a no: {wrong}")
     if lost: bad.append(f"answers that never came: {lost}")
     if stuck: bad.append(f"cards that never came: {stuck}")
-    log(f"{minutes:g} minutes, {steps} steps, {kills} kills of the service, {losses} times without a connection, {answered} of {answered + len(lost)} questions answered, {len(yes)} yes and {len(no)} no, {len(sent)} done, {restarts} restarts of the app, memory {first} MB to {memory()} MB, at most {most} MB")
+    log(f"{minutes:g} minutes, {steps} steps, {kills} kills of the service, {losses} times without a connection, {carried} jobs cut off and carried on, {answered} of {answered + len(lost)} questions answered, {len(yes)} yes and {len(no)} no, {len(sent)} done, {restarts} restarts of the app, memory {first} MB to {memory()} MB, at most {most} MB")
     log("OK" if not bad else f"FAILED: {bad}")
 except Exception as why:
     bad.append(f"{type(why).__name__}: {why}"); log("FAILED", bad)
