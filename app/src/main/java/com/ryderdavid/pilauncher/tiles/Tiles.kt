@@ -1,0 +1,122 @@
+package com.ryderdavid.pilauncher.tiles
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.location.LocationRequest
+import android.os.CancellationSignal
+import androidx.compose.runtime.Immutable
+import com.ryderdavid.pilauncher.apps.Apps
+import com.ryderdavid.pilauncher.apps.Search
+import com.ryderdavid.pilauncher.pi.House
+import com.ryderdavid.pilauncher.pi.Kind
+import com.ryderdavid.pilauncher.pi.wire
+import dev.omalauncher.widgets.lang.Value
+import dev.omalauncher.widgets.lang.num
+import dev.omalauncher.widgets.lang.text
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import java.io.File
+import java.util.UUID
+import kotlin.coroutines.resume
+
+/** A tile the owner keeps. The phone has the whole of it, so it works without the Mac. */
+@Immutable @Serializable
+data class KeptTile(val id: String, val name: String, val text: String)
+
+/** The owner's tiles, each in a file of its own, and the ones at work now. */
+class Tiles(private val context: Context, private val folder: File, val feeds: Feeds) {
+    private val kept = MutableStateFlow(folder.listFiles { f -> f.name.endsWith(END) }.orEmpty().mapNotNull { runCatching { wire.decodeFromString<KeptTile>(it.readText()) }.getOrNull() }.associateBy { it.id })
+    val all: StateFlow<Map<String, KeptTile>> = kept
+    private val live = HashMap<String, LiveTile>()
+
+    fun keep(name: String, text: String, id: String = "t-${UUID.randomUUID()}"): KeptTile = KeptTile(id, name, text).also { tile ->
+        folder.mkdirs()
+        val part = File(folder, "$id.part"); part.writeText(wire.encodeToString(tile)); part.renameTo(File(folder, id + END))
+        kept.update { it + (id to tile) }
+    }
+    fun forget(id: String) { File(folder, id + END).delete(); live.remove(id); kept.update { it - id } }
+
+    /** The same one for as long as its text is the same, so what the owner tapped open stays open. */
+    fun live(tile: KeptTile): LiveTile = live[tile.id]?.takeIf { it.text == tile.text } ?: LiveTile(tile.text, feeds::follow).also { live[tile.id] = it }
+
+    /** Those that come with the app. */
+    fun ready(): List<KeptTile> = runCatching { context.assets.list("tiles").orEmpty().filter { it.endsWith(".tile") }.map { file -> KeptTile(file, file.removeSuffix(".tile").replaceFirstChar(Char::uppercase), context.assets.open("tiles/$file").reader().use { it.readText() }) } }.getOrDefault(emptyList())
+
+    private companion object { const val END = ".json" }
+}
+
+/** Does at once what a tap in a tile asks. Where the rest of the app asks for a fingerprint it does here too, because it is the same code. */
+class Doer(
+    private val scope: CoroutineScope, private val apps: Apps, private val house: House, private val refresh: () -> Unit,
+    private val link: (String) -> Unit, private val call: (String) -> Unit, private val job: (String) -> Unit, private val ask: (String) -> Unit, private val say: (String) -> Unit,
+) {
+    fun perform(acts: List<Act>) = acts.forEach { act ->
+        fun word(i: Int): String = act.args.getOrNull(i)?.takeIf { it != dev.omalauncher.widgets.lang.Null }?.text().orEmpty()
+        when (act.name) {
+            "open" -> {
+                val all = apps.all.value
+                val app = all.firstOrNull { it.packageName == word(0) } ?: all.firstOrNull { it.name.equals(word(0), true) } ?: Search.find(all, word(0), { it.name }, { 0.0 }).firstOrNull()
+                if (app == null || !apps.open(app)) say("There is no app called ${word(0)} on this phone.")
+            }
+            "link" -> link(word(0)); "call" -> call(word(0)); "job" -> job(word(0)); "ask" -> ask(word(0)); "refresh" -> refresh()
+            "house" -> change(word(0), word(1).ifEmpty { "toggle" }, act.args.getOrNull(2))
+        }
+    }
+
+    private fun change(id: String, word: String, amount: Value?) {
+        val thing = house.now.value.shown(id) ?: return say(if (house.now.value.things.isEmpty()) "Your house isn't connected." else "$id isn't in your house.")
+        val lock = thing.kind == Kind.Lock; val shut = if (lock) thing.on else !thing.on
+        val way = if (word == "toggle") when (thing.kind) { Kind.Lock, Kind.Door, Kind.Blind -> if (shut) "open" else "close"; Kind.Scene, Kind.Script -> "run"; else -> if (thing.on) "off" else "on" } else word
+        when (thing.kind) {
+            Kind.Light, Kind.Switch, Kind.Fan -> when {
+                way == "on" || way == "off" -> return house.flip(thing, way == "on")
+                way == "dim" && thing.kind == Kind.Light -> amount?.num()?.takeIf { it.isFinite() }?.let { return house.dim(thing, it.toInt()) }
+            }
+            Kind.Lock, Kind.Door -> if (way == "open") { scope.launch { house.open(thing) }; return } else if (way == "close") return house.shut(thing)
+            Kind.Blind -> if (way == "open" || way == "close") return house.blind(thing, way == "open")
+            Kind.Scene, Kind.Script -> if (way == "run" || way == "on") return house.run(thing)
+            Kind.Heat -> if (way == "heat") amount?.num()?.takeIf { it.isFinite() }?.let { return house.heat(thing, it) }
+            Kind.Sensor -> {}
+        }
+        say("${thing.name} can't do that.")
+    }
+}
+
+/** Where the phone is, roughly. It is asked only while a tile that shows the sky is on screen. */
+class PhoneWhereabouts(private val context: Context) : Whereabouts {
+    private val manager = context.getSystemService(LocationManager::class.java)
+    override val allowed get() = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    @SuppressLint("MissingPermission")
+    override suspend fun now(): Pair<Double, Double>? = withContext(Dispatchers.IO) {
+        if (!allowed || manager == null) return@withContext null
+        fun near(it: Location) = it.latitude to it.longitude
+        runCatching {
+            val known = manager.getProviders(true)
+            val last = known.mapNotNull { manager.getLastKnownLocation(it) }.maxByOrNull { it.time }
+            if (last != null && System.currentTimeMillis() - last.time < FRESH) return@runCatching near(last)
+            val from = listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).firstOrNull { it in known } ?: return@runCatching last?.let(::near)
+            val fresh = withTimeoutOrNull(12_000) {
+                suspendCancellableCoroutine<Location?> { waiting ->
+                    val stop = CancellationSignal(); waiting.invokeOnCancellation { stop.cancel() }
+                    manager.getCurrentLocation(from, LocationRequest.Builder(0).setQuality(LocationRequest.QUALITY_LOW_POWER).build(), stop, context.mainExecutor) { waiting.resume(it) }
+                }
+            }
+            (fresh ?: last)?.let(::near)
+        }.getOrNull()
+    }
+    private companion object { const val FRESH = 30 * 60_000L }
+}

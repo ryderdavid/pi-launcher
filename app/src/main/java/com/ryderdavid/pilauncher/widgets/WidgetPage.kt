@@ -129,7 +129,7 @@ private fun Modifier.held(act: () -> Unit) = composed {
 }
 
 /** What it is called, for the sheet and for a screen reader. */
-fun nameOf(widget: Widget, answer: KeptAnswer?): String = widget.app?.name ?: widget.thing?.name ?: answer?.title ?: widget.answer?.question ?: "Pi's answer"
+fun nameOf(widget: Widget, answer: KeptAnswer?): String = widget.app?.name ?: widget.thing?.name ?: widget.tile?.name ?: answer?.title ?: widget.answer?.question ?: "Pi's answer"
 
 /** Two small ones that follow each other share a row. */
 fun rowsOf(list: List<Widget>, across: Boolean): List<List<Widget>> {
@@ -139,7 +139,7 @@ fun rowsOf(list: List<Widget>, across: Boolean): List<List<Widget>> {
 }
 
 @Composable
-fun ColumnScope.WidgetBoard(list: List<Widget>, answers: Map<String, KeptAnswer>, house: HouseNow, time: Long, clock: (Long) -> String, act: WidgetActions, houseAct: HouseActions, /** Draws another app's widget. */ app: @Composable (Widget, Modifier) -> Unit, isGone: (Widget) -> Boolean) {
+fun ColumnScope.WidgetBoard(list: List<Widget>, answers: Map<String, KeptAnswer>, house: HouseNow, time: Long, clock: (Long) -> String, act: WidgetActions, houseAct: HouseActions, /** Draws another app's widget. */ app: @Composable (Widget, Modifier) -> Unit, isGone: (Widget) -> Boolean, /** Draws a tile. */ tile: @Composable (Widget, Modifier) -> Unit = { _, _ -> }) {
     val across = LocalDensity.current.fontScale <= 1.4f
     rowsOf(list, across).forEach { row ->
         key(row[0].key) {
@@ -147,10 +147,11 @@ fun ColumnScope.WidgetBoard(list: List<Widget>, answers: Map<String, KeptAnswer>
                 row.forEach { widget ->
                     key(widget.key) {
                         val name = nameOf(widget, answers[widget.key])
-                        Box(Modifier.weight(1f).then(if (across && widget.size == Size.Small) Modifier.fillMaxHeight() else Modifier).held { act.hold(widget) }.semantics { contentDescription = "Widget: $name"; customActions = listOf(CustomAccessibilityAction("Change this widget") { act.hold(widget); true }) }) {
+                        Box(Modifier.weight(1f).then(if (across && widget.size == Size.Small) Modifier.fillMaxHeight() else Modifier).held { act.hold(widget) }.then(if (widget.tile != null) Modifier else Modifier.semantics { contentDescription = "Widget: $name"; customActions = listOf(CustomAccessibilityAction("Change this widget") { act.hold(widget); true }) })) {
                             when {
                                 widget.app != null && isGone(widget) -> GonePlace("${widget.app.name} is no longer on this phone.", { act.choose(widget) }, { act.remove(widget) })
                                 widget.app != null -> app(widget, Modifier.fillMaxWidth().height(if (widget.size == Size.Large) 360.dp else 170.dp).clip(RoundedCornerShape(28.dp)))
+                                widget.tile != null -> tile(widget, if (across && widget.size == Size.Small) Modifier.fillMaxHeight() else Modifier)
                                 widget.thing != null -> ThingWidget(widget, widget.thing, house, clock, act, houseAct)
                                 else -> AnswerWidget(widget, answers[widget.key], name, time, act)
                             }

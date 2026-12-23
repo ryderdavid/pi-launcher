@@ -79,7 +79,8 @@ tile "Sky" {
         }
       }
       Row {
-        justify: spaceBetween
+        // With large text the days go on in a second line.
+        justify: spaceBetween; wrap: true
         for d in sky.days.drop(1).take(5) {
           Column {
             align: center; gap: 2

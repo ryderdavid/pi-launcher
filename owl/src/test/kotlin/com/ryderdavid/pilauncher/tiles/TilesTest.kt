@@ -91,9 +91,9 @@ class TilesTest {
     @Test fun `components, loops and places`() {
         val tile = tile("let k = 2\ncomponent Pair(a, b = k * 5) { Text { text: \"\${a}:\${b}\" } }\nRow { for x in [1, 5] { Pair { a: x; weight: 1 } }\nPair { a: 7; b: 9 } }\nText { text: \"\${tileSize} \${tileWidth}\" }")
         val picture = tile.work(place)
-        assertEquals(listOf("1:10", "5:10", "7:9", "large 340"), words(picture.parts))
+        assertEquals(listOf("1:10", "5:10", "7:9", "large 308"), words(picture.parts))
         assertEquals(listOf("Box", "Box", "Text"), picture.parts[0].parts.map { it.kind })
-        assertEquals("the same tile in another place", "small 160", words(tile.work(place.copy(width = 160.0, size = "small")).parts).last())
+        assertEquals("the same tile in another place", "small 128", words(tile.work(place.copy(width = 160.0, size = "small")).parts).last())
     }
 
     @Test fun `an address waits until all of it is known`() {

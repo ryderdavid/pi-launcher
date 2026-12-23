@@ -178,6 +178,11 @@ import com.ryderdavid.pilauncher.widgets.ChangeActions
 import com.ryderdavid.pilauncher.widgets.ChangeSheet
 import com.ryderdavid.pilauncher.widgets.OfferLook
 import com.ryderdavid.pilauncher.widgets.Offers
+import com.ryderdavid.pilauncher.tiles.Doer
+import com.ryderdavid.pilauncher.tiles.KeptTile
+import com.ryderdavid.pilauncher.tiles.TileHost
+import com.ryderdavid.pilauncher.widgets.Size
+import com.ryderdavid.pilauncher.widgets.TilePlace
 import com.ryderdavid.pilauncher.widgets.WidgetActions
 import com.ryderdavid.pilauncher.widgets.WidgetBoard
 import com.ryderdavid.pilauncher.widgets.Widgets
@@ -464,10 +469,23 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     LaunchedEffect(homePresses) { if (homePresses > 0) houseScroll.scrollTo(0) }
     // One that was added here goes at the end, so that is where to look. The page is there before it has slid in, and then nothing moves under a finger. One from another phone moves nothing.
     LaunchedEffect(justAdded, atHouse) { if (atHouse && justAdded) { repeat(3) { withFrameNanos {} }; houseScroll.scrollTo(houseScroll.maxValue); justAdded = false } }
+    // Where the phone is, for the sky. After a no for good, only Android's own page can change it.
+    val where = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes -> if (yes) parts.tiles.feeds.refresh() else if (context is android.app.Activity && !context.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)) context.startActivity(appSettings(context)) }
+    var calling by rememberSaveable { mutableStateOf<String?>(null) }
+    val dial = { number: String, may: Boolean -> outsideCall(context, number, may) || run { mac.notice(Notice("This phone can't make calls.")); false } }
+    val calls = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes -> calling?.let { dial(it, yes) }; calling = null }
+    val doer = remember(parts) {
+        Doer(parts.scope, parts.apps, parts.house, parts.tiles.feeds::refresh, { if (addressIn(it) != null) openPage(it) else outside(Uri.parse(it)) },
+            { number -> if (context.checkSelfPermission(Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED) dial(number, true) else { calling = number; calls.launch(Manifest.permission.CALL_PHONE) } },
+            parts.control::runNamed, { askDesk(it) }, { mac.notice(Notice(it)) })
+    }
+    val allow = { kind: dev.omalauncher.widgets.lang.SourceKind -> if (kind == dev.omalauncher.widgets.lang.SourceKind.SKY) where.launch(Manifest.permission.ACCESS_COARSE_LOCATION) else go(CONNECT) }
+    val tiles by parts.tiles.all.collectAsStateWithLifecycle()
+    val aTile: @Composable (KeptTile, Size, Modifier, (() -> Unit)?) -> Unit = { tile, size, modifier, change -> TileHost(tile.name, remember(tile) { parts.tiles.live(tile) }, size, modifier, parts.tiles.feeds::picture, clockOf, doer::perform, allow, change) }
     val homeList: @Composable () -> Unit = {
         HouseSide(mainAct, strip, scroll = houseScroll) {
             HouseList(house, evening, minute.time, clockOf, houseAct, empty = board.isEmpty()) {
-                WidgetBoard(board, answers, house, minute.time, clockOf, widgetAct, houseAct, { w, modifier -> key(appsNow) { widgets.info(w.app!!.id)?.let { AppWidget(widgets, w.app.id, it, w.size, modifier) } } }) { w -> appsNow; widgets.info(w.app!!.id) == null }
+                WidgetBoard(board, answers, house, minute.time, clockOf, widgetAct, houseAct, { w, modifier -> key(appsNow) { widgets.info(w.app!!.id)?.let { AppWidget(widgets, w.app.id, it, w.size, modifier) } } }, { w -> appsNow; widgets.info(w.app!!.id) == null }) { w, modifier -> tiles[w.tile!!.id]?.let { aTile(it, w.size, modifier) { holding = w.key } } }
             }
         }
     }
@@ -475,7 +493,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val adding: @Composable (String?) -> Unit = { instead ->
         val offers by produceState<List<Offers>?>(null, appsNow) { value = widgets.offers() }
         val done = { justAdded = instead == null; path = listOf(MAIN, HOUSE) }
-        AddPage(house, offers, mac.paired != null, clockOf, AddActions({ thing, size -> widgets.add(thing, size, instead); done() }, { offer, size -> widgets.add(offer, size, instead, permission::launch, done) }, { words, size -> widgets.ask(words, size, instead); done() }, widgetAct), back) { offer, modifier -> OfferLook(widgets, offer, modifier) }
+        AddPage(house, offers, mac.paired != null, clockOf, AddActions({ thing, size -> widgets.add(thing, size, instead); done() }, { offer, size -> widgets.add(offer, size, instead, permission::launch, done) }, { words, size -> widgets.ask(words, size, instead); done() }, { tile, size -> parts.tiles.keep(tile.name, tile.text).let { widgets.add(TilePlace(it.id, it.name), size, instead) }; done() }, widgetAct), back, remember { parts.tiles.ready() }, { tile, size, modifier -> aTile(tile, size, modifier, null) }) { offer, modifier -> OfferLook(widgets, offer, modifier) }
     }
     val later: @Composable (Boolean) -> Unit = { beside -> Tonight(house, evening, minute.time, clockOf, houseAct, close = if (beside) null else back) { if (!beside) strip(Modifier.padding(top = 8.dp)) } }
 
@@ -877,3 +895,6 @@ private fun firstDock(packages: android.content.pm.PackageManager, apps: List<Ap
     val name = packages.resolveActivity(wanted, 0)?.activityInfo?.packageName
     apps.firstOrNull { it.packageName == name && !it.work }
 }.distinct().take(Habits.DOCK_SIZE)
+
+/** Calls, or opens the dialler with the number when this app may not call by itself. */
+private fun outsideCall(context: android.content.Context, number: String, may: Boolean): Boolean = runCatching { context.startActivity(Intent(if (may) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess

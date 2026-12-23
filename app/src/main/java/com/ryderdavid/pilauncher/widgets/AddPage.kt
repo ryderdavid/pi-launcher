@@ -47,6 +47,7 @@ import com.ryderdavid.pilauncher.house.HouseActions
 import com.ryderdavid.pilauncher.pi.HouseNow
 import com.ryderdavid.pilauncher.pi.Kind
 import com.ryderdavid.pilauncher.pi.Thing
+import com.ryderdavid.pilauncher.tiles.KeptTile
 import com.ryderdavid.pilauncher.ui.Glyph
 import com.ryderdavid.pilauncher.ui.Ink
 import com.ryderdavid.pilauncher.ui.Look
@@ -58,10 +59,10 @@ import com.ryderdavid.pilauncher.ui.Type
 import com.ryderdavid.pilauncher.ui.WriteBox
 import kotlinx.coroutines.launch
 
-private enum class From(val title: String) { House("House"), Apps("Apps"), Pi("Ask Pi") }
+private enum class From(val title: String) { House("House"), Apps("Apps"), Tiles("Tiles"), Pi("Ask Pi") }
 
 @Immutable
-class AddActions(val thing: (ThingPlace, Size) -> Unit = { _, _ -> }, val app: (Offer, Size) -> Unit = { _, _ -> }, val ask: (String, Size) -> Unit = { _, _ -> }, /** How a thing was over the last day. */ val widget: WidgetActions = WidgetActions())
+class AddActions(val thing: (ThingPlace, Size) -> Unit = { _, _ -> }, val app: (Offer, Size) -> Unit = { _, _ -> }, val ask: (String, Size) -> Unit = { _, _ -> }, val tile: (KeptTile, Size) -> Unit = { _, _ -> }, /** How a thing was over the last day. */ val widget: WidgetActions = WidgetActions())
 
 /** What can be put on the page from the house. A group or a plain fact about the house itself is left out. */
 fun choices(house: HouseNow): List<Thing> = house.things.values.filter { it.answers && !it.group }.sortedWith(compareBy({ ORDER.indexOf(it.kind) }, { it.name }))
@@ -69,10 +70,10 @@ private val ORDER = listOf(Kind.Light, Kind.Heat, Kind.Lock, Kind.Door, Kind.Bli
 
 /** Choosing a new widget, with a look at it above. [offers] is null while the phone's apps are being asked. */
 @Composable
-fun AddPage(house: HouseNow, offers: List<Offers>?, mac: Boolean, clock: (Long) -> String, act: AddActions, close: () -> Unit, /** Another app's widget as it will look. */ look: @Composable (Offer, Modifier) -> Unit) {
+fun AddPage(house: HouseNow, offers: List<Offers>?, mac: Boolean, clock: (Long) -> String, act: AddActions, close: () -> Unit, /** Tiles that come with the app. */ tiles: List<KeptTile> = emptyList(), /** A tile at work, as it will look. */ tileLook: @Composable (KeptTile, Size, Modifier) -> Unit = { _, _, _ -> }, /** Another app's widget as it will look. */ look: @Composable (Offer, Modifier) -> Unit) {
     PageBack(onBack = close)
     val things = remember(house.things) { choices(house) }
-    val sources = From.entries.filter { it == From.Apps || it == From.House && things.isNotEmpty() || it == From.Pi && mac }
+    val sources = From.entries.filter { it == From.Apps || it == From.House && things.isNotEmpty() || it == From.Tiles && tiles.isNotEmpty() || it == From.Pi && mac }
     var from by rememberSaveable { mutableStateOf(sources.first()) }
     if (from !in sources) from = sources.first()
     var size by rememberSaveable { mutableStateOf(Size.Small) }
@@ -82,14 +83,16 @@ fun AddPage(house: HouseNow, offers: List<Offers>?, mac: Boolean, clock: (Long) 
     var words by rememberSaveable { mutableStateOf("") }
     var find by rememberSaveable { mutableStateOf("") }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    var tileId by rememberSaveable { mutableStateOf<String?>(null) }
+    val tile = tiles.firstOrNull { it.id == tileId } ?: tiles.singleOrNull()
     val thing = things.firstOrNull { it.id == thingId }
     val offer = offers?.firstNotNullOfOrNull { app -> app.list.firstOrNull { it.key == offerKey } }
-    val ready = when (from) { From.House -> thing != null; From.Apps -> offer != null; From.Pi -> words.isNotBlank() }
+    val ready = when (from) { From.House -> thing != null; From.Apps -> offer != null; From.Tiles -> tile != null; From.Pi -> words.isNotBlank() }
     // What was picked shows at the top, with what can be set about it.
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val up = { scope.launch { list.animateScrollToItem(0) }; Unit }
-    val add = { when (from) { From.House -> act.thing(ThingPlace(thing!!.id, thing.name, face), size); From.Apps -> act.app(offer!!, size); From.Pi -> act.ask(words, size) } }
+    val add = { when (from) { From.House -> act.thing(ThingPlace(thing!!.id, thing.name, face), size); From.Apps -> act.app(offer!!, size); From.Tiles -> act.tile(tile!!, size); From.Pi -> act.ask(words, size) } }
 
     Column(Modifier.fillMaxSize().background(Pi.colors.page).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
@@ -103,6 +106,7 @@ fun AddPage(house: HouseNow, offers: List<Offers>?, mac: Boolean, clock: (Long) 
                                 // It only shows how it will look. Nothing in the house moves from here.
                                 from == From.House && thing != null -> Box(wide.clearAndSetSemantics { }) { ShowThing(thing, face, size, house, clock, act.widget, HouseActions()); Box(Modifier.matchParentSize().clickable(enabled = false) {}) }
                                 from == From.Apps && offer != null -> look(offer, wide)
+                                from == From.Tiles && tile != null -> tileLook(tile, size, wide)
                                 from == From.Pi -> Column(wide.clip(RoundedCornerShape(28.dp)).background(Pi.colors.card).padding(16.dp), Arrangement.spacedBy(6.dp)) {
                                     Text(words.ifBlank { "What you'd like to keep an eye on" }, style = Type.row, color = if (words.isBlank()) Pi.colors.soft else Pi.colors.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                     Text("Pi's answer shows here, and says how old it is.", style = Type.note, color = Pi.colors.soft)
@@ -114,13 +118,17 @@ fun AddPage(house: HouseNow, offers: List<Offers>?, mac: Boolean, clock: (Long) 
                 }
                 if (sources.size > 1) item("from") {
                     // An answer is a sentence or two, so it starts with room for them.
-                    Picks("From", sources.map { it to it.title }, from) { if (it == From.Pi && size == Size.Small) size = Size.Wide; from = it }
+                    Picks("From", sources.map { it to it.title }, from) { if (it == From.Pi && size == Size.Small) size = Size.Wide; if (it == From.Tiles) size = Size.Large; from = it }
                 }
                 if (from == From.Pi) {
                     item("words") { WriteBox("What should it show?", words, { words = it }, hint = "Such as: how clear is it tonight?", long = true) }
                     item("how") { Text("Pi works it out again while you use it, about once an hour, or once a day when it searches the web. It can only look, never do.", style = Type.note, color = Pi.colors.soft) }
                 }
                 if (from != From.Apps || offer != null) item("size") { Picks("Size", SIZES, size) { size = it } }
+                if (from == From.Tiles && tiles.size > 1) items(tiles, key = { "tile:${it.id}" }) { one ->
+                    val on = one.id == tile?.id
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (on) Pi.colors.button else Pi.colors.tile).selectable(on, role = SemanticRole.RadioButton) { tileId = one.id; up() }.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp), Alignment.CenterStart) { Text(one.name, style = Type.row, color = if (on) Pi.colors.onButton else Pi.colors.text) }
+                }
                 if (from == From.House) {
                     val faces = thing?.let(::facesOf).orEmpty()
                     if (faces.size > 1) item("face") { Picks("As", faces, face) { face = it; if (it != Face.Switch) size = Size.Large } }

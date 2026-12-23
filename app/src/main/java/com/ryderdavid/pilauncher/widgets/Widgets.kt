@@ -40,11 +40,13 @@ import java.util.UUID
 /** How a thing in the house shows itself. */
 @Serializable enum class Face { Switch, Dial, Graph }
 
-/** One place on the owner's page. It holds one of three: another app's widget, a thing in the house, or an answer from Pi. */
+/** One place on the owner's page. It holds one of four: another app's widget, a thing in the house, an answer from Pi, or a tile. */
 @Immutable @Serializable
-data class Widget(val key: String, val size: Size, val app: AppPlace? = null, val thing: ThingPlace? = null, val answer: AnswerPlace? = null)
+data class Widget(val key: String, val size: Size, val app: AppPlace? = null, val thing: ThingPlace? = null, val answer: AnswerPlace? = null, val tile: TilePlace? = null)
 @Immutable @Serializable data class AppPlace(val id: Int, val provider: String, val name: String, /** Whose app it is, such as the work profile's. */ val user: Long = 0)
 @Immutable @Serializable data class ThingPlace(val id: String, val name: String, val face: Face = Face.Switch)
+/** The tile itself is kept by Tiles, under this id. */
+@Immutable @Serializable data class TilePlace(val id: String, val name: String)
 /** The answer itself comes from the Mac. Until that has heard of it, this holds what to tell it. */
 @Immutable @Serializable data class AnswerPlace(val question: String? = null, val chat: String? = null, val sent: Boolean = false)
 
@@ -59,7 +61,7 @@ data class KeptAnswer(val id: String, val title: String, val role: String = "des
 @Serializable private data class Gone(val widget: Widget, val index: Int, val at: Long)
 
 /** The owner's widgets. The list is kept apart from what the Mac says, so it is there without a Mac too. */
-class Widgets(private val context: Context, private val scope: CoroutineScope, private val store: Store, private val mac: Mac, private val screen: () -> Activity?, private val io: CoroutineDispatcher = Dispatchers.IO, private val time: () -> Long = System::currentTimeMillis) {
+class Widgets(private val context: Context, private val scope: CoroutineScope, private val store: Store, private val mac: Mac, private val screen: () -> Activity?, private val io: CoroutineDispatcher = Dispatchers.IO, private val time: () -> Long = System::currentTimeMillis, /** Forgets a tile that was taken away for good. */ private val dropTile: (String) -> Unit = {}) {
     private val saved = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
     private val list = MutableStateFlow(read<List<Widget>>("list").orEmpty())
     val all: StateFlow<List<Widget>> = list
@@ -95,6 +97,7 @@ class Widgets(private val context: Context, private val scope: CoroutineScope, p
         mac.notice(Notice("Added. Hold it to change or move it."))
     }
     fun add(thing: ThingPlace, size: Size, instead: String? = null) = put(Widget(newKey(), size, thing = thing), instead)
+    fun add(tile: TilePlace, size: Size, instead: String? = null) = put(Widget(newKey(), size, tile = tile), instead)
     fun ask(question: String, size: Size, instead: String? = null) = tellMac(Widget(newKey(), size, answer = AnswerPlace(question = question.trim())), instead)
     /** Keeps the last answer of a conversation. */
     fun keep(chat: String) = tellMac(Widget(newKey(), Size.Large, answer = AnswerPlace(chat = chat)), null)
@@ -168,6 +171,7 @@ class Widgets(private val context: Context, private val scope: CoroutineScope, p
         for (gone in leaving.filter { it.at + TAKE_BACK < time() }) {
             val (widget) = gone
             widget.app?.let { delete(it.id) }
+            widget.tile?.let { dropTile(it.id) }
             if (widget.answer?.sent == true) {
                 val said = mac.reach("DELETE", "/v1/widgets/${widget.key}")
                 if (said == null || said is Answer.Unreachable) continue

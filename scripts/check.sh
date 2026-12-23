@@ -1,6 +1,8 @@
 #!/bin/bash
 # The everyday check. Independent parts run side by side. Slow tests are in check-slow.sh.
 cd "$(dirname "$0")/.." || exit 1
+# The service locks Pi in with a limit that older versions of Node don't know. Every run would fail there, without saying why.
+node --permission --allow-net -e 0 2>/dev/null || { echo "This Node ($(node --version), $(command -v node)) is too old for the service. Put a newer one first in PATH." >&2; exit 1; }
 out=$PWD/.tmp/check; rm -rf "$out"; mkdir -p "$out"
 part() { local name=$1; shift; ( if "$@" >"$out/$name.log" 2>&1; then echo "ok    $name"; else echo "FAIL  $name (see $out/$name.log)"; touch "$out/$name.failed"; fi ) & }
 service_tests() { (cd service && node --disable-warning=ExperimentalWarning --test --test-timeout=180000 --test-concurrency=4 --test-reporter=junit --test-reporter-destination=$out/service.xml --test-reporter=spec --test-reporter-destination=stdout "test/**/*.test.ts"); }

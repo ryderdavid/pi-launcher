@@ -17,7 +17,7 @@ import dev.omalauncher.widgets.lang.text
 import dev.omalauncher.widgets.lang.textFields
 import dev.omalauncher.widgets.lang.textOrNull
 
-/** Where a tile stands, in dp, and the colours it gets there. */
+/** Where a tile stands, in dp, and the colours it gets there. Inside the tile, tileWidth and tileHeight are what its padding leaves. */
 data class Place(val width: Double, val height: Double, val size: String, val colors: Map<String, Int>)
 
 /** A tile worked out for one moment. It holds plain values only, so the screen draws it without working anything out. */
@@ -59,7 +59,7 @@ class Tile(val program: Program, limit: Int = LIMIT) {
         }
         override fun write(slot: Int, value: Value) { values[slot] = value; forget() }
         override fun theme(name: String) = place.colors[name]
-        override fun place(name: String): Value = when (name) { "tileWidth" -> Num(place.width); "tileHeight" -> Num(place.height); else -> Str(place.size) }
+        override fun place(name: String): Value = when (name) { "tileWidth" -> Num((place.width - 2 * program.padding).coerceAtLeast(0.0)); "tileHeight" -> Num((place.height - 2 * program.padding).coerceAtLeast(0.0)); else -> Str(place.size) }
         override fun act(name: String, args: List<Value>) { acts += Act(name, args) }
         override fun report(message: String) { fault = message }
     }

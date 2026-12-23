@@ -320,8 +320,8 @@ private val ready by lazy {
 private val PIXEL = java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 
 /** Parts for a phone that is connected to [mac], unless [links] says otherwise. */
-fun fakeParts(context: Context, mac: FakeMac, apps: FakeApps = FakeApps(), links: FakeLinks = FakeLinks(Link(mac.url, "token-1", "phone-1", "proof-1")), fingerprint: FakeFingerprint = FakeFingerprint(), houseKey: FakeSecret = FakeSecret(), ear: FakeEar = FakeEar(), mouth: FakeMouth = FakeMouth(), telescope: com.ryderdavid.pilauncher.stand.Telescope = com.ryderdavid.pilauncher.stand.NoTelescope) =
-    ready.let { Parts(context, apps, mac.client, links, fingerprint, houseKey = houseKey, ear = ear, mouth = mouth, telescope = telescope) }
+fun fakeParts(context: Context, mac: FakeMac, apps: FakeApps = FakeApps(), links: FakeLinks = FakeLinks(Link(mac.url, "token-1", "phone-1", "proof-1")), fingerprint: FakeFingerprint = FakeFingerprint(), houseKey: FakeSecret = FakeSecret(), ear: FakeEar = FakeEar(), mouth: FakeMouth = FakeMouth(), telescope: com.ryderdavid.pilauncher.stand.Telescope = com.ryderdavid.pilauncher.stand.NoTelescope, whereabouts: com.ryderdavid.pilauncher.tiles.Whereabouts = FakeWhere(allowed = false), web: OkHttpClient = FakeWeb().client) =
+    ready.let { Parts(context, apps, mac.client, links, fingerprint, houseKey = houseKey, ear = ear, mouth = mouth, telescope = telescope, whereabouts = whereabouts, web = web) }
 
 /** Lets the main thread and the network do their work until something is true. */
 fun until(what: String, ms: Long = 40_000, check: () -> Boolean) {
