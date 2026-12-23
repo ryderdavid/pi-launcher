@@ -32,6 +32,26 @@ describe("now-feed", () => {
     assert.deepEqual(phone.section("done").map((e) => e.detail), ["Two stops."]);
   });
 
+  test("the result of a removed job stays, without leading to a job that is gone", async () => {
+    const job = await world.call("POST", "/v1/jobs", { title: "Filter wheels", role: "desk", prompt: "compare" });
+    world.model.script("The third one.");
+    await world.ended((await world.call("POST", `/v1/jobs/${job.id}/run`)).id);
+    await phone.sync();
+    const shown = () => phone.section("done").map((e) => [e.subject.split(":")[0], e.title, e.detail]);
+    const at = phone.section("done")[0]!.at;
+    assert.deepEqual(shown(), [["job", "Filter wheels", "The third one."]]);
+    const { change } = await world.call("DELETE", `/v1/jobs/${job.id}`);
+    await phone.sync();
+    assert.deepEqual(shown(), [["talk", "Filter wheels", "The third one."]]);
+    assert.equal(phone.section("done")[0]!.at, at, "it is as old as it was");
+    await world.restart();
+    await phone.sync();
+    assert.deepEqual(shown(), [["talk", "Filter wheels", "The third one."]]);
+    await world.call("POST", `/v1/changes/${change.id}/undo`);
+    await phone.sync();
+    assert.deepEqual(shown(), [["job", "Filter wheels", "The third one."]]);
+  });
+
   test("a card moves from needs you to done, with only the changes sent", async () => {
     const card = await world.ask({ tools: [propose([outbox("hello")], { why: "You asked." })] }, "write hello");
     await phone.sync();

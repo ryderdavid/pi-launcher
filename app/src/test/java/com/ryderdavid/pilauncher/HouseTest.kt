@@ -76,7 +76,7 @@ class HouseTest {
     @Test fun `Mac off`() {
         start()
         mac.offline = true
-        until("the Mac to be away") { runCatching { kotlinx.coroutines.runBlocking { app.parts.mac.look() } }; app.parts.mac.now.value.contact == com.ryderdavid.pilauncher.pi.Contact.Away }
+        until("the Mac to be away") { runCatching { finish("a look") { app.parts.mac.look() } }; app.parts.mac.now.value.contact == com.ryderdavid.pilauncher.pi.Contact.Away }
         tap("Kitchen")
         until("the light") { home.state("light.kitchen_counter") == "on" }
         tap("Front door")
@@ -97,13 +97,13 @@ class HouseTest {
         start()
         // The same Mac, set up afresh: the phone forgets the old one, and finds the house of the new one without a restart.
         mac.feed = "feed-2"
-        until("the code") { kotlinx.coroutines.runBlocking { app.parts.mac.pair(mac.link()) } == com.ryderdavid.pilauncher.pi.Pairing.Done }
+        assertEquals(com.ryderdavid.pilauncher.pi.Pairing.Done, finish("the code") { app.parts.mac.pair(mac.link()) })
         until("the house again") { app.parts.house.now.value.live }
         see("2 lights on, locked up")
         // And after leaving and coming back, which is what someone does when something seems stuck.
         app.parts.mac.disconnect()
         see("What do you look at every day?")
-        until("the code") { kotlinx.coroutines.runBlocking { app.parts.mac.pair(mac.link()) } == com.ryderdavid.pilauncher.pi.Pairing.Done }
+        assertEquals(com.ryderdavid.pilauncher.pi.Pairing.Done, finish("the code") { app.parts.mac.pair(mac.link()) })
         until("the house again") { app.parts.house.now.value.live }
     }
 

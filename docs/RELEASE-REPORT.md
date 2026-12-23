@@ -51,6 +51,7 @@ The A35 is a slower phone than the Fold. These numbers are with the app compiled
 - **Archived mail can't be put back by Pi.** Fastmail doesn't let this app do that, so archiving waits a minute with a Stop button instead.
 - **Web pages open in Pi's own pane, not in Android's split screen**, which Android doesn't allow for a home app.
 - **A job that was cut off waits quietly.** If the Mac restarts in the middle of one, it stands on Now with "Carry on", without a notification. Jobs marked as repeatable, such as the morning brief, start again by themselves.
+- **If a job is removed while you have its page open**, that page closes and the reason is only shown on Now.
 - **Google models have one route** (OpenRouter). If it is down, the next model in line answers.
 
 ## What needs you

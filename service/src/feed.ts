@@ -63,14 +63,28 @@ export class Feed {
       return;
     }
     if (kind === "job") {
-      if (db.get("SELECT 1 FROM feed WHERE subject=? AND gone=0", `job:${id}`)) this.#run(`job:${id}`);
+      const [from, to] = this.#keptJob(id) ? [this.#talkOf(id), `job:${id}`] : [`job:${id}`, this.#talkOf(id)];
+      const before = from ? db.get<FeedRow>("SELECT * FROM feed WHERE subject=? AND gone=0", from) : undefined;
+      // Removed, or put back: what it last found stays, but only a job that exists leads to its settings.
+      if (before && to) {
+        this.#remove(from!);
+        this.#run(to, before.at);
+      } else if (db.get("SELECT 1 FROM feed WHERE subject=? AND gone=0", `job:${id}`)) this.#run(`job:${id}`);
       return;
     }
     const run = db.get<RunRow>("SELECT * FROM runs WHERE id=?", id);
     // These show on the page they were started from.
     if (!run || run.kind === "change" || run.kind === "grow" || run.kind === "try") return;
     if (run.kind === "followup" && run.card_id) this.#card(run.card_id);
-    else this.#run(run.job_id ? `job:${run.job_id}` : `talk:${this.#chatOf(run)}`);
+    else this.#run(run.job_id && this.#keptJob(run.job_id) ? `job:${run.job_id}` : `talk:${this.#chatOf(run)}`);
+  }
+  #keptJob(id: string): boolean {
+    return !!this.#core.db.get("SELECT 1 FROM jobs WHERE id=? AND deleted_at IS NULL", id);
+  }
+  /** Where the last run of a job stands once the job itself is gone. */
+  #talkOf(job: string): string | null {
+    const run = this.#core.db.get<RunRow>("SELECT * FROM runs WHERE job_id=? AND kind!='followup' ORDER BY queued_at DESC, rowid DESC", job);
+    return run ? `talk:${this.#chatOf(run)}` : null;
   }
   #chatOf(run: { conversation_id: string }): string {
     return this.#core.db.get<ConversationRow>("SELECT * FROM conversations WHERE id=?", run.conversation_id)!.chat_id!;
@@ -135,7 +149,7 @@ export class Feed {
   }
 
   /** The latest run of a job or of a conversation. A repeated job changes its one entry. */
-  #run(subject: string): void {
+  #run(subject: string, at?: number): void {
     const { db } = this.#core;
     const id = subject.slice(subject.indexOf(":") + 1);
     const latest = db.get<{ id: string }>(`SELECT r.id FROM runs r JOIN conversations c ON c.id=r.conversation_id WHERE ${subject.startsWith("job:") ? "r.job_id" : "c.chat_id"}=? AND r.kind!='followup' ORDER BY r.queued_at DESC, r.rowid DESC`, id);
@@ -153,7 +167,7 @@ export class Feed {
     if (status === "waiting") return this.#remove(subject); // Its card says it all.
     if (status === "queued") return this.#put(subject, { ...base, section: "underway", detail: row.reason ?? "Waiting for its turn" });
     if (status === "running") return this.#put(subject, { ...base, section: "underway", detail: "Working on it" });
-    this.#put(subject, { ...base, section: "done", detail: status === "done" ? short(run.result ?? "Done", 400) : run.reason });
+    this.#put(subject, { ...base, section: "done", detail: status === "done" ? short(run.result ?? "Done", 400) : run.reason }, at);
   }
 
   /** A live line from Pi, such as a parcel on its way. The same subject again changes the same line. */
@@ -163,8 +177,8 @@ export class Feed {
     });
   }
 
-  #put(subject: string, body: Body): void {
-    const { db, now } = this.#core;
+  #put(subject: string, body: Body, at = this.#core.now()): void {
+    const { db } = this.#core;
     const text = JSON.stringify(body);
     let wake: boolean | null = null;
     db.tx(() => {
@@ -175,7 +189,7 @@ export class Feed {
         alert = before && !before.gone && before.alert !== "none" ? before.alert : isQuiet(this.#core) && !this.#urgent(body) ? "held" : "sent";
         if (alert === "sent" && (before?.gone || before?.alert !== "sent")) wake = true;
       } else if (before?.alert === "sent" && !before.gone) wake = false;
-      this.#write(subject, { section: body.section, body: text, alert, at: now(), gone: 0 });
+      this.#write(subject, { section: body.section, body: text, alert, at, gone: 0 });
     });
     this.#tell(subject, wake);
   }

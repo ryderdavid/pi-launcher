@@ -72,8 +72,8 @@ say $? "6. the service runs $running from its installed copy, answers on its pri
 # 7. and 8. The APK, and what was done with exactly this file on both phones.
 cert=$("${ANDROID_HOME:-/Volumes/WorkStore/Development/Android/sdk}/build-tools/37.0.0/apksigner" verify --print-certs "$apk" 2>/dev/null | grep -c 937d186cea27)
 git rev-parse -q --verify "refs/tags/v$version" >/dev/null && git ls-remote --exit-code --tags origin "v$version" >/dev/null; tagged=$?
-[ -z "$(git diff --name-only "v$version" HEAD -- app gradle gradle.properties build.gradle.kts settings.gradle.kts catalog)" ]; same=$?
-[ "$cert" = 1 ] && [ $tagged = 0 ] && [ $same = 0 ]; say $? "7. $apk is signed with this app's own key and tagged v$version; the app hasn't changed since. $(sha "$apk" | cut -c1-16)…"
+[ -z "$(git diff --name-only "v$version" HEAD -- app ':!app/src/test' ':!app/src/androidTest' gradle gradle.properties build.gradle.kts settings.gradle.kts catalog)" ]; same=$?
+[ "$cert" = 1 ] && [ $tagged = 0 ] && [ $same = 0 ]; say $? "7. $apk is signed with this app's own key and tagged v$version; nothing that goes into the app has changed since. $(sha "$apk" | cut -c1-16)…"
 for phone in emulator a35; do
   python3 - ".tmp/device/journeys-$phone.xml" "$(sha "$apk")" "$phone" <<'PY'
 import re, sys
