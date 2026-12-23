@@ -106,5 +106,11 @@ One line each: what, why, how to change it.
 - **Taking a phone off ends what it still has open at once.**
 - **The result of a removed job stays on Now** as an ordinary answer, without the button to its settings. Putting the job back brings the button back.
 - **1.0.1 came right after 1.0.0**, because the final check found two small faults. A tag that is out is never moved, so both exist. Install 1.0.1.
+- **1.0.2 adds movement between pages**, after the owner missed it on the first day. It had been left out and not reported. What to know:
+  - Reading, Now and House follow the finger on the closed phone. On the open phone a flick changes the page when the finger lifts, and only the side that changes moves.
+  - What is opened comes from the right, all apps and search from below, and back goes the other way. A quarter of a second, or less if Android's own animations are set shorter.
+  - The page that leaves is a picture of its last moment, so nothing on it can be tapped by mistake.
+  - Nothing moves when animations are off, when the phone is folded or opened, or to and from the red screen and talking.
+  - After adding a widget, House opens at the new one instead of scrolling there a moment later.
 - **While House connects, its title says so** instead of repeating what it last knew. How old that is appears when it takes longer than three seconds.
 - **One crash is counted apart in the journeys:** while an app is replaced, Android can start the home app before the new file is ready, and falls over before any of our code runs. Seen in 3 of 13 updates on the emulator. It came back by itself each time. Every other crash still fails the run.

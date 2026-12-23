@@ -4,7 +4,7 @@
 #                                    last runs on the two phones. They count only for the exact APK in dist/.
 #   scripts/goal-check.sh --phones   runs the phones too (about an hour)
 cd "$(dirname "$0")/.." || exit 1
-version=1.0.1; apk=dist/pi-launcher-$version.apk; out=$PWD/.tmp/goal; rm -rf "$out"; mkdir -p "$out"
+version=1.0.2; service_version=1.0.1; apk=dist/pi-launcher-$version.apk; out=$PWD/.tmp/goal; rm -rf "$out"; mkdir -p "$out"
 OPENSPEC="$HOME/.pi/agent/npm/node_modules/@fission-ai/openspec/bin/openspec.js"
 bad=0
 say() { if [ "$1" = 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; bad=1; fi; }
@@ -67,7 +67,7 @@ from=$(ps -o command= -p "$pid" | grep -o '/[^ ]*main.ts')
 curl -sf --max-time 10 "$address/health" >/dev/null; private=$?
 kill -9 "$pid"; for i in $(seq 60); do sleep .5; curl -sf --max-time 2 http://127.0.0.1:4310/health >/dev/null && break; done
 after=$(launchctl print "gui/$(id -u)/com.ryderdavid.pi-launcher" | awk '/^\tpid =/{print $3}'); curl -sf --max-time 10 "$address/health" >/dev/null; again=$?
-[[ "$running" == $version-* ]] && [[ "$from" == "$HOME/.local/share/pi-launcher/app/"* ]] && [ $private = 0 ] && [ $again = 0 ] && [ -n "$after" ] && [ "$after" != "$pid" ]
+[[ "$running" == $service_version-* ]] && [[ "$from" == "$HOME/.local/share/pi-launcher/app/"* ]] && [ $private = 0 ] && [ $again = 0 ] && [ -n "$after" ] && [ "$after" != "$pid" ]
 say $? "6. the service runs $running from its installed copy, answers on its private address, and was back after a hard kill"
 
 # 7. and 8. The APK, and what was done with exactly this file on both phones.
@@ -75,11 +75,13 @@ cert=$("${ANDROID_HOME:-/Volumes/WorkStore/Development/Android/sdk}/build-tools/
 git rev-parse -q --verify "refs/tags/v$version" >/dev/null && git ls-remote --exit-code --tags origin "v$version" >/dev/null; tagged=$?
 [ -z "$(git diff --name-only "v$version" HEAD -- app ':!app/src/test' ':!app/src/androidTest' gradle gradle.properties build.gradle.kts settings.gradle.kts catalog)" ]; same=$?
 [ "$cert" = 1 ] && [ $tagged = 0 ] && [ $same = 0 ]; say $? "7. $apk is signed with this app's own key and tagged v$version; nothing that goes into the app has changed since. $(sha "$apk" | cut -c1-16)…"
-# 1.0.0 came first, and stays as it was: its tag, its file, and what was done with it.
-first=dist/pi-launcher-1.0.0.apk; ok=0
-git ls-remote --exit-code --tags origin v1.0.0 >/dev/null || ok=1
-for phone in emulator a35; do grep -q "apk=\"$(sha "$first")\"" ".tmp/device-1.0.0/journeys-$phone.xml" && ! grep -q "<failure" ".tmp/device-1.0.0/journeys-$phone.xml" || ok=1; done
-say $ok "7. $first is still there and tagged v1.0.0; its own installs and journeys passed on both phones. $(sha "$first" | cut -c1-16)…"
+# Earlier versions stay as they were: their tag, their file, and what was done with it. They are the way back.
+for old in 1.0.0 1.0.1; do
+  first=dist/pi-launcher-$old.apk; ok=0
+  git ls-remote --exit-code --tags origin v$old >/dev/null || ok=1
+  for phone in emulator a35; do grep -q "apk=\"$(sha "$first")\"" ".tmp/device-$old/journeys-$phone.xml" && ! grep -q "<failure" ".tmp/device-$old/journeys-$phone.xml" || ok=1; done
+  say $ok "7. $first is still there and tagged v$old; its own installs and journeys passed on both phones. $(sha "$first" | cut -c1-16)…"
+done
 for phone in emulator a35; do
   python3 - ".tmp/device/journeys-$phone.xml" "$(sha "$apk")" "$phone" <<'PY'
 import re, sys

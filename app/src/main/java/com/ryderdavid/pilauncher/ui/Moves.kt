@@ -140,14 +140,15 @@ class Moves(private val scope: CoroutineScope, private val chip: GraphicsContext
     }
 
     // ---- Back ----
-    fun pull(far: Float) { if (on) { letGo?.cancel(); if (motion != null) { motion = null; at = 1f }; pull = far.coerceIn(0f, 1f) } }
+    /** It gives way at once and then more slowly, so a short gesture already shows what is below. */
+    fun pull(far: Float) { if (on) { letGo?.cancel(); if (motion != null) { motion = null; at = 1f }; pull = 1 - (1 - far.coerceIn(0f, 1f)).let { it * it } } }
     fun giveUp() { if (pull != 0f) letGo = scope.launch { Animatable(pull).animateTo(0f, tween(SHORT)) { pull = value } } }
     /** Back was done. If that didn't lead to another page, this one returns. */
     fun pulled() { if (pull != 0f) scope.launch { repeat(3) { withFrameNanos {} }; giveUp() } }
 
     // ---- Drawing ----
-    private fun GraphicsLayerScope.aside(low: Boolean, t: Float) {
-        if (low) translationY = size.height * SLIP * t else translationX = size.width * SLIP * t
+    private fun GraphicsLayerScope.aside(low: Boolean, t: Float, slip: Float = SLIP) {
+        if (low) translationY = size.height * slip * t else translationX = size.width * slip * t
         val small = 1 - SMALLER * t; scaleX = small; scaleY = small
     }
     fun GraphicsLayerScope.place(half: Int, name: String) {
@@ -159,7 +160,7 @@ class Moves(private val scope: CoroutineScope, private val chip: GraphicsContext
             Way.Deeper, Way.Up -> { aside(m.way == Way.Up, 1 - at); alpha = (at / CLEAR).coerceAtMost(1f) }
             else -> {}
         } } else if (drag != 0f) translationX = if (name == next) drag - size.width * (if (drag > 0) 1 else -1) else drag
-        else if (pull != 0f && changes(half)) aside(last?.path?.last() in LOW, pull * HELD)
+        else if (pull != 0f && changes(half)) aside(last?.path?.last() in LOW, pull * HELD, AWAY)
     }
     private fun changes(half: Int) = behind?.let { it.getOrNull(half) != last?.sides?.getOrNull(half) } ?: false
 
@@ -183,7 +184,7 @@ class Moves(private val scope: CoroutineScope, private val chip: GraphicsContext
         val m = motion ?: return
         val name = m.leaving.getOrNull(half) ?: return
         val low = m.way == Way.Down
-        if (low || m.way == Way.Back) draw(name, if (low) 0f else size.width * SLIP * at, if (low) size.height * SLIP * at else 0f, 1 - SMALLER * at, 1 - ((at - HELD) / (1 - HELD)).coerceIn(0f, 1f))
+        if (low || m.way == Way.Back) draw(name, if (low) 0f else size.width * AWAY * at, if (low) size.height * AWAY * at else 0f, 1 - SMALLER * at, 1 - ((at - HELD) / (1 - HELD)).coerceIn(0f, 1f))
     }
     private fun DrawScope.draw(name: String?, x: Float, y: Float, scale: Float, clear: Float) {
         // One from another size of the screen would only confuse.
@@ -202,6 +203,8 @@ class Moves(private val scope: CoroutineScope, private val chip: GraphicsContext
         private const val SHORT = 120
         /** How far a page slides, as a part of the screen. */
         private const val SLIP = .18f
+        /** And how far one goes that leaves. */
+        private const val AWAY = .5f
         private const val SMALLER = .04f
         /** How much of the way back the gesture itself goes. The rest follows when the finger lifts. */
         private const val HELD = .4f

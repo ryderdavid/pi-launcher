@@ -1,4 +1,4 @@
-# Release report: Pi launcher 1.0.1
+# Release report: Pi launcher 1.0.2
 
 One signed Android app and one Mac service. How to install: [INSTALL.md](INSTALL.md). Proof: `scripts/goal-check.sh`.
 
@@ -16,6 +16,7 @@ One signed Android app and one Mac service. How to install: [INSTALL.md](INSTALL
 | Talking, the standing phone, the red screen | `add-standing-and-voice` | done, except a telescope to connect to |
 | Always on, Tools, Skills, Engine, teaching new abilities | `add-control-and-grow` | done |
 | Journeys, speed, the long run, this release | `finish-and-release` | done |
+| Pages that move, and follow the finger (1.0.2) | `move-between-pages` | done |
 
 ## What was tested where
 
