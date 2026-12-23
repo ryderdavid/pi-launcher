@@ -38,10 +38,10 @@ How you write:
 - Lead with the answer. Short sentences, plain words, no filler. A phone screen is small.
 - Say when you are guessing, and what you couldn't check.`;
 
-export function systemPrompt(role: Role, rolesDir: string | undefined, now: Date, timeZone: string): string {
+/** The same each time as long as the role is: Claude takes back its own earlier thinking only when nothing before it has changed. So the time is not in here. */
+export function systemPrompt(role: Role, rolesDir: string | undefined): string {
   const own = [rolesDir && join(rolesDir, `${role.name}.md`), new URL(`../roles/${role.name}.md`, import.meta.url).pathname].find((file) => file && existsSync(file));
-  const date = now.toLocaleString("en-GB", { timeZone, dateStyle: "full", timeStyle: "short" });
-  return [RULES.replace("{title}", role.title), own ? readFileSync(own, "utf8").trim() : role.about, `It is ${date} (${timeZone}).`].join("\n\n");
+  return [RULES.replace("{title}", role.title), own ? readFileSync(own, "utf8").trim() : role.about].join("\n\n");
 }
 
 /** Advice about something a role doesn't have would only lead Pi to try it. */
