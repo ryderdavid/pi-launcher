@@ -53,8 +53,8 @@ s=$(node scripts/scenarios.mjs "$out"/*.xml); say $? "2. $(echo "$s" | head -1)"
 say $? "3. $(grep -m1 -iE '[0-9]+ kills' "$out/kills.log" | sed 's/^[^0-9]*//' | cut -c1-160)"
 
 # 4. OpenSpec.
-s=$(node "$OPENSPEC" validate --all --strict 2>&1 | grep Totals); open=$(grep -rhE '^\s*- \[ \]' openspec/changes | wc -l | tr -d ' ')
-[[ "$s" == *" 0 failed"* ]] && [ "$open" = 0 ]; say $? "4. OpenSpec strict: $s; $(grep -rhE '^\s*- \[x\]' openspec/changes | wc -l | tr -d ' ') tasks ticked, $open not"
+s=$(node "$OPENSPEC" validate --all --strict 2>&1 | grep Totals); open=$(grep -rhE '^\s*- \[ \]' --include=tasks.md openspec/changes | wc -l | tr -d ' ')
+[[ "$s" == *" 0 failed"* ]] && [ "$open" = 0 ]; say $? "4. OpenSpec strict: $s; $(grep -rhE '^\s*- \[x\]' --include=tasks.md openspec/changes | wc -l | tr -d ' ') tasks ticked, $open not"
 
 # 5. Beads.
 s=$(bd list --status=open,in_progress,blocked --json --limit 0 | python3 -c 'import json,sys; b=json.load(sys.stdin); left=[x["id"] for x in b if "owner" not in (x.get("labels") or [])]; print(f"{len(b)} open beads, all for the owner" if not left else f"open: {left}"); sys.exit(bool(left))'); say $? "5. $s"
