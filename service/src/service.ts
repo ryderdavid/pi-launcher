@@ -37,6 +37,7 @@ import { House } from "./sources/house.ts";
 import { Mcp } from "./sources/mcp.ts";
 import { Connected } from "./connected.ts";
 import { route } from "./chat/routing.ts";
+import { Scripts } from "./scripts.ts";
 import { Widgets } from "./widgets.ts";
 import { Evenings } from "./evening.ts";
 import { houseAction } from "./actions/house.ts";
@@ -61,6 +62,8 @@ export type Options = {
   checkProof?: ProofCheck;
   processFile?: string;
   tickMs?: number;
+  /** The longest a script may take. */
+  scriptMs?: number;
   /** Sends pushes. Tests use a fake; without one, Firebase is used when config names its file. */
   push?: Sender;
   pushWaits?: number[];
@@ -84,6 +87,8 @@ export class Service {
   readonly evenings: Evenings;
   readonly connected: Connected;
   readonly widgets: Widgets;
+  /** What feeds tiles from this Mac. */
+  readonly scripts: Scripts;
   readonly changes: Changes;
   readonly access: Access;
   readonly skills: Skills;
@@ -147,6 +152,7 @@ export class Service {
     this.#mails = new MailWatch(this.core, this.jobs, fastmail);
     this.core.config.timeZone = settings(this.core).timeZone ?? this.#zone;
     this.widgets = new Widgets(this.core, this.jobs, this.runs);
+    this.scripts = new Scripts(this.core, options.scriptMs);
     this.widgets.route = (question) => route(question, (name) => this.awake(name));
     this.grow = new Grow({ core: this.core, access: this.access, changes: this.changes, jobs: this.jobs, runs: this.runs, skills: this.skills, widgets: this.widgets });
     this.runs.usesOfTrial = (run) => this.grow.usesOfTrial(run);
@@ -257,6 +263,7 @@ export class Service {
   async #stop(): Promise<void> {
     clearInterval(this.#timer);
     await this.runs.close();
+    await this.scripts.close();
     await this.reading.close();
     await this.#mails.close();
     await this.approvals.close();

@@ -6,6 +6,7 @@
 //   main.ts status     is it running, and what is waiting
 //   main.ts hands-off [on|off]   look only: nothing real is sent or changed
 //   main.ts key NAME   put in a new key, which is never shown
+//   main.ts scripts    what feeds tiles from this Mac
 //   main.ts version    which version is running
 import { spawnSync } from "node:child_process";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
@@ -63,6 +64,7 @@ const HELP = `Pi launcher, on this Mac.
   pi-launcher status            is it running, and what is waiting for you
   pi-launcher hands-off on|off  on: look only, nothing real is changed. off: Pi may act, by your rules
   pi-launcher key NAME          put in a new key, such as fastmail. It isn't shown while you paste it
+  pi-launcher scripts           what feeds your tiles from this Mac, and when each last ran
   pi-launcher version           which version is running`;
 
 async function main([command, ...rest]: string[]): Promise<void> {
@@ -109,10 +111,15 @@ async function main([command, ...rest]: string[]): Promise<void> {
       const restarted = spawnSync("launchctl", ["kickstart", "-k", `gui/${process.getuid!()}/com.ryderdavid.pi-launcher`], { stdio: "ignore" }).status === 0;
       return console.log(restarted ? "Saved, and Pi is starting again with it." : "Saved. Pi uses it the next time it starts.");
     }
+    case "scripts": {
+      const scripts = await ask(config, "GET", "/v1/scripts");
+      const last = (s: any) => (s.at ? `last worked ${date(s.at)}` : "hasn't worked yet") + (s.problem ? `, and then: ${s.problem}` : "");
+      return console.log(scripts.length ? scripts.map((s: any) => `${s.id}  every ${s.every >= 120 ? `${Math.round(s.every / 60)} minutes` : `${s.every} seconds`} while a tile shows it, ${last(s)}\n  ${s.file}`).join("\n") : "No tile reads a script yet.");
+    }
     case "version":
       return console.log((await ask(config, "GET", "/v1/status")).version);
     default:
-      throw new Error(`I don't know "${command}". Try: pair, phones, revoke, status, hands-off, key, version.`);
+      throw new Error(`I don't know "${command}". Try: pair, phones, revoke, status, hands-off, key, scripts, version.`);
   }
 }
 

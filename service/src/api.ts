@@ -210,6 +210,10 @@ export function buildApi(service: Service): FastifyInstance {
       return reply.code(204).send();
     });
 
+    // What the scripts on this Mac last said. A tile that is looked at asks, and that is what makes them run.
+    scope.get("/v1/scripts", () => service.scripts.list());
+    scope.get<{ Params: { id: string }; Querystring: { look?: string; now?: string } }>("/v1/scripts/:id", (request) => service.scripts.read(request.params.id, { look: request.query.look === "true", now: request.query.now === "true" }));
+
     scope.get("/v1/house/access", () => service.houseAccess());
     scope.get("/v1/house/evening", () => service.evenings.view());
 

@@ -194,6 +194,18 @@ class TilesTest {
         tap("sum 1"); see("sum 9"); assertFalse(shown("stopped"))
     }
 
+    @Test fun `a script on the Mac, and then without the Mac`() {
+        var n = 0
+        mac.scripts["sessions"] = { """{"at": ${System.currentTimeMillis() / 1000.0}, "text": "{\"open\": ${++n}}", "problem": null, "every": 5}""" }
+        start("Sessions" to "source s = pi.script(\"sessions\") json\nonTap: refresh()\nText { text: \"\${s.data.open} open, \${s.error ?? \"fine\"}\" }")
+        see("1 open, fine")
+        tap("1 open, fine"); see("2 open, fine")
+        mac.scripts["sessions"] = { """{"at": 1.0, "text": "{\"open\": 2}", "problem": "no such session", "every": 5}""" }
+        tap("2 open, fine"); see("2 open, no such session")
+        mac.offline = true
+        tap("2 open"); see("2 open, The Mac can't be reached")
+    }
+
     @Test fun `Out of sight`() {
         var reads = 0
         web.pages["https://news.test/n"] = { "${++reads}" }

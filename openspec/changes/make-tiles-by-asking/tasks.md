@@ -12,8 +12,8 @@ Order between groups is on the Beads board. Approved by the owner on 23 December
 
 - [x] 2.1 Our own drawing of the twelve parts, in our type and colours. Tests: pictures of each part in light and dark, Large tile text, Screen reader on a tile.
 - [x] 2.2 The web, `pi.sky` with its forecast, and `pi.house`. Tests: Read a feed, Mac off, Source away, Not connected, One value missing.
-- [ ] 2.3 Scripts in the service. Tests: A script feeds a tile, A script fails, Nobody looks.
-- [ ] 2.4 A tile among the widgets, with the hand-written sky. Taps act at once. Tests: Tap to act, A day of use, A tile fails later, Out of sight.
+- [x] 2.3 Scripts in the service. Tests: A script feeds a tile, A script fails, Nobody looks.
+- [x] 2.4 A tile among the widgets, with the hand-written sky. Taps act at once. Tests: Tap to act, A day of use, A tile fails later, Out of sight.
 
 ## 3. The check
 

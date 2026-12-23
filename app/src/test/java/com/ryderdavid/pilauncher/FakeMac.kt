@@ -84,6 +84,8 @@ class FakeMac {
     /** What the phone is told about reaching the house, and the plans for the evening. */
     @Volatile var access: com.ryderdavid.pilauncher.pi.Access? = null
     @Volatile var evening = com.ryderdavid.pilauncher.pi.Evening()
+    /** What each script says when it is asked, as the service would write it. */
+    val scripts = java.util.concurrent.ConcurrentHashMap<String, () -> String>()
     /** The texts of sources by number. One that isn't here is gone. */
     val sources = java.util.concurrent.ConcurrentHashMap<Int, String>()
     @Volatile private var closed = false
@@ -198,6 +200,7 @@ class FakeMac {
             path == "/v1/brief" -> brief?.let { json(wire.encodeToString(it)) } ?: refusal(500, "broken", "Not now.")
             path == "/v1/brief/look" -> json("""{"run":"r1"}""", 202)
             path == "/v1/chats" -> json(chatList)
+            path.startsWith("/v1/scripts/") -> scripts[path.substringAfterLast('/')]?.let { json(it()) } ?: refusal(404, "no_script", "There is no such script.")
             path == "/v1/house/access" -> access?.let { json(wire.encodeToString(it)) } ?: refusal(404, "no_house", "No house is connected on your Mac.")
             path == "/v1/house/evening" -> json(wire.encodeToString(evening))
             path == "/v1/widgets" -> json(wire.encodeToString(widgets.toList()))

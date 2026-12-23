@@ -160,4 +160,8 @@ CREATE TABLE trials (run_id TEXT NOT NULL REFERENCES runs(id), position INTEGER 
 -- How each connection and model did last.
 CREATE TABLE health (name TEXT PRIMARY KEY, ok_at INTEGER, bad_at INTEGER, why TEXT, expired INTEGER NOT NULL DEFAULT 0) STRICT, WITHOUT ROWID;
 `,
+  `
+-- Programs that feed tiles, under their name, with what each last printed. "every" is in seconds.
+CREATE TABLE scripts (id TEXT PRIMARY KEY, every INTEGER NOT NULL, text TEXT NOT NULL, said TEXT, at INTEGER, problem TEXT, tried_at INTEGER, created_at INTEGER NOT NULL) STRICT;
+`,
 ];
