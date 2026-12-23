@@ -81,9 +81,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -224,13 +226,19 @@ private fun PartView(part: Part, scope: Any?, /** Whether the height is known, s
 private fun share(part: Part, usual: Double) = ((part.n("value") ?: 0.0) / (part.n("max") ?: usual).coerceAtLeast(1e-6)).coerceIn(0.0, 1.0).toFloat()
 private val SIZING = setOf("width", "height", "size", "fill", "weight")
 
+/** Spreads parts over the room there is, and keeps at least [spacing] between them. Without that they touch when there is little room. */
+private class Spread(override val spacing: Dp, private val how: Arrangement.HorizontalOrVertical) : Arrangement.HorizontalOrVertical {
+    private fun Density.fits(total: Int, sizes: IntArray) = if (total - sizes.sum() >= spacing.roundToPx() * (sizes.size - 1)) how else Arrangement.spacedBy(spacing)
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, layoutDirection: LayoutDirection, outPositions: IntArray) = with(fits(totalSize, sizes)) { arrange(totalSize, sizes, layoutDirection, outPositions) }
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) = with(fits(totalSize, sizes)) { arrange(totalSize, sizes, outPositions) }
+}
 private fun up(justify: String?, gap: Dp): Arrangement.Vertical = when (justify) {
     "center" -> Arrangement.spacedBy(gap, Alignment.CenterVertically); "end" -> Arrangement.spacedBy(gap, Alignment.Bottom)
-    "spaceBetween" -> Arrangement.SpaceBetween; "spaceAround" -> Arrangement.SpaceAround; "spaceEvenly" -> Arrangement.SpaceEvenly; else -> Arrangement.spacedBy(gap)
+    "spaceBetween" -> Spread(gap, Arrangement.SpaceBetween); "spaceAround" -> Spread(gap, Arrangement.SpaceAround); "spaceEvenly" -> Spread(gap, Arrangement.SpaceEvenly); else -> Arrangement.spacedBy(gap)
 }
 private fun along(justify: String?, gap: Dp): Arrangement.Horizontal = when (justify) {
     "center" -> Arrangement.spacedBy(gap, Alignment.CenterHorizontally); "end" -> Arrangement.spacedBy(gap, Alignment.End)
-    "spaceBetween" -> Arrangement.SpaceBetween; "spaceAround" -> Arrangement.SpaceAround; "spaceEvenly" -> Arrangement.SpaceEvenly; else -> Arrangement.spacedBy(gap)
+    "spaceBetween" -> Spread(gap, Arrangement.SpaceBetween); "spaceAround" -> Spread(gap, Arrangement.SpaceAround); "spaceEvenly" -> Spread(gap, Arrangement.SpaceEvenly); else -> Arrangement.spacedBy(gap)
 }
 private fun spot(align: String?): Alignment = when (align) {
     "center" -> Alignment.Center; "top" -> Alignment.TopCenter; "bottom" -> Alignment.BottomCenter; "start" -> Alignment.CenterStart; "end" -> Alignment.CenterEnd
@@ -407,7 +415,7 @@ private class Painter(private val paints: Paints, private val texts: TextMeasure
     /** [Stroke.at] 1 and 2 are where the text stands: its side or middle across, and its middle down. */
     private fun DrawScope.words(s: Stroke) {
         val color = paints.color(s.named["color"]) ?: paints.color(s.named["fill"]) ?: ink
-        val laid = texts.measure(AnnotatedString(s.args[0].text()), styled(Type.tiny, s.named::get, "size"), density = androidx.compose.ui.unit.Density(outer.density, outer.fontScale), layoutDirection = outer.layoutDirection)
+        val laid = texts.measure(AnnotatedString(s.args[0].text()), styled(Type.tiny, s.named::get, "size"), density = Density(outer.density, outer.fontScale), layoutDirection = outer.layoutDirection)
         val wide = laid.size.width / outer.density
         val x = when (s.named["align"].textOrNull()) { "center" -> s.at(1) - wide / 2; "end" -> s.at(1) - wide; else -> s.at(1) }
         val y = s.at(2) - laid.size.height / outer.density / 2

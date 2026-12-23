@@ -206,6 +206,12 @@ class TilesTest {
         assertTrue("$then, then $reads", reads <= then + 1)
     }
 
+    @Test fun `parts that are spread never touch`() {
+        rule.setContent { InFrame(Frame("cover", 296, 600, false, 1f)) { Column { for (wrap in listOf(false, true)) Host(still("Row { justify: spaceBetween; gap: 12; wrap: $wrap; for w in [\"Mostly sunny\", \"Sunny\", \"Some more sun\", \"Sun\"] { Text { text: w; maxLines: 1 } } }"), Size.Wide) } } }
+        see("Some more sun")
+        for (row in rule.onAllNodesWithText("sun", substring = true, ignoreCase = true).fetchSemanticsNodes().map { it.boundsInRoot }.groupBy { it.top }.values) row.sortedBy { it.left }.zipWithNext { a, b -> assertTrue("$a and $b", b.left - a.right >= 12 * 1.5f - 1) }
+    }
+
     @Composable private fun Host(live: LiveTile, size: Size, does: (List<Act>) -> Unit = {}) = TileHost("Tile", live, size, picture = { null }, clock = { "1205" }, perform = does, allow = {})
     private fun still(body: String) = LiveTile(if (body.startsWith("tile")) body else "tile \"t\" {\n$body\n}", app.parts.tiles.feeds::follow)
 
