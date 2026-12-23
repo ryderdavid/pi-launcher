@@ -103,7 +103,7 @@ private fun ScriptCard(script: ShownScript) = Column(Modifier.fillMaxWidth().cli
     Text(script.text.trimEnd(), style = Type.tiny.copy(fontFamily = FontFamily.Monospace), softWrap = false, modifier = Modifier.horizontalScroll(rememberScrollState()))
 }
 
-private val IDEAS = listOf("Tonight's sky for astrophotography", "Which lights are on, by room", "How much room is left on my Mac")
+private val IDEAS = listOf("The top five stories on Hacker News", "A tip calculator", "What is using the most memory on my Mac")
 
 /** What the owner wants different about a tile that is on the page. [trouble] is why it stopped. */
 @Composable

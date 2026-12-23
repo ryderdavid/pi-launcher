@@ -114,6 +114,7 @@ class Parts(context: Context, apps: Apps? = null, client: Client = Client(), lin
         Looks((if (now.screenWidthDp >= 600) now.screenWidthDp / 2 else now.screenWidthDp) - 32, now.isNightModeActive, now.fontScale)
     }::check)
     val widgets = Widgets(context, scope, store, mac, { screen }, io, dropTile = tiles::forget)
+    init { mac.onDraft = checks::expect }
     /** Tiles that Pi is making. */
     val makings = Makings(scope, mac, tiles, widgets, checks)
     val chats = Chats(scope, store, mac, io)

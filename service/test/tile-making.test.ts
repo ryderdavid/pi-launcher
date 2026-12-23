@@ -45,6 +45,18 @@ describe("tile-making", () => {
     assert.ok((await asked).checked);
   });
 
+  test("an open app hears of a draft on the line it holds anyway", async () => {
+    await phone.sync();
+    const line = phone.raw("GET", `/v1/feed?since=${phone.version}&feed=${phone.feedId}&wait=20`);
+    await new Promise((done) => setTimeout(done, 100));
+    const from = Date.now(), asked = draft("tile {}");
+    assert.equal((await line).body.draft, true);
+    assert.ok(Date.now() - from < 1000);
+    await answer((await look()).drafts[0].id);
+    await asked;
+    assert.equal((await phone.raw("GET", `/v1/feed?since=${phone.version}&feed=${phone.feedId}&wait=0`)).body.draft, undefined);
+  });
+
   test("Answer for an older draft", async () => {
     const first = draft("one");
     const [old] = (await look()).drafts;

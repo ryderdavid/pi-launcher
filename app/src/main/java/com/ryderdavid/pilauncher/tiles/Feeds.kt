@@ -157,7 +157,7 @@ class Feeds(private val folder: File, private val house: StateFlow<HouseNow>, pr
             val place = if (first && known != null) known else whereabouts.now()?.also { keep(PLACE, Kept(time() / 1000.0, "${it.first} ${it.second}")) } ?: known
             if (place == null) { emit(shape(null, problem = "The phone doesn't know where it is")); rest(30.0); continue }
             val (sky, problem) = skyAt(place, if (first && known != null) ALWAYS else every)
-            if (sky != null || !first) emit(shape(sky?.second, problem = problem, more = sky?.first.orEmpty()))
+            if (sky != null || !first) emit(shape(sky?.second, problem = problem, more = sky?.first?.let { Sky.withDark(it, place.first) }.orEmpty()))
             if (first && known != null) { first = false; continue }
             first = false
             failed = if (problem == null) 0 else failed + 1

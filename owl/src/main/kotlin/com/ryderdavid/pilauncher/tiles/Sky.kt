@@ -51,6 +51,26 @@ object Sky {
     private fun night(day: Value): Value = day.num()?.let { bool(it == 0.0) } ?: Null
     private fun sky(code: Value): Map<String, Value> = (code.num()?.toInt()?.let(::words)).let { mapOf("words" to (it?.first?.let(::Str) ?: Null), "kind" to (it?.second?.let(::Str) ?: Null)) }
 
+    /**
+     * Adds to each day when it is really dark: `dark` in the evening and `light` in the morning, with the sun 18 degrees down. Null when that
+     * isn't known, or when it never gets that dark. Worked out from the sunset and sunrise there are, so it is right to a minute or two.
+     */
+    fun withDark(sky: Map<String, Value>, lat: Double): Map<String, Value> = sky + ("days" to Lst((sky["days"] as? Lst)?.items.orEmpty().map { day ->
+        val fields = (day as? Obj)?.fields ?: return@map day
+        val sunset = fields["sunset"]?.num(); val sunrise = fields["sunrise"]?.num()
+        val gap = (sunset ?: sunrise)?.let { twilight(it, lat) }
+        Obj(fields + mapOf("dark" to (if (gap != null && sunset != null) Num(sunset + gap) else Null), "light" to (if (gap != null && sunrise != null) Num(sunrise - gap) else Null)))
+    }))
+    /** Seconds between the sun at the horizon and 18 degrees under it. */
+    private fun twilight(at: Double, lat: Double): Double? {
+        val n = at / 86_400 - 10_957.5
+        val g = Math.toRadians(357.528 + .9856003 * n)
+        val long = Math.toRadians(280.46 + .9856474 * n + 1.915 * kotlin.math.sin(g) + .02 * kotlin.math.sin(2 * g))
+        val tilt = kotlin.math.asin(kotlin.math.sin(Math.toRadians(23.439)) * kotlin.math.sin(long)); val here = Math.toRadians(lat)
+        fun turn(height: Double): Double? = ((kotlin.math.sin(Math.toRadians(height)) - kotlin.math.sin(here) * kotlin.math.sin(tilt)) / (cos(here) * cos(tilt))).takeIf { it in -1.0..1.0 }?.let { Math.toDegrees(kotlin.math.acos(it)) }
+        return (turn(-18.0) ?: return null) .minus(turn(-.833) ?: return null) * 240
+    }
+
     /** The weather by its number from the World Meteorological Organization, and which of six pictures it belongs to. */
     fun words(code: Int): Pair<String, String>? = when (code) {
         0 -> "Clear" to "clear"; 1 -> "Mostly clear" to "clear"; 2 -> "Some cloud" to "cloud"; 3 -> "Cloudy" to "cloud"; 45, 48 -> "Fog" to "fog"

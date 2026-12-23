@@ -35,6 +35,6 @@ Omalauncher, an open source launcher, shows that this can work: an agent writes 
 
 **What a model gets to see:** the owner's words, the tile's code, and the tile as it looks on the phone, with its real data.
 
-**Approved by the owner on 23 December 2026.** What that allows: building it on this project's emulator and the A35 test phone, scripts written by Pi that run on the Mac, copying Omalauncher's language module into this repository with its licence, and using the owner's own requests and data in the trial. Model calls count towards the daily limit that is already set. The owner's requests, data and pictures stay out of this public repository.
+**Approved by the owner on 23 December 2026.** What that allows: building it on this project's emulator and the A35 test phone, scripts written by Pi that run on the Mac, copying Omalauncher's language module into this repository with its licence, and using the owner's own requests and data in the trial. Model calls in the trial have no dollar limit; what they cost is written down. The owner's requests, data and pictures stay out of this public repository.
 
 **Out of scope, because each is work of its own:** Now as a grid of tiles, arranging by hand, the open Fold's own layout, themes and wallpaper, tiles for messages, playing media and agents, tiles made by other people, and a release.

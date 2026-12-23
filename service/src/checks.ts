@@ -74,6 +74,13 @@ export class Checks {
     return this.#core.db.all<Row>("SELECT * FROM drafts d WHERE checked_at IS NULL AND (phone IS NULL OR phone=?1 OR ?1 IS NULL) AND n=(SELECT max(n) FROM drafts WHERE making=d.making) ORDER BY asked_at, rowid", phone)
       .map(({ id, size, text, scripts }) => ({ id, size, text, scripts: JSON.parse(scripts) }));
   }
+  /** Calls `tell` once when a draft for this phone comes, unless the signal ends first. */
+  onDraft(phone: string | null, signal: AbortSignal, tell: () => void): void {
+    const heard = () => { if (this.outstanding(phone).length) (off(), tell()); };
+    const off = () => { this.#news.off("draft", heard); signal.removeEventListener("abort", off); };
+    this.#news.on("draft", heard);
+    signal.addEventListener("abort", off);
+  }
   /** Holds the line until there is something to try, as long as Pi is at work. */
   async next(phone: string | null, wait: number, signal: AbortSignal): Promise<{ drafts: DraftView[]; more: boolean }> {
     const key = phone ?? "";

@@ -192,6 +192,13 @@ class LangTest {
         assertEquals("  |_ aligned", text("\"${'$'}{s}\"", "state s = \"\\n  |_ aligned \\n\""))
     }
 
+    @Test fun questionMarkDotIsADot() {
+        assertEquals("1", text("a?.b?.c", "state a = {b: {c: 1}}"))
+        assertEquals("null", text("a?.b.c", "state a = null"))
+        assertEquals("0.5", text("a ? 0.5 : 1", "state a = true"))
+        assertEquals("2", text("a?.b != null ? a.b : 3", "state a = {b: 2}"))
+    }
+
     @Test fun textNumbersCompareAsNumbers() {
         assertEquals("true", text("s > 9", "state s = \"10\""))
         assertEquals("true", text("s == 10", "state s = \"10\""))

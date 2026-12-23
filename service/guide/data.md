@@ -14,7 +14,7 @@ Intervals are written 30s, 10m, 2h, 1d.
 - `.units`: `.temp` ("°F"), `.wind` ("mph"), `.rain`, `.distance`
 - `.now`: temp, feels, humidity, dew, cloud (percent), wind, gusts, windFrom (degrees), visibility, pressure, uv, night, words ("Mostly clear"), kind (clear, cloud, fog, rain, snow, storm), station
 - `.hours`: from this hour on, each with at, temp, chance (of rain, percent), rain, cloud, dew, wind, night, words, kind
-- `.days`: from today on, each with at, high, low, chance, rain, uv, sunrise, sunset, moonrise, moonset, words, kind; from NOAA also tonight, details
+- `.days`: from today on, each with at, high, low, chance, rain, uv, sunrise, sunset, light and dark (morning and evening, when the sun is 18 degrees down and the sky is really dark; null when unknown or never), moonrise, moonset, words, kind; from NOAA also tonight, details
 - `.moon`: phase (0 to 1), lit (percent), growing, name
 - `.alerts`: official warnings, only from NOAA, each with name, severity, headline, from, until, words. Null when nobody knows, an empty list when there are none.
 

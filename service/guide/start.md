@@ -46,6 +46,7 @@ tile "Parcels" {
 - Text is `"..."` with `${...}` inside, or `'...'` as it stands.
 - Numbers, `true`, `false`, `null`, lists `[1, 2]`, records `{name: "x"}`, colours `#1560e8`. Sizes and distances are plain numbers, in dp.
 - `+ - * / %`, `== != < <= > >=`, `&& || !`, `a ? b : c`, and `a ?? b` for when `a` is null. Dividing by zero gives 0.
+- `+` also joins texts and lists: `[1, 2] + [3]`.
 - `x.name`, `x[0]`, `x[-1]`. Reading a field of null gives null, so long paths are safe.
 - `x => x.name` and `(a, b) => a + b`. Functions can be written `len(list)` or `list.len()`.
 - `if c { ... } else { ... }` and `for item, i in list { ... }` choose and repeat parts. `let` works inside parts too.
@@ -63,7 +64,7 @@ tile "Parcels" {
 What the owner asked for wins over these habits, such as smaller text.
 
 ## Good tiles
-Say one thing large and the rest small. Leave out titles that the content makes obvious. Prefer numbers, a small drawing or a short list to sentences. Give charts honest scales, and label only what helps. Times look like 1330: `fmtTime(t, "HHmm")`. Colours have meaning; most of a tile needs only the usual text colour and `muted`.
+Say one thing large and the rest small. Leave out titles that the content makes obvious. Prefer numbers, a small drawing or a short list to sentences. Give charts honest scales, and label only what helps. Times look like 1330: `fmtTime(t, "HHmm")`. Fill large areas and bars with a soft colour, such as `alpha(blue, 0.4)`; the usual text colour is too heavy for that. Colours have meaning; most of a tile needs only the usual text colour and `muted`.
 
 ## Mistakes to avoid
 - `style: old ? muted : body` doesn't work. Quote them: `old ? "muted" : "body"`.

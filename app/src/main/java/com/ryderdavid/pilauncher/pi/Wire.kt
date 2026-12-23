@@ -43,7 +43,7 @@ data class Field(val key: String, val label: String, val long: Boolean = false, 
 data class Run(val id: String, val status: String = "", val canContinue: Boolean = false, val startedAt: Long? = null, /** The conversation it belongs to. */ val chat: String = "")
 
 @Serializable
-data class FeedPage(val feed: String, val version: Long, val reset: Boolean = false, val entries: List<Entry> = emptyList())
+data class FeedPage(val feed: String, val version: Long, val reset: Boolean = false, val entries: List<Entry> = emptyList(), /** Pi has a draft of a tile for this phone to try. */ val draft: Boolean = false)
 
 @Serializable
 data class Paired(val phone: String, val token: String, val feed: String)

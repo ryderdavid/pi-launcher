@@ -121,7 +121,27 @@ Among the widgets on House, in their three sizes, with their long press. The lon
 The work is on its own branch and in the test build, which installs beside the real app. That is enough. When it is good it goes into a release.
 
 ### D13. The trial
-Ten things the owner really wants on their home screen, taken from how they use Omalauncher, with two or three of the models already in the config. For each: whether it worked, how many drafts, how long, and what it cost. The owner looks at the tiles and says which they would keep. The numbers go into this file. The requests and pictures don't.
+Ten things the owner really wants on their home screen, taken from how they use Omalauncher, with two or three of the models already in the config. For each: whether it worked, how many drafts, how long, and what it cost. The owner looks at the tiles and says which they would keep. The numbers go into this file. The requests and pictures don't. There is no dollar limit on the trial, as the owner decided on 23 December 2026.
+
+First, the sky tile on the emulator, with Claude Sonnet 5.6 at low thinking, on 23 December 2026:
+
+| What | Drafts | Seconds | Cost |
+|---|---|---|---|
+| Made, before the corrections below | 4 | 116 | $0.27 |
+| Made again after them | 2 | 59 | $0.13 |
+| Changed: another chart and a word on top | 2 | 53 | $0.13 |
+| Made on the phone itself | 1 | 60 | $0.09 |
+| Changed on the phone itself | 1 | 30 | $0.06 |
+| A small one about the moon | 1 | 19 | $0.05 |
+
+Then, because one subject proves little, five requests about other things, asked once each with nothing corrected in between: news with links, a currency, a calculator, the Mac's memory and disk, and a new look for that last one. All five worked. They took 1, 1, 1, 3 and 2 drafts, 11 to 191 seconds and $0.03 to $0.14.
+
+What the mistakes led to:
+- Habits from JavaScript cost drafts. `?.` is understood now, and names such as `concat` or `includes` are answered with what it is called here.
+- `pi.sky` didn't say when it is really dark, so Pi worked out the latitude from the length of the day. Each day has `dark` and `light` now.
+- Drafts waited minutes for a first push while the app was open. An open app hears of them on the line it holds for news.
+- A run that was picked up again failed, because the time stood in Pi's fixed instructions. That was an older fault of the service and is corrected.
+- Closing words were too long, and bars were filled with the colour of text. The guide and the request say so.
 
 ### D14. Scripts on the Mac, all in one place
 The owner decided on 23 December 2026 that Pi may write scripts, and that everything behind the app belongs together. So it all belongs to the launcher's service, which also passes on every model call: its code in `service/`, what runs in the service's data folder, its settings in the service's config folder. No second background item, port or folder is added for tiles.

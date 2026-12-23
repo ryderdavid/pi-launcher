@@ -83,6 +83,8 @@ class TilesTest {
     }
 
     @Test fun partsThatArentHereSayWhatToUse() {
+        refused("let a = [1].concat([2])\nText { text: a }", "2:13", "join two lists or texts with +")
+        refused("let a = [1].some(x => x > 0)\nText { text: a }", "it's any(")
         refused("Slider { value: 3 }", "Slider isn't here", "Buttons")
         refused("Flow { Text { text: 1 } }", "wrap: true")
         refused("Popup { Text { text: 1 } }", "a state")

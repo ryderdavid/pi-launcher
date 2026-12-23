@@ -68,6 +68,17 @@ class SkyTest {
         assertEquals(OffsetDateTime.parse("2026-12-24T12:00:00-07:00").toEpochSecond().toDouble(), one["until"].num()!!, .0)
     }
 
+    @Test fun `when it is really dark`() {
+        // NOAA's own times for the middle of Denver on 22 December 2026.
+        fun at(time: String) = OffsetDateTime.parse(time).toEpochSecond().toDouble()
+        fun day(sunrise: Double, sunset: Double, lat: Double) = Obj(Sky.withDark(mapOf("days" to Lst(listOf(Obj(mapOf("sunrise" to Num(sunrise), "sunset" to Num(sunset)))))), lat))["days"][0]
+        val denver = day(at("2026-12-22T07:17:58-07:00"), at("2026-12-22T16:39:21-07:00"), 39.74)
+        assertEquals(at("2026-12-22T18:16:28-07:00"), denver["dark"].num()!!, 90.0)
+        assertEquals(at("2026-12-22T05:40:51-07:00"), denver["light"].num()!!, 90.0)
+        assertEquals("never dark in a northern summer", Null, day(at("2026-06-21T04:43:00+01:00"), at("2026-06-21T21:21:00+01:00"), 55.0)["dark"])
+        assertEquals("unknown stays unknown", Null, Obj(Sky.withDark(mapOf("days" to Lst(listOf(Obj(mapOf("high" to Num(3.0)))))), 39.74))["days"][0]["dark"])
+    }
+
     @Test fun `addresses`() {
         assertEquals("NOAA refuses zeros at the end", "https://api.weather.gov/points/39.7,-105", Noaa.pointAddress(39.7, -105.0))
         assertEquals("https://api.weather.gov/stations/${Json.parse(file("stations"))["features"][0]["properties"]["stationIdentifier"]}/observations/latest", Noaa.stationAddress(file("stations")))

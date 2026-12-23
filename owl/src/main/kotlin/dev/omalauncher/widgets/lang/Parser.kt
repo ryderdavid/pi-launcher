@@ -305,6 +305,8 @@ class Parser private constructor(
     private fun postfix(start: Expr): Expr {
         var e = start
         while (true) {
+            // Reading a field of null gives null anyway, so ?. is the same as a dot.
+            if (t.isP("?") && peek().isP(".")) next()
             e =
                 when {
                     t.isP(".") -> {

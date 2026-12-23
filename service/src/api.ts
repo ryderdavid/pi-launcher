@@ -133,10 +133,14 @@ export function buildApi(service: Service): FastifyInstance {
       const { phone } = request;
       const off = () => gone.abort();
       if (phone) phones.gone.once(phone, off);
+      // An app in front of the owner hears of a draft here, without a push.
+      let draft = false;
+      service.checks.onDraft(phone || null, gone.signal, () => { draft = true; gone.abort(); });
       await feed.next(wait * 1000, gone.signal);
+      gone.abort();
       if (phone) phones.gone.off(phone, off);
       if (phone && !phones.rows().some((p) => p.id === phone)) throw new ServiceError(401, "unauthorized", "This phone is no longer paired.");
-      return feed.since(since, known);
+      return { ...feed.since(since, known), ...(draft ? { draft } : {}) };
     });
 
     // Live chat. A run starts with AG-UI's own input; following it is ours, because AG-UI can't rejoin a stream.
