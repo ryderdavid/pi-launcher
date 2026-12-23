@@ -50,10 +50,12 @@ sealed interface Line {
 /** [proof] names the fingerprint key made for this pairing. */
 data class Link(val url: String, val token: String, val phone: String, val proof: String? = null)
 
-class Client(private val http: OkHttpClient = OkHttpClient.Builder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(65, TimeUnit.SECONDS).retryOnConnectionFailure(true).build()) {
+class Client(http: OkHttpClient = OkHttpClient.Builder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(65, TimeUnit.SECONDS).retryOnConnectionFailure(true).build()) {
+    /** The key goes along with every request, so none may leave in the open: only over https, inside Tailscale, or to this device itself. */
+    private val http = http.newBuilder().addInterceptor { if (it.request().url.run { isHttps || SafeWay.sealed(host) }) it.proceed(it.request()) else throw IOException("Not without https") }.build()
     val okhttp get() = http
     /** The service says something at least every 15 seconds, so twice that in silence means the line is dead. */
-    private val streams = EventSources.createFactory(http.newBuilder().readTimeout(35, TimeUnit.SECONDS).build())
+    private val streams = EventSources.createFactory(this.http.newBuilder().readTimeout(35, TimeUnit.SECONDS).build())
 
     suspend fun call(link: Link, method: String, path: String, body: JsonElement? = null, key: String? = null): Answer {
         val address = (link.url.trimEnd('/') + path).toHttpUrlOrNull() ?: return Answer.Unreachable

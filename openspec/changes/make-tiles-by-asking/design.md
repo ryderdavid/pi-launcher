@@ -82,9 +82,11 @@ Pi sees the tile as the owner will. A tile designed around invented data looks w
 Fixed examples exist only for states that can't be had on demand: nothing yet, old, not there.
 
 ### D7. The shape of a source
-`{ allowed, there, at, … }`, with `null` for what isn't known.
+`{ allowed, there, at, error, … }`, with `null` for what isn't known. `there` means something is known, however old, `at` is from when, and `error` is why the last try failed. When something isn't allowed or connected, the launcher itself puts the button for it under the tile.
 
-`pi.sky` comes from Open-Meteo, which needs no key: now, by the hour, by the day, sunrise, sunset and the moon. It is asked by the phone, for the phone's place, so it works with the Mac off. `pi.house` is the connection the phone already has.
+`pi.sky` has now, by the hour, by the day, sunrise, sunset, the moon and official warnings. In the United States it comes from NOAA's National Weather Service first, as the owner decided on 23 December 2026: the nearest station for now, and NOAA's own forecast. Open-Meteo has the rest of the world, stands in when NOAA can't be reached, and fills what NOAA doesn't tell, such as the sun and moon of the week. A tile sees one shape, and `from` says whose it is. Neither needs a key. The phone asks for its own place, so it works with the Mac off.
+
+`pi.house` is the connection the phone already has.
 
 ### D8. How Pi makes it
 A run of a new kind, `tile`, for Desk's kind of work. It has two tools and nothing else:

@@ -1,14 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Only https, with two exceptions. This device itself: tests reach the Mac through "adb reverse". And names inside Tailscale, which
-  encrypts everything itself: Home Assistant answers there without https. SafeWay in House.kt sends the key only while the VPN is up,
-  and only to a Tailscale address.
+  A tile may read any address, and things at home often answer without https. Android can't allow that for home addresses only, so it is
+  allowed here, and what carries a key looks after itself: Client in Client.kt and SafeWay in House.kt send one only over https, inside
+  Tailscale, or to this device.
 -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">localhost</domain>
-        <domain includeSubdomains="true">ts.net</domain>
-    </domain-config>
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

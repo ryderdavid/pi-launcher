@@ -124,7 +124,7 @@ private data class Snapshot(val at: Long, val rooms: List<HouseRoom>, val things
  * Wi-Fi can pretend to be it.
  */
 class SafeWay(private val vpn: () -> Boolean) {
-    fun allows(url: String): Boolean = url.toHttpUrlOrNull()?.let { it.isHttps || it.host in HERE || it.host.endsWith(".ts.net") } ?: false
+    fun allows(url: String): Boolean = url.toHttpUrlOrNull()?.let { it.isHttps || sealed(it.host) } ?: false
     fun dns(https: Boolean) = if (https) Dns.SYSTEM else object : Dns {
         override fun lookup(hostname: String): List<InetAddress> {
             if (hostname in HERE) return Dns.SYSTEM.lookup(hostname)
@@ -134,6 +134,8 @@ class SafeWay(private val vpn: () -> Boolean) {
     }
     companion object {
         private val HERE = setOf("127.0.0.1", "localhost")
+        /** What is sent there never travels in the open. */
+        fun sealed(host: String) = host in HERE || host.endsWith(".ts.net")
         /** Tailscale's own ranges: 100.64.0.0/10 and fd7a:115c:a1e0::/48. */
         fun ours(address: InetAddress): Boolean = address.address.map { it.toInt() and 0xff }.let { b -> if (b.size == 4) b[0] == 100 && b[1] in 64..127 else b.take(6) == listOf(0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0) }
     }

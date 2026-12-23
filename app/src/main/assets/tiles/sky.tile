@@ -25,6 +25,10 @@ tile "Sky" {
   Column {
     gap: 14
     if sky.there {
+      // Official warnings, which only NOAA gives.
+      for w in (sky.alerts ?? []).take(2) {
+        Text { text: w.name + (w.until != null ? " until ${fmtTime(w.until, "EEE HHmm")}" : ""); style: label; color: red }
+      }
       Row {
         gap: 14; align: center
         Text { text: "${round(now.temp)}°"; style: huge }
@@ -87,8 +91,8 @@ tile "Sky" {
       }
       Text { text: "From ${fmtAgo(sky.at, clk.time)} ago"; style: muted; visible: old }
     } else if sky.allowed == false {
-      Text { text: "Let Pi see where you are, and the sky shows here."; style: body }
-      Button { text: "Allow location"; onTap: refresh() }
+      // The launcher itself puts a button under this.
+      Text { text: "The sky shows here once Pi may know where you are."; style: body }
     } else {
       Text { text: "Nothing from the sky yet."; style: muted }
     }

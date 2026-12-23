@@ -39,7 +39,7 @@ class TilesTest {
         val tile = skyTile()
         assertEquals("nothing came yet", "The sky, nothing yet", tile.work(place).says)
         tile.put(SourceKind.SKY, """{"allowed": false, "there": false}""")
-        assertTrue("Allow location" in words(tile.work(place).parts))
+        assertEquals("The sky, waiting for your location", tile.work(place).says)
         tile.put(SourceKind.SKY, sky())
         val picture = tile.work(place)
         assertEquals("Clear, 52 degrees, high 60, low 40", picture.says)
