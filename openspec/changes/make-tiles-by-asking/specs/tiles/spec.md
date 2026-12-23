@@ -76,3 +76,18 @@ A tile SHALL by default follow the app's sizes for text and touch and have words
 #### Scenario: Screen reader on a tile
 - **WHEN** TalkBack reaches the tile
 - **THEN** it reads one sentence that says what the tile shows now
+
+### Requirement: Scripts live with the service
+A script that feeds a tile SHALL be kept and run by the launcher's service, and by nothing else on the Mac. One that fails SHALL NOT affect other tiles or the service.
+
+#### Scenario: A script feeds a tile
+- **WHEN** a tile that reads a script is looked at
+- **THEN** the script runs as often as it says, and the tile shows what it printed
+
+#### Scenario: A script fails
+- **WHEN** a script fails, takes over a minute, or prints too much
+- **THEN** it is ended with everything it started, and the tile keeps the last good result with its age
+
+#### Scenario: Nobody looks
+- **WHEN** no tile that reads a script is on screen
+- **THEN** the script doesn't run

@@ -1,6 +1,6 @@
 # Tasks
 
-Order between groups is on the Beads board. Nothing starts before the owner approves this change.
+Order between groups is on the Beads board. Approved by the owner on 23 December 2026.
 
 ## 1. The language
 
@@ -12,7 +12,8 @@ Order between groups is on the Beads board. Nothing starts before the owner appr
 
 - [ ] 2.1 Our own drawing of the twelve parts, in our type and colours. Tests: pictures of each part in light and dark, Large tile text, Screen reader on a tile.
 - [ ] 2.2 The web, `pi.sky` with its forecast, and `pi.house`. Tests: Read a feed, Mac off, Source away, Not connected, One value missing.
-- [ ] 2.3 A tile among the widgets, with the hand-written sky. Taps act at once. Tests: Tap to act, A day of use, A tile fails later, Out of sight.
+- [ ] 2.3 Scripts in the service. Tests: A script feeds a tile, A script fails, Nobody looks.
+- [ ] 2.4 A tile among the widgets, with the hand-written sky. Taps act at once. Tests: Tap to act, A day of use, A tile fails later, Out of sight.
 
 ## 3. The check
 
@@ -21,7 +22,7 @@ Order between groups is on the Beads board. Nothing starts before the owner appr
 
 ## 4. Making one
 
-- [ ] 4.1 Pictures in tool answers, the `tile` run and its two tools. Tests: Tools for a tile, A mistake in the draft, Gives up, Orders inside a tile.
+- [ ] 4.1 Pictures in tool answers, the `tile` run and its two tools. Tests: Tools for a tile, A mistake in the draft, Gives up, Orders inside a tile, Text from the web then a script, Script from another run, Tools offered to the model, Action outside the role.
 - [ ] 4.2 The guide. Test: every example compiles and every allowed part is named.
 - [ ] 4.3 The page: ask, wait, look, keep, change, drop. Tests: From a sentence to a tile, Leave while Pi works, Data that doesn't exist.
 - [ ] 4.4 Versions. Tests: A change goes wrong, Back to an earlier version, Remove a tile.

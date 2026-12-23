@@ -44,7 +44,7 @@ The first commit holds Omalauncher's `owl` module unchanged, so every later diff
 The drawing is our own and smaller, in our type and colours. The other way, copying their drawing code, would bring most of that launcher along, and with it the freezes. Inventing a language would mean writing the compiler, its messages and its tests again.
 
 ### D2. A tile is its own kind of file
-A file starts with `tile "name" { }`. It may read the web, `clock`, and the launcher's own sources, which in this change are `pi.sky` and `pi.house`. It may use any address, on the internet or at home.
+A file starts with `tile "name" { }`. It may read the web, `clock`, and the launcher's own sources, which in this change are `pi.sky`, `pi.house` and `pi.script`. It may use any address, on the internet or at home.
 
 A tap may open an app or a link, call, switch something in the house, run one of Pi's jobs, or ask Pi. It happens at once: the tap is the owner's yes. What asks for a fingerprint elsewhere in the app asks here too, through the same code.
 
@@ -114,15 +114,25 @@ The work is on its own branch and in the test build, which installs beside the r
 ### D13. The trial
 Ten things the owner really wants on their home screen, taken from how they use Omalauncher, with two or three of the models already in the config. For each: whether it worked, how many drafts, how long, and what it cost. The owner looks at the tiles and says which they would keep. The numbers go into this file. The requests and pictures don't.
 
+### D14. Scripts on the Mac, all in one place
+The owner decided on 23 December 2026 that Pi may write scripts, and that everything behind the app belongs together. So it all belongs to the launcher's service, which also passes on every model call: its code in `service/`, what runs in the service's data folder, its settings in the service's config folder. No second background item, port or folder is added for tiles.
+
+- A script comes with a draft: a name, how often, and the text. A tile reads what it prints as `pi.script("name")`.
+- The service keeps it as a file in `scripts/` in its data folder and in its database with the tile's version, so going back to an earlier tile brings its script back, and the usual backup covers it.
+- It runs as the owner, with the owner's files and programs, in whatever language its first line names. It has a minute, and may print 1 MB. The last good result stays, with its age.
+- It runs while the tile is looked at, as often as it says, and once for each check.
+- Pi gets what it printed, and what it complained about.
+- `pi-launcher scripts` on the Mac lists them, with when each last ran.
+
+A script can do anything the owner can, and Pi writes it. The owner knows and wants that. One case is different, because it isn't the owner speaking: when a run has read text from the open web, a new or changed script in that run waits for one tap that shows it. Otherwise a stranger's page could write a program for this Mac.
+
+The job that keeps a model loaded in LM Studio is shared with other tools on the Mac and stays where it is.
+
 ## Risks
 
 - **Tiles that work and look dull.** The check can't judge taste. That is why the trial ends with the owner looking.
-- **A web page could hold orders for Pi.** The run that makes a tile can only hand in a draft, so there is nothing to misuse.
+- **A web page could hold orders for Pi.** The run can only hand in a draft, and D14 covers its scripts.
 - **Our own drawing takes longer than copying.** It covers twelve parts, not everything Omalauncher has. If it does, copy theirs.
 - **Waking a closed app.** Android may hold a push back. The draft then waits and nothing is lost.
 - **The language moves on.** We don't follow Omalauncher's changes. The unchanged first commit makes it possible to compare later.
 - **Licence.** Omalauncher's MIT notice goes into `licenses/` and into the app. Its logos, fonts and themes are not copied.
-
-## Open, for the owner
-
-- **Commands on the Mac.** A tile with the state of coding agents needs something on the Mac to collect it. `AGENTS.md` says no Pi process gets a shell, so Pi can't write such a script itself today. That is the owner's rule to keep or lift. Until then, feeds are written like any other code here.

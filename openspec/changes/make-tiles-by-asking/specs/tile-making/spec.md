@@ -69,3 +69,7 @@ Such a run SHALL have only the tools to hand in a draft and to read the guide.
 #### Scenario: Orders inside a tile
 - **WHEN** text in a tile's code or in a feed tells Pi to do something else
 - **THEN** nothing happens beyond a draft of that tile
+
+#### Scenario: Text from the web, then a script
+- **WHEN** a run has read text from the open web and then hands in a new or changed script
+- **THEN** the script is shown to the owner and runs after one tap
