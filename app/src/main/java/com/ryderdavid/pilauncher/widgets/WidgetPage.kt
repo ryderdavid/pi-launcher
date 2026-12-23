@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role as SemanticRole
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -235,9 +236,18 @@ private fun DialWidget(t: Thing, house: HouseNow, act: HouseActions) = OnCard(ho
     val heat = t.kind == Kind.Heat
     val shown = { v: Float -> if (heat) degrees(v.toDouble()) else "${v.toInt()}%" }
     val at = (if (heat) t.goal?.toFloat() else t.bright?.toFloat()) ?: 100f
-    if (!house.live) Text(shown(at), style = Type.title)
-    else DialRing(if (heat) Dial(t.name, at, t.least.toFloat(), t.most.toFloat(), t.step.toFloat()) else Dial(t.name, at, 0f, 100f, 5f), shown) { v -> if (heat) act.heat(t, v.toDouble()) else act.dim(t, v.toInt()) }
+    val dial = if (heat) Dial(t.name, at, t.least.toFloat(), t.most.toFloat(), t.step.toFloat()) else Dial(t.name, at, 0f, 100f, 5f)
+    if (house.live) DialRing(dial, shown) { v -> if (heat) act.heat(t, v.toDouble()) else act.dim(t, v.toInt()) }
+    else Waiting({ DialRing(dial, shown) {} }) { Text(shown(at), style = Type.title) }
     if (heat) Text("Now ${degrees(t.warm)}", style = Type.note, color = Pi.colors.soft, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+}
+
+/** What can be said for now, in the space [whole] will take. Nothing below moves when it comes, so no finger hits something else. */
+@Composable
+private fun Waiting(whole: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) = Box {
+    // Only its size counts: it can't be seen, heard or touched, because what is said for now lies over it. Holding and scrolling go through.
+    Column(Modifier.fillMaxWidth().alpha(0f).clearAndSetSemantics {}, content = whole)
+    Column(Modifier.matchParentSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }, content = content)
 }
 
 @Composable
@@ -247,7 +257,10 @@ private fun GraphWidget(t: Thing, house: HouseNow, clock: (Long) -> String, act:
     val now = if (t.kind == Kind.Heat) t.warm else t.state.toDoubleOrNull()
     val points = past.orEmpty().map { Point(clock(it.at), it.value) } + listOfNotNull(now?.let { Point("now", it) })
     if (points.size >= 2) TrendLines(Trend(null, if (t.kind == Kind.Heat) "°" else t.unit.orEmpty().take(6), points), joined = "at")
-    else { Text(if (t.kind == Kind.Heat) degrees(now) else reading(t), style = Type.title); Text(if (past == null && house.live) "Reading the last day…" else "There is nothing from the last day yet.", style = Type.note, color = Pi.colors.soft) }
+    else Waiting({ TrendLines(Trend(null, "", listOf(Point("now", 0.0), Point("now", 1.0)))) }) {
+        Text(if (t.kind == Kind.Heat) degrees(now) else reading(t), style = Type.title)
+        Text(if (past == null && !house.old) "Reading the last day…" else "There is nothing from the last day yet.", style = Type.note, color = Pi.colors.soft)
+    }
 }
 
 // ---- An answer from Pi ----

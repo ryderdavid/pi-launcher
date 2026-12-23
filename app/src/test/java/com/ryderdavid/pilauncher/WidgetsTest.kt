@@ -130,6 +130,31 @@ class WidgetsTest {
         assertEquals(listOf("Kitchen counter", "Kitchen temperature"), board.map { it.thing!!.name })
     }
 
+    @Test fun `nothing moves when a graph or a dial arrives`() {
+        home.past["sensor.kitchen_temperature"] = listOf(30.0 to "61.0", 12.0 to "64.0", 2.0 to "66.0")
+        val wait = java.util.concurrent.CountDownLatch(1); home.historyWaits = wait
+        start()
+        newWidget(); choose("Heating"); rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Dial")); tap("Dial"); tap("Add")
+        newWidget(); choose("Kitchen temperature"); rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Graph")); tap("Graph"); tap("Add")
+        newWidget(); choose("Kitchen counter"); tap("Add")
+        val places = { listOf("Kitchen temperature", "Kitchen counter").map { name -> rule.onAllNodes(hasContentDescription("Widget: $name")).onFirst().fetchSemanticsNode().positionInRoot.y } }
+        fun graph() = rule.onAllNodes(hasContentDescription("From 61", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        // The graph is still on its way.
+        see("Reading the last day")
+        hold("Kitchen temperature"); see("Move up")
+        screen.newIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)); rule.waitForIdle(); page()
+        see("Reading the last day"); passTime(10_000); rule.waitForIdle()
+        val before = places(); assertFalse(graph())
+        wait.countDown(); until("the graph") { graph() }; rule.waitForIdle()
+        assertEquals("the graph came, and what is below stayed where it was", before, places())
+        // The house is not connected for a moment: the dial waits in its own place.
+        app.parts.house.rest(); rule.waitForIdle(); passTime(100); rule.waitForIdle()
+        see("Looking at your house"); assertFalse("it isn't known now", shown("locked up"))
+        assertEquals("the dial went, and what is below stayed where it was", before, places())
+        assertTrue(rule.onAllNodes(hasContentDescription("Less")).fetchSemanticsNodes().isEmpty())
+        hold("Heating"); see("Move down"); assertTrue("nothing in the house was touched", home.calls.isEmpty())
+    }
+
     @Test fun `Android asks before the first widget`() {
         val manager = shadowOf(AppWidgetManager.getInstance(app))
         manager.setAllowedToBindAppWidgets(false)

@@ -1,6 +1,6 @@
 {
   "name": "pi-launcher-service",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "The Mac service behind the Pi launcher: durable jobs, approvals and conversations.",
   "type": "module",
