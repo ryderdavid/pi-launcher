@@ -17,7 +17,7 @@ import { limited } from "./grow.ts";
 import type { Report } from "./engine.ts";
 import type { FromPi, Open, ToolAnswer, ToolSpec, ToPi } from "./pi/protocol.ts";
 import { HAND_OVER, PROPOSE } from "./pi/protocol.ts";
-import { CARRY_ON, handover, outcomes, startAgain } from "./prompts.ts";
+import { CARRY_ON, handover, itIs, outcomes, startAgain } from "./prompts.ts";
 import { type Role, systemPrompt } from "./roles.ts";
 import type { CardRow, ConversationRow, ItemRow, JobRow, Lane, RunKind, RunRow, RunStatus } from "./store.ts";
 import { jsonSchema } from "./tools/types.ts";
@@ -225,7 +225,7 @@ export class Runs {
   #go(live: Live): void {
     const { proc, run } = live;
     if (proc.sessionFile) this.#core.db.update("conversations", run.conversation_id, { session_file: proc.sessionFile });
-    this.#send(proc.child, { t: "go", prompt: live.prompt, runKey: live.key, stay: run.lane === "talk" && proc.plain });
+    this.#send(proc.child, { t: "go", prompt: `${itIs(new Date(this.#core.now()), this.#core.config.timeZone)}\n\n${live.prompt}`, runKey: live.key, stay: run.lane === "talk" && proc.plain });
   }
 
   /** How many times this work was passed from one role to another. */
@@ -262,7 +262,7 @@ export class Runs {
   }
 
   #open(role: Role, work: Work, routes: ModelDefinition[], how: { sessionFile: string | null; plain: boolean; only: { tools: string[]; actions: string[] } | null; /** Reads and answers, and nothing else. */ looks: boolean; /** Leaves the owner's Now screen alone. */ quiet: boolean; canHandOver: boolean }): Proc {
-    const { config, now, log } = this.#core;
+    const { config, log } = this.#core;
     const env: NodeJS.ProcessEnv = { HOME: config.agentDir, PI_OFFLINE: "1" };
     for (const name of PASSED_ON) if (process.env[name] !== undefined) env[name] = process.env[name];
     const sessions = join(config.dataDir, "sessions");
@@ -278,7 +278,7 @@ export class Runs {
     const keys: Record<string, string> = {};
     for (const route of routes) if (route.key && this.#core.keys[route.key]) keys[route.provider] = this.#core.keys[route.key]!;
     const open: Open = {
-      t: "open", cwd: config.agentDir, agentDir: config.agentDir, sessionDir: sessions, sessionFile: how.sessionFile, system: systemPrompt(role, config.rolesDir, new Date(now()), config.timeZone),
+      t: "open", cwd: config.agentDir, agentDir: config.agentDir, sessionDir: sessions, sessionFile: how.sessionFile, system: systemPrompt(role, config.rolesDir),
       tools: specs, models: routes.map((route) => (route.provider === LOCAL ? localRoute(this.url) : route)), keys, thinking: this.#core.models.thinking(work), service: this.url,
     };
     // Node's own limits, on top of having no file or shell tools: it can read its code and its conversations, and nothing else.

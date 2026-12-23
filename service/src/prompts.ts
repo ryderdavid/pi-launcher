@@ -52,6 +52,9 @@ export const keep = (request: string, role: string): string =>
 export const asWidget = (said: string[]): string =>
   `This answer stands on the owner's home screen as a small widget, and is worked out again from time to time. They aren't here now, so don't ask anything, don't offer anything, and don't greet them.\n\nWhat they asked, in order:\n${said.map((s) => `- ${s}`).join("\n")}\n\nLook again at what is true now, and answer the last of these. Show it with one or two blocks when they fit, or in at most two short sentences. If nothing has changed, say how things stand.`;
 
+/** Goes in front of every message to Pi. */
+export const itIs = (now: Date, timeZone: string): string => `(It is ${now.toLocaleString("en-GB", { timeZone, dateStyle: "full", timeStyle: "short" })}, ${timeZone}.)`;
+
 export const CARRY_ON = "You were stopped before you finished. Carry on from where you were. Don't repeat what is done.";
 
 export function startAgain(request: string, history: string, prompt: string): string {
