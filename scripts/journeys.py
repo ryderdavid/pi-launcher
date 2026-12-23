@@ -112,8 +112,18 @@ def tap(words, nth=0, hold=0, seconds=12, scroll=True):
         if len(hit) > max(nth, 0): break
         if time.time() > see_first: raise Failed(f"nothing to tap called {words!r}. On the screen: {[n[1][:40] for n in screen() if n[1]][:25]}")
         if scroll and time.time() > see_first - seconds + 3: free_scroll()
+    # Android's own Back and Home lie over the bottom of the screen. What is under them is scrolled clear first, as a person would.
+    for _ in range(3 if scroll else 0):
+        if (hit[nth][0][1] + hit[nth][0][3]) // 2 < buttons_from(): break
+        free_scroll(); again = find(words)
+        if len(again) <= max(nth, 0): break
+        hit = again
     (a, b, c, d) = hit[nth][0]
     touch((a + c) // 2, (b + d) // 2, hold); time.sleep(.5)
+def buttons_from():
+    """How far down Android's own buttons begin."""
+    tops = [int(m[1]) for m in re.finditer(r"Window\{\S+ u0 (?:Taskbar|NavigationBar\d*)\}:.*?\sframe=\[\d+,(\d+)\]", shell("dumpsys window windows"), re.S)]
+    return min([t for t in tops if t > 0], default=10 ** 6)
 def fields(): return [n for n in screen() if "EditText" in n[5]]
 def free_scroll():
     """Moving down to find something is part of looking, not a tap."""
@@ -212,7 +222,12 @@ def pair(m):
 def install(apk): 
     out = sh("install", "-r", apk, wait=180)
     if "Success" not in out: raise Failed(out[-200:])
-def crashes(): return shell("logcat -d -b crash").count(f"Process: {APP}")
+def crashes():
+    """(crashes, how many of them were Android's own). While an app is being replaced, Android can start the home app
+    before the new file is ready, and falls over in its own code before any of ours is loaded. It then starts it again."""
+    each = [c for c in re.split(r"(?=FATAL EXCEPTION)", shell("logcat -d -b crash")) if re.search(rf"Process: {re.escape(APP)}[,\s]", c)]
+    androids = [c for c in each if "ActivityThread.handleBindApplication" in c and "at com.ryderdavid" not in c and "Caused by" not in c and "ConfigurationController.updateLocaleListFromAppContext" in c]
+    return len(each) - len(androids), len(androids)
 def holder(): return shell("cmd role get-role-holders android.app.role.HOME").strip()
 def make_home(): shell(f"cmd role add-role-holder android.app.role.HOME {APP}"); time.sleep(1)
 
@@ -309,7 +324,7 @@ def main():
     for how in (["cover", "open"] if WHO == "emulator" else ["phone"]):
         if WHO == "emulator": subprocess.run(["scripts/emulator.sh", how], stdin=subprocess.DEVNULL, capture_output=True); time.sleep(2)
         walk(how)
-    record("ReleaseTest", "No crash", lambda: None if crashes() == 0 else fail(f"{crashes()} crashes"))
+    record("ReleaseTest", "No crash", lambda: fail(f"{crashes()[0]} crashes") if crashes()[0] else f"of the app; Android's own start fell over {crashes()[1]} times while the app was being replaced" if crashes()[1] else None)
 
 if __name__ == "__main__":
     main()

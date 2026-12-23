@@ -120,7 +120,7 @@ try:
     twice = sorted({t for t in sent if sent.count(t) > 1}); missing = [n for n in yes if f"note {n}" not in sent]; wrong = [n for n in no if f"note {n}" in sent]
     waiting = [c[0] for c in state["cards"] if c[1] == "pending"]
     if waiting: bad.append(f"still waiting for an answer: {waiting}")
-    if j.crashes(): bad.append(f"{j.crashes()} crashes: {j.shell('logcat -d -b crash')[:800]}")
+    if j.crashes()[0]: bad.append(f"{j.crashes()[0]} crashes: {j.shell('logcat -d -b crash')[:800]}")
     anr = j.shell("dumpsys activity processes").count(f"ANR in {j.APP}") + j.shell("logcat -d -b events").count(f"am_anr") * (f"am_anr" in j.shell("logcat -d -b events") and j.APP in "".join(l for l in j.shell("logcat -d -b events").splitlines() if "am_anr" in l))
     if anr: bad.append(f"it stopped answering {anr} times")
     if twice: bad.append(f"done twice: {twice}")

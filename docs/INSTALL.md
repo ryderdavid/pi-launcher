@@ -13,14 +13,14 @@ About five minutes. The service on your Mac already runs. Everything here can be
 1. On the Mac, send the file to the phone. Tailscale is on both already:
 
    ```bash
-   tailscale file cp ~/Code/pi-launcher/dist/pi-launcher-1.0.0.apk <your phone's name in Tailscale>:
+   tailscale file cp ~/Code/pi-launcher/dist/pi-launcher-1.0.1.apk <your phone's name in Tailscale>:
    ```
 
    Or plug the phone in and use `adb -s <serial> install -r` with the same file.
-2. On the phone, open the file from the notification. Android asks once whether this source may install apps. Say yes, then Install.
+2. On the phone, open the file from the notification. Android asks once whether this source may install apps. Say yes, then Install. Google Play Protect may ask whether to **send the app to Google for a security check**, because it doesn't know it. That is your choice: the file holds no passwords or keys to your accounts, only this app's settings for notifications. It asked on the A35, and nothing was chosen there for you.
 3. Press the Home button and choose **Pi**, then **Always**.
 
-To be sure it is the right file, `shasum -a 256` on it must say `263d4832f17b5f27f4ae105f417b2fea6912961a8fc7e39fb7174e7694e963ac`.
+To be sure it is the right file, `shasum -a 256` on it must say `545fd1034510987b2b896ad82749fde5c8613bed464014c588b2a23da6be316b`.
 
 It works as a home screen from here on, with nothing connected.
 
@@ -87,4 +87,5 @@ Each is small, and the first four can be undone or stopped.
 
 - **"Your Mac can't be reached":** is Tailscale on, on the phone? Is the Mac awake? `pi-launcher status` on the Mac says more. Apps, timers and what was loaded keep working.
 - **The app closes three times in a row:** a plain home screen opens instead, with your apps and "Try again".
-- **An update:** install the newer file over it. Connection, settings and what you saved stay.
+- **An update:** install the newer file over it. Connection, settings and what you saved stay. The screen can go dark for a moment, up to about four seconds, while Android starts it again.
+- **Android's own buttons lie over the row of apps, phone open:** seen on the emulator only, where its own home screen moves them. If the Fold does it too, turn on gestures (Android Settings → Display → Navigation bar) and tell an agent.

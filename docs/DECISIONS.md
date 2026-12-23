@@ -105,4 +105,6 @@ One line each: what, why, how to change it.
 - **A reply shows the subject it will really have**, and a subject on the card is the one that is sent.
 - **Taking a phone off ends what it still has open at once.**
 - **The result of a removed job stays on Now** as an ordinary answer, without the button to its settings. Putting the job back brings the button back.
-- **The service can be newer than the app.** A fix that needs no new app gets its own tag, such as `service-1.0.0-2`, and nothing has to be installed on the phone.
+- **1.0.1 came right after 1.0.0**, because the final check found two small faults. A tag that is out is never moved, so both exist. Install 1.0.1.
+- **While House connects, its title says so** instead of repeating what it last knew. How old that is appears when it takes longer than three seconds.
+- **One crash is counted apart in the journeys:** while an app is replaced, Android can start the home app before the new file is ready, and falls over before any of our code runs. Seen in 3 of 13 updates on the emulator. It came back by itself each time. Every other crash still fails the run.

@@ -1,4 +1,4 @@
-# Release report: Pi launcher 1.0.0
+# Release report: Pi launcher 1.0.1
 
 One signed Android app and one Mac service. How to install: [INSTALL.md](INSTALL.md). Proof: `scripts/goal-check.sh`.
 
@@ -20,7 +20,7 @@ One signed Android app and one Mac service. How to install: [INSTALL.md](INSTALL
 ## What was tested where
 
 - **On this Mac:** the service's whole test suite, and the app's, with invented mail, notes and house. A robot also used every control on 24 pages, closed and open, and looked for ones that do nothing. Two separate reviews read the finished code, and each of their 24 findings was fixed with a test. The service was killed 50 times at random moments.
-- **On the emulator in the Fold's shape, closed and open:** every journey in [JOURNEYS.md](JOURNEYS.md) but one, with the signed app. Fresh install, update from 0.8.0, and the way back. Two hours of use while the service was killed 69 times and the connection dropped 67 times: 185 of 185 questions answered, 226 approved things done once each, 108 refused things not done, no crash.
+- **On the emulator in the Fold's shape, closed and open:** every journey in [JOURNEYS.md](JOURNEYS.md) but one, with the signed app. Fresh install, update from 1.0.0, and the way back. Two hours of use while the service was killed 69 times and the connection dropped 67 times: 185 of 185 questions answered, 226 approved things done once each, 108 refused things not done, no crash. Those two hours, and the speed below, were measured on 1.0.0. 1.0.1 only changes House: how much space things take, and what its title says while it connects.
 - **On a real phone (Galaxy A35):** the same journeys but one, the install tests, real pushes through Firebase, the phone's own speech engine, and speed.
 - **Against your real accounts, only looking:** mail, calendar, reading list and Home Assistant. The morning brief has run with your real mailbox, and only proposed. Of your 33 scripts in Home Assistant, Pi can read all. One opens or unlocks something, so it needs your fingerprint.
 
