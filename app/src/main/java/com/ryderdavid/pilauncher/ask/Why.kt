@@ -1,6 +1,5 @@
 package com.ryderdavid.pilauncher.ask
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +45,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.ryderdavid.pilauncher.ui.PageBack
 import com.ryderdavid.pilauncher.pi.ChatLine
 import com.ryderdavid.pilauncher.pi.Chats
 import com.ryderdavid.pilauncher.pi.Part
@@ -129,7 +129,7 @@ class WhyActions(val open: (Int) -> Unit = {}, val leaveOut: (List<Int>) -> Unit
 /** One source beside the answer: its own words, with those that count marked. [close] on the closed phone, where it covers the conversation. */
 @Composable
 fun SourcePage(talk: Talk, picked: Int?, texts: Map<Int, Chats.Text>, time: Long, act: WhyActions, modifier: Modifier = Modifier, earlier: List<ChatLine> = emptyList(), close: (() -> Unit)? = null) {
-    if (close != null) BackHandler(onBack = close)
+    if (close != null) PageBack(onBack = close)
     val role = Role.of(talk.role)
     val order = inOrder(talk)
     val source = order.firstOrNull { it.n == picked } ?: order.firstOrNull()

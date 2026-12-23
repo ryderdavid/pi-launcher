@@ -1,6 +1,5 @@
 package com.ryderdavid.pilauncher.read
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -34,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.ryderdavid.pilauncher.ui.PageBack
 import com.ryderdavid.pilauncher.ui.once
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.Alignment
@@ -80,7 +80,7 @@ class ReadingActions(val open: (Saved) -> Unit = {}, val read: (Saved, Boolean) 
 /** What to read in the time there is. [head] is the row of launcher pages on the closed phone, and [foot] is what stays at the bottom. */
 @Composable
 fun ReadingPage(shelf: Shelf?, stops: Map<String, Stop>, days: Days?, now: Now, time: Long, zone: ZoneId, act: ReadingActions, modifier: Modifier = Modifier, head: (@Composable () -> Unit)? = null, foot: @Composable () -> Unit = {}) {
-    BackHandler(onBack = act.close)
+    PageBack(onBack = act.close)
     var room by rememberSaveable { mutableStateOf(Room.Tonight) }
     val clock = rememberClock()
     Box(modifier.fillMaxSize().background(Pi.colors.page).windowInsetsPadding(WindowInsets.safeDrawing), Alignment.TopCenter) {

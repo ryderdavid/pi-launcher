@@ -278,7 +278,7 @@ internal fun PlannedMark(from: String) = if (from == "pi") RoleMark(com.ryderdav
 /** Everything in one room, one by one. */
 @Composable
 fun RoomPage(room: HouseRoom, house: HouseNow, time: Long, act: HouseActions, close: () -> Unit, foot: @Composable () -> Unit = {}) {
-    androidx.activity.compose.BackHandler(onBack = close)
+    com.ryderdavid.pilauncher.ui.PageBack(onBack = close)
     val here = house.things.values.filter { it.room == room.id }.mapNotNull { house.shown(it.id) }.sortedBy { it.name }
     Box(Modifier.fillMaxSize().background(Pi.colors.page).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing), Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {

@@ -1,6 +1,5 @@
 package com.ryderdavid.pilauncher.control
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -55,6 +54,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.ryderdavid.pilauncher.ui.PageBack
 import com.ryderdavid.pilauncher.ask.Answer
 import com.ryderdavid.pilauncher.now.Callout
 import com.ryderdavid.pilauncher.pi.Ability
@@ -89,7 +89,7 @@ enum class Side(val title: String) { Pi("Pi"), Engine("Engine"), Tools("Tools"),
 /** A page with the five tabs, which stay while the rest scrolls. */
 @Composable
 fun HubPage(title: String, at: Side, go: (Side) -> Unit, close: () -> Unit, head: @Composable RowScope.() -> Unit = {}, bottom: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    BackHandler(onBack = close)
+    PageBack(onBack = close)
     Box(Modifier.fillMaxSize().background(Pi.colors.page).windowInsetsPadding(WindowInsets.safeDrawing), Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
             PageHead(title, close, end = head)
@@ -224,7 +224,7 @@ private val SETS = listOf("yes" to "Yes", "ask" to "Ask", "off" to "Off")
 
 @Composable
 fun ServicePage(service: Service?, away: Boolean, act: ServiceActions, notice: @Composable () -> Unit = {}, close: () -> Unit) {
-    BackHandler(onBack = close)
+    PageBack(onBack = close)
     Column(Modifier.fillMaxSize().background(Pi.colors.page), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             CompositionLocalProvider(LocalContentColor provides Color.White) {

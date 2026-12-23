@@ -85,6 +85,18 @@ try:
     out["Scrolling"] = {"bar": 1, "unit": "% slow frames", "median": round(100 * late / total, 2), "worst": round(max(slow), 2), "times": total, "met": 100 * late / total < 1, "how": "dumpsys gfxinfo, janky frames, while four pages are scrolled",
                         "pages": {p: f"{sum(c[2] for c in counts if c[0] == p)} of {sum(c[1] for c in counts if c[0] == p)}" for p in dict.fromkeys(c[0] for c in counts)}}
     print("met   " if out["Scrolling"]["met"] else "MISSED", f"Scrolling: {late} of {total} frames were slow, {100 * late / total:.2f}%, bar 1%")
+    # Pages: a flick to each side and back, Settings and all apps and back.
+    j.home(); time.sleep(1); x1, y1, x2, y2 = j.find("^Settings$")[0][0]; pages = []
+    ways = ["input swipe 250 1100 850 1100 160", "input swipe 850 1100 250 1100 160", "input swipe 850 1100 250 1100 160", "input swipe 250 1100 850 1100 160", f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}", "input keyevent 4"]
+    for _ in range(4):
+        j.home(); time.sleep(.8)
+        for n, way in enumerate(ways):
+            j.shell(f"dumpsys gfxinfo {j.APP} reset"); j.shell(way); time.sleep(.6); text = j.shell(f"dumpsys gfxinfo {j.APP}")
+            pages.append((n, int(re.search(r"Total frames rendered: (\d+)", text)[1]), int(re.search(r"Janky frames: (\d+)", text)[1])))
+    total, late = sum(p[1] for p in pages), sum(p[2] for p in pages); names = ["to Reading", "back to Now", "to House", "back to Now again", "to Settings", "back from Settings"]
+    each = {name: f"{sum(p[2] for p in pages if p[0] == n)} of {sum(p[1] for p in pages if p[0] == n)}" for n, name in enumerate(names)}
+    out["Moving between pages"] = {"bar": 5, "unit": "% slow frames", "median": round(100 * late / total, 2), "worst": round(max(100 * p[2] / max(p[1], 1) for p in pages), 2), "times": total, "met": 100 * late / total < 5, "how": "dumpsys gfxinfo, janky frames, while pages change", "pages": each}
+    print("met   " if out["Moving between pages"]["met"] else "MISSED", f"Moving between pages: {late} of {total} frames were slow, {100 * late / total:.2f}%, bar 5%", each)
 finally: m.stop()
 out = {"version": j.VERSION, "phone": "SM-A356U, Android 16", "when": time.strftime("%Y-%m-%d"), "compiled": state, "numbers": out}
 if only: sys.exit()
@@ -92,6 +104,6 @@ json.dump(out, open("docs/speed.json", "w"), indent=1)
 report = open("docs/RELEASE-REPORT.md").read(); top = "| What | Usual | Worst | Bar | Met |\n|---|---|---|---|---|\n"
 rows = "".join(f"| {k} | {v['median']:g} {v['unit']} | {v['worst']:g} {v['unit']} | {v['bar']:g} {v['unit']} | {'yes' if v['met'] else '**no**'} |\n" for k, v in out["numbers"].items())
 open("docs/RELEASE-REPORT.md", "w").write(re.sub(re.escape(top) + r"(\|.*\n)*", lambda _: top + rows, report))
-wanted = 4; have = len(out["numbers"])
+wanted = 5; have = len(out["numbers"])
 with open(".tmp/device/speed.xml", "w") as f:
     f.write(f'<testsuite name="speed" tests="1"><testcase classname="com.ryderdavid.pilauncher.ProductQualityTest" name="Speed[{have} numbers recorded]">{"" if have == wanted else "<failure message=%r/>" % "a number is missing"}</testcase></testsuite>\n')
