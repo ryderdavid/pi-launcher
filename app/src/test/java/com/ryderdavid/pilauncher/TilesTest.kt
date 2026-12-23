@@ -23,18 +23,33 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.ryderdavid.pilauncher.tiles.Act
+import com.ryderdavid.pilauncher.tiles.Checker
+import com.ryderdavid.pilauncher.tiles.Draft
 import com.ryderdavid.pilauncher.tiles.KeptTile
+import com.ryderdavid.pilauncher.tiles.KnownTile
+import com.ryderdavid.pilauncher.tiles.Looks
+import com.ryderdavid.pilauncher.tiles.MadeDraft
+import com.ryderdavid.pilauncher.tiles.MakeActions
+import com.ryderdavid.pilauncher.tiles.MakePage
+import com.ryderdavid.pilauncher.tiles.Making
+import com.ryderdavid.pilauncher.tiles.ShownScript
+import com.ryderdavid.pilauncher.tiles.Version
+import com.ryderdavid.pilauncher.tiles.VersionsPage
 import com.ryderdavid.pilauncher.tiles.LiveTile
 import com.ryderdavid.pilauncher.tiles.TileHost
 import com.ryderdavid.pilauncher.tiles.Whereabouts
@@ -299,5 +314,124 @@ class TilesTest {
         app.parts.widgets.remove(app.parts.widgets.all.value.last().key)
         assertTrue("it can come back", id in app.parts.tiles.all.value)
         until("it to go for good", 60_000) { passTime(5_000); id !in app.parts.tiles.all.value }
+    }
+
+    // ---- By asking ----
+
+    @Test fun `The owner wants it small`() {
+        val small = "says: \"Tiny\"\nText { text: \"as small as I like\"; fontSize: 9 }"
+        val checked = finish("the check") { Checker(TestStage(), app.parts.tiles.feeds) { Looks(352, false, 1f) }.check(Draft("d", "large", "tile \"Tiny\" {\n$small\n}")) }
+        assertEquals("nothing that forbids it", emptyList<String>(), checked.errors)
+        assertTrue("Pi hears of it once", checked.notes.single().contains("9 sp"))
+        start(); ask("Tiny text please")
+        move { it.copy(status = "ready", draft = draft("Tiny", small)) }; see("as small as I like"); tap("Keep it")
+        until("the tile") { app.parts.widgets.all.value.lastOrNull()?.tile?.name == "Tiny" }; see("as small as I like")
+    }
+
+    @Test fun `the pages for making, in light and dark`() {
+        val good = MadeDraft("d1", "Sky", "large", sky, "Tonight's hours, with the rain as bars")
+        val pages = mapOf<String, @Composable () -> Unit>(
+            "make-first" to { MakePage(Making("m", "Tonight's sky for astrophotography, with cloud and when it gets dark", step = "trying", tries = 1), null, false, MakeActions(), {}, {}) { _, _ -> } },
+            "make-ready" to { MakePage(Making("m", "Make the rain easier to see", tile = "t", status = "ready", tries = 2, said = "The rain has its own bars now.", draft = good), "Sky", false, MakeActions(), {}, {}) { d, m -> TileHost(d.name, app.parts.makings.live(d), Size.Large, m, { null }, { "1205" }, {}, {}) } },
+            "make-script" to { MakePage(Making("m", "My open work next to the news", status = "script", tries = 1, scripts = listOf(ShownScript("open-work", 300, "#!/usr/bin/env python3\nimport json, subprocess\nout = subprocess.run([\"git\", \"status\", \"--short\"], capture_output=True, text=True).stdout\nprint(json.dumps({\"open\": len(out.splitlines())}))"))), null, false, MakeActions(), {}, {}) { _, _ -> } },
+            "make-stuck" to { MakePage(Making("m", "How full is my fridge?", status = "stuck", tries = 6, said = "Nothing on your phone or Mac knows how full the fridge is."), null, false, MakeActions(), {}, {}) { _, _ -> } },
+            "make-versions" to { VersionsPage("Sky", KnownTile("t", "Sky", "large", "", 2, listOf(Version(2, "Sky", "Make the rain easier to see", "The rain has its own bars", 1_000), Version(1, "Sky", "", "As it came with the app", 1_000))), 90_000_000, false, {}, {}, {}) },
+        )
+        web.sky(); app.parts
+        var page by mutableStateOf("make-first"); var frame by mutableStateOf(Frame("cover", 444, 900, false, 1f))
+        rule.setContent { key(page, frame) { InFrame(frame) { pages.getValue(page)() } } }
+        for (name in pages.keys) for (f in listOf(Frame("cover", 444, 900, false, 1f), Frame("cover", 444, 900, true, 1f), Frame("narrow", 360, 640, false, 2f))) { page = name; frame = f; settle(); if (name == "make-ready") hear("Clear, 52 degrees"); settle(); rule.photograph(name, f); rule.checkReadable(name, f) { "git" in it || "import" in it } }
+    }
+
+    private fun type(words: String) { rule.onAllNodes(hasSetTextAction()).onLast().performTextInput(words); rule.waitForIdle() }
+    private fun draft(name: String, body: String, line: String = "") = MadeDraft("d-${body.hashCode()}", name, "large", "tile \"$name\" {\n size: large\n$body\n}", line)
+    private val making get() = mac.makings.values.single { it.open }
+    private fun move(how: (Making) -> Making) { making.let { mac.makings[it.id] = how(it) } }
+    private fun hold(name: String) { rule.onAllNodes(hasText(name)).onFirst().performScrollTo().performTouchInput { longClick() }; rule.waitForIdle() }
+    private fun ask(words: String) {
+        rule.onAllNodes(hasContentDescription("Add a widget")).onFirst().performScrollTo().performClick(); rule.waitForIdle(); see("New widget"); tap("Tiles")
+        type(words); see("You see it before you keep it"); tap("Large"); tap("Make it"); see("Pi is writing the first draft")
+        until("the Mac to hear it") { mac.makings.isNotEmpty() }
+    }
+
+    @Test fun `asked, looked at and kept`() {
+        start(); ask("Show me my parcels")
+        assertEquals("Show me my parcels" to "large", making.words to making.size)
+        move { it.copy(step = "trying", tries = 1) }; see("Your phone is trying the first draft")
+        move { it.copy(status = "ready", tries = 1, said = "It shows two parcels.", draft = draft("Parcels", "Text { text: \"2 parcels v1\" }")) }
+        see("It shows two parcels."); see("2 parcels v1")
+        // Different, please.
+        type("Say when they come"); rule.onAllNodes(hasContentDescription("Send")).onFirst().performClick()
+        until("the words") { making.words == "Say when they come" }
+        move { it.copy(status = "ready", said = "Now with days.", draft = draft("Parcels", "Text { text: \"Thursday v1\" }")) }
+        see("Thursday v1"); tap("Keep it")
+        until("the tile on the page") { app.parts.widgets.all.value.lastOrNull()?.let { it.tile?.name == "Parcels" && it.size == Size.Large } == true }
+        see("Thursday v1"); assertFalse(shown("Say when they come"))
+    }
+
+    @Test fun `gone and back while Pi works`() {
+        start(); ask("Show me my parcels")
+        rule.onAllNodes(hasContentDescription("Back")).onFirst().performClick(); rule.waitForIdle(); see("lights on")
+        see("Show me my parcels"); see("Pi is writing the first draft")
+        move { it.copy(status = "ready", said = "Two.", draft = draft("Parcels", "Text { text: \"2 parcels\" }")) }
+        passTime(6_000); see("Ready to look at"); tap("Show me my parcels"); see("2 parcels"); see("Keep it")
+    }
+
+    @Test fun `a script waits for a yes`() {
+        start(); ask("Open work, with the news")
+        move { it.copy(status = "script", scripts = listOf(ShownScript("open-work", 60, "#!/bin/sh\ngit status"))) }
+        see("Pi wants to run a script on your Mac"); see("git status"); tap("Run it")
+        until("the yes") { mac.asked.any { (path, body) -> path.endsWith("/script") && body["yes"].toString() == "true" } }
+        see("Pi is writing")
+    }
+
+    @Test fun `stuck, and then carrying on`() {
+        start(); ask("How full is my fridge?")
+        move { it.copy(status = "stuck", said = "Nothing here knows how full the fridge is.") }
+        see("Nothing here knows how full the fridge is."); assertFalse(shown("Keep it")); tap("Let Pi carry on")
+        until("the go") { mac.asked.any { (path, body) -> path.endsWith("/tell") && body["text"].toString() == "null" } }
+        move { it.copy(status = "stuck", said = "Still nothing.") }; see("Still nothing."); tap("Drop it")
+        until("the drop") { mac.makings.values.single().status == "dropped" }
+        see("lights on")
+    }
+
+    @Test fun `words that couldn't be sent stay`() {
+        start()
+        rule.onAllNodes(hasContentDescription("Add a widget")).onFirst().performScrollTo().performClick(); rule.waitForIdle(); tap("Tiles"); type("Show me my parcels")
+        mac.offline = true; tap("Make it"); see("Your words are kept here")
+        mac.offline = false; tap("Try again"); see("Pi is writing the first draft"); assertEquals("Show me my parcels", making.words)
+    }
+
+    @Test fun `changed by asking, undone, and an earlier one put back`() {
+        val old = "Text { text: \"parcels v1\" }"
+        start("Parcels" to old)
+        val id = app.parts.widgets.all.value.single().tile!!.id
+        mac.tiles[id] = KnownTile(id, "Parcels", "large", app.parts.tiles.all.value.getValue(id).text, 1, listOf(Version(1, "Parcels", "Show me my parcels", at = 1)))
+        see("parcels v1"); hold("parcels v1"); tap("Change it by asking"); see("It stays as it is until you keep the new one")
+        type("Bigger"); rule.onAllNodes(hasContentDescription("Send")).onFirst().performClick(); see("Pi is changing it")
+        until("the Mac to hear it") { mac.makings.isNotEmpty() }
+        assertEquals(id, making.tile)
+        assertTrue("the tile goes along", "parcels v1" in mac.asked.last { it.first.startsWith("PUT") }.second.toString())
+        move { it.copy(status = "ready", said = "Bigger now.", draft = draft("Parcels", "Text { text: \"parcels v2\"; style: title }")) }
+        see("parcels v2"); assertTrue("not before it is kept", "v1" in app.parts.tiles.all.value.getValue(id).text)
+        tap("Keep it"); see("Changed Parcels"); see("parcels v2")
+        assertEquals("in its own place", 1, app.parts.widgets.all.value.size)
+        hold("parcels v2"); tap("Earlier versions"); see("Bigger"); see("On your page now"); see("Show me my parcels"); tap("Put this back")
+        until("the first one") { "v1" in app.parts.tiles.all.value.getValue(id).text }
+        // Undo asks the Mac, and shows what the Mac then has.
+        mac.control.backs["chg-1"] = { mac.tiles[id] = mac.tiles.getValue(id).let { it.copy(version = 2, text = it.text.replace("v1", "v2")) } }
+        tap("Undo"); until("the second one again") { "v2" in app.parts.tiles.all.value.getValue(id).text }
+    }
+
+    @Test fun `Remove a tile`() {
+        start("Parcels" to "Text { text: \"parcels v1\" }", "Other" to "Text { text: \"other\" }")
+        val id = app.parts.widgets.all.value.first().tile!!.id
+        mac.tiles[id] = KnownTile(id, "Parcels", "large", app.parts.tiles.all.value.getValue(id).text, 1, listOf(Version(1, "Parcels", "Show me my parcels", at = 1)))
+        see("parcels v1"); hold("parcels v1"); tap("Remove"); see("Widget removed"); assertFalse(shown("parcels v1"))
+        tap("Undo"); see("parcels v1")
+        assertEquals("in its place", listOf("Parcels", "Other"), app.parts.widgets.all.value.map { it.tile!!.name })
+        assertTrue("the Mac has all of it still", id in mac.tiles.keys && mac.asked.none { it.first.startsWith("DELETE") })
+        app.parts.widgets.remove(app.parts.widgets.all.value.first().key)
+        until("it to go for good", 60_000) { passTime(5_000); id !in mac.tiles.keys && id !in app.parts.tiles.all.value }
     }
 }

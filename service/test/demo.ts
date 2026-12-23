@@ -99,6 +99,12 @@ const answers: Record<string, () => unknown> = {
     when: { kind: "request" }, uses: [{ name: "search_mail", for: "find bills" }, { name: "house.do", for: "turn the light on" }],
   })] }, words("There it is.")),
   try: () => world.model.script({ delayMs: 900, tools: [use("look_at_house", {})] }, { tools: [propose([list("Close the study window")])] }, words("The window in the study is open.")),
+  // The next tile asked for: a draft with a mistake, then a good one.
+  making: () => {
+    const file = (style: string) => `tile "Denver" {\n  size: large\n  source h = http("https://api.weather.gov/gridpoints/BOU/63,62/forecast/hourly") every 30m json\n  let hours = (h.data.properties.periods ?? []).take(6)\n  says: h.there ? "Denver, \${hours[0].temperature} degrees" : "Denver, nothing yet"\n  Column {\n    gap: 8\n    Text { text: "Denver"; ${style} }\n    Text { text: "Nothing yet"; style: muted; visible: !h.there }\n    for x in hours { Row { Text { text: fmtTime(parseTime(x.startTime), "HHmm"); style: muted; width: 60 }; Text { text: "\${x.temperature}°"; style: label; width: 50 }; Text { text: x.shortForecast; weight: 1; maxLines: 1 } } }\n  }\n}`;
+    const hand = (style: string, changed: string) => ({ tools: [{ name: "try_tile", args: { tile: file(style), changed } }], delayMs: 1500 });
+    world.model.script(hand("syle: heading", "The next hours in Denver"), hand("style: heading", "The next hours in Denver"), "It shows the next six hours in Denver.");
+  },
   fail: () => world.model.always({ status: 503, error: "down" }),
   fine: () => world.model.always(words("Everything is fine here.")),
 };

@@ -66,7 +66,7 @@ Only the phone knows its width, its fonts and how a tile really looks, and there
 
 - The phone that was asked on holds a request open while a tile is being made, and gets each draft at once. A push wakes it when the app is closed.
 - It compiles the draft, draws it, and sends back the errors, or what it noticed and the pictures.
-- If no answer comes within a minute, the draft is kept and the page says it is waiting for the phone. Pi stops. When the phone comes back it checks the draft, and Pi carries on only if something has to be corrected.
+- If no answer comes within a minute, the draft is kept and the page says it is waiting for the phone. Pi stops. When the phone comes back it checks the draft, and Pi carries on with what was found and the picture. The owner can already look at a draft that works.
 - An answer about an older draft is ignored.
 - The push for a draft says only that there is one. It starts a short job on the phone, which stays for as long as Pi is at work, so corrections need no push of their own.
 
@@ -99,7 +99,7 @@ A run of a new kind, `tile`, for Desk's kind of work. It has two tools and nothi
 - `try_tile` hands in the whole file with one line on what changed, waits for the check, and returns errors or the picture;
 - `tile_help` returns one page of the guide.
 
-It starts with the owner's words, the size, a short guide, and for a change the present file. After six drafts it stops to show the owner where it is: the last one that worked, or one sentence on what didn't, with a button to carry on.
+It starts with the owner's words, the size, a short guide, and for a change the present file. Asking for something different, or letting Pi carry on, stays in the same conversation. After six drafts it stops to show the owner where it is: the last one that worked, or one sentence on what didn't, with a button to carry on.
 
 The answer from a tool gets an optional picture. Only `try_tile` uses it.
 
@@ -133,7 +133,7 @@ The owner decided on 23 December 2026 that Pi may write scripts, and that everyt
 - Pi gets what it printed, and what it complained about.
 - `pi-launcher scripts` on the Mac lists them, with when each last ran.
 
-A script can do anything the owner can, and Pi writes it. The owner knows and wants that. One case is different, because it isn't the owner speaking: when a run has read text from the open web, a new or changed script in that run waits for one tap that shows it. Otherwise a stranger's page could write a program for this Mac.
+A script can do anything the owner can, and Pi writes it. The owner knows and wants that. One case is different, because it isn't the owner speaking: when a run has read text from the open web, a new or changed script in that run waits for one tap that shows it. Whether it has is told by web addresses in the tile or its scripts, and a tile that read the web stays so for later changes. Otherwise a stranger's page could write a program for this Mac.
 
 The job that keeps a model loaded in LM Studio is shared with other tools on the Mac and stays where it is.
 

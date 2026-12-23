@@ -106,6 +106,8 @@ class Widgets(private val context: Context, private val scope: CoroutineScope, p
         scope.launch { line.withLock { send(widget) }; kick.trySend(Unit) }
     }
 
+    /** A tile that was changed keeps its place. */
+    fun renew(tile: TilePlace, size: Size) = save(list.value.map { if (it.tile?.id == tile.id) it.copy(tile = tile, size = size) else it })
     fun size(key: String, size: Size) = change(key) { it.copy(size = size) }
     fun move(key: String, by: Int) {
         val from = list.value.indexOfFirst { it.key == key }
@@ -171,7 +173,11 @@ class Widgets(private val context: Context, private val scope: CoroutineScope, p
         for (gone in leaving.filter { it.at + TAKE_BACK < time() }) {
             val (widget) = gone
             widget.app?.let { delete(it.id) }
-            widget.tile?.let { dropTile(it.id) }
+            widget.tile?.let {
+                // The Mac lets go of its scripts too. Its versions stay there.
+                if (mac.reach("DELETE", "/v1/tiles/${it.id}") is Answer.Unreachable) continue
+                dropTile(it.id)
+            }
             if (widget.answer?.sent == true) {
                 val said = mac.reach("DELETE", "/v1/widgets/${widget.key}")
                 if (said == null || said is Answer.Unreachable) continue

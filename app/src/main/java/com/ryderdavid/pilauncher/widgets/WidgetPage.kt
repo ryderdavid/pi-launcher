@@ -316,13 +316,15 @@ internal fun <T> Picks(label: String, all: List<Pair<T, String>>, chosen: T, cho
 internal val SIZES = listOf(Size.Small to "Small", Size.Wide to "Wide", Size.Large to "Large")
 
 @Immutable
-class ChangeActions(val size: (Size) -> Unit = {}, val move: (Int) -> Unit = {}, val remove: () -> Unit = {}, /** Null when there is nothing to work out again. */ val again: (() -> Unit)? = null, val setUp: (() -> Unit)? = null)
+class ChangeActions(val size: (Size) -> Unit = {}, val move: (Int) -> Unit = {}, val remove: () -> Unit = {}, /** Null when there is nothing to work out again. */ val again: (() -> Unit)? = null, val setUp: (() -> Unit)? = null, /** For a tile. */ val ask: (() -> Unit)? = null, val versions: (() -> Unit)? = null)
 
 @Composable
 fun ChangeList(name: String, size: Size, first: Boolean, last: Boolean, act: ChangeActions) = Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
     Text(name, style = Type.heading, modifier = Modifier.padding(bottom = 14.dp).semantics { heading() })
     Picks("Size", SIZES, size, act.size)
     Column(Modifier.padding(top = 8.dp)) {
+        act.ask?.let { TapRow("Change it by asking", it) }
+        act.versions?.let { TapRow("Earlier versions", it) }
         act.again?.let { TapRow("Look again now", it, end = null) }
         act.setUp?.let { TapRow("Its own settings", it) }
         if (!first) TapRow("Move up", { act.move(-1) }, end = { Glyph(Paths.up, 20.dp, Pi.colors.soft) })

@@ -22,10 +22,10 @@ Order between groups is on the Beads board. Approved by the owner on 23 December
 
 ## 4. Making one
 
-- [ ] 4.1 Pictures in tool answers, the `tile` run and its two tools. Tests: Tools for a tile, A mistake in the draft, Gives up, Orders inside a tile, Text from the web then a script, Script from another run, Tools offered to the model, Action outside the role.
-- [ ] 4.2 The guide. Test: every example compiles and every allowed part is named.
-- [ ] 4.3 The page: ask, wait, look, keep, change, drop. Tests: From a sentence to a tile, Leave while Pi works, Data that doesn't exist.
-- [ ] 4.4 Versions. Tests: A change goes wrong, Back to an earlier version, Remove a tile.
+- [x] 4.1 Pictures in tool answers, the `tile` run and its two tools. Tests: Tools for a tile, A mistake in the draft, Gives up, Orders inside a tile, Text from the web then a script, Script from another run, Tools offered to the model, Action outside the role.
+- [x] 4.2 The guide. Test: every example compiles and every allowed part is named.
+- [x] 4.3 The page: ask, wait, look, keep, change, drop. Tests: From a sentence to a tile, Leave while Pi works, Data that doesn't exist.
+- [x] 4.4 Versions. Tests: A change goes wrong, Back to an earlier version, Remove a tile.
 
 ## 5. The trial
 

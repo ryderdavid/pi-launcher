@@ -204,6 +204,7 @@ class FakeMac {
             path == "/v1/brief" -> brief?.let { json(wire.encodeToString(it)) } ?: refusal(500, "broken", "Not now.")
             path == "/v1/brief/look" -> json("""{"run":"r1"}""", 202)
             path == "/v1/chats" -> json(chatList)
+            path.startsWith("/v1/tiles/") && "/checks" !in path -> tile(request.method, path.split("/"))
             path == "/v1/tiles/checks" -> json("""{"drafts":${wire.encodeToString(drafts.toList())},"more":$making}""")
             path.startsWith("/v1/tiles/checks/") -> {
                 val id = path.substringAfterLast('/')
@@ -227,6 +228,34 @@ class FakeMac {
             path.startsWith("/v1/levels/") -> json("{}")
             else -> json("{}")
         }
+    }
+    /** Tiles being made, and those that are kept with their versions. A test moves them on. */
+    val makings = java.util.concurrent.ConcurrentHashMap<String, com.ryderdavid.pilauncher.tiles.Making>()
+    val tiles = java.util.concurrent.ConcurrentHashMap<String, com.ryderdavid.pilauncher.tiles.KnownTile>()
+    private fun tile(method: String, path: List<String>): MockResponse {
+        fun gone() = refusal(404, "no_tile", "Your Mac doesn't know this tile.")
+        fun settled(tile: com.ryderdavid.pilauncher.tiles.KnownTile) = tile.let { tiles[it.id] = it; json("""{"tile":${wire.encodeToString(it)},"change":{"id":"chg-${it.version}","title":"Changed"}}""") }
+        if (path[3] != "makings") {
+            val it = tiles[path[3]] ?: return if (method == "DELETE") json("{}") else gone()
+            return when { method == "DELETE" -> { tiles.remove(it.id); json("{}") }; path.size > 4 -> settled(it.copy(version = path[5].toInt(), text = it.text.replace("v${it.version}", "v${path[5]}"))); else -> json(wire.encodeToString(it)) }
+        }
+        val id = path.getOrNull(4) ?: return json(wire.encodeToString(makings.values.filter { it.open }))
+        val body = if (method == "GET") JsonObject(emptyMap()) else asked.last().second
+        if (method == "PUT") makings.getOrPut(id) { com.ryderdavid.pilauncher.tiles.Making(id, body["words"]!!.jsonPrimitive.content, body["size"]!!.jsonPrimitive.content, (body["tile"] as? JsonObject)?.get("id")?.jsonPrimitive?.content) }
+        val it = makings[id] ?: return gone()
+        when (path.getOrNull(5)) {
+            "tell" -> makings[id] = it.copy(status = "working", step = "writing", words = (body["text"] as? JsonPrimitive)?.takeIf { t -> t.isString }?.content ?: it.words)
+            "script" -> makings[id] = it.copy(status = "working", scripts = emptyList())
+            "keep" -> {
+                val draft = it.draft ?: return refusal(409, "no_draft", "There is no draft that works yet.")
+                makings[id] = it.copy(status = "kept")
+                val was = it.tile?.let { t -> tiles[t] }
+                val n = (was?.versions?.maxOf { v -> v.n } ?: 0) + 1
+                return settled(com.ryderdavid.pilauncher.tiles.KnownTile(it.tile ?: "tile-1", draft.name, draft.size, draft.text, n, listOf(com.ryderdavid.pilauncher.tiles.Version(n, draft.name, it.words, draft.line, System.currentTimeMillis())) + was?.versions.orEmpty()))
+            }
+        }
+        if (method == "DELETE") { makings[id] = it.copy(status = "dropped"); return json("{}") }
+        return json(wire.encodeToString(makings.getValue(id)))
     }
     /** What Pi may do, and the rules around it. */
     val control = FakeControl()

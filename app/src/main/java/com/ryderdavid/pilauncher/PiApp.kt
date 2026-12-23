@@ -41,6 +41,7 @@ import com.ryderdavid.pilauncher.tiles.Checks
 import com.ryderdavid.pilauncher.tiles.Feeds
 import com.ryderdavid.pilauncher.tiles.HiddenStage
 import com.ryderdavid.pilauncher.tiles.Looks
+import com.ryderdavid.pilauncher.tiles.Makings
 import com.ryderdavid.pilauncher.tiles.Stage
 import com.ryderdavid.pilauncher.tiles.PhoneWhereabouts
 import com.ryderdavid.pilauncher.tiles.Tiles
@@ -113,6 +114,8 @@ class Parts(context: Context, apps: Apps? = null, client: Client = Client(), lin
         Looks((if (now.screenWidthDp >= 600) now.screenWidthDp / 2 else now.screenWidthDp) - 32, now.isNightModeActive, now.fontScale)
     }::check)
     val widgets = Widgets(context, scope, store, mac, { screen }, io, dropTile = tiles::forget)
+    /** Tiles that Pi is making. */
+    val makings = Makings(scope, mac, tiles, widgets, checks)
     val chats = Chats(scope, store, mac, io)
     val reading = Reading(scope, store, mac, File(context.noBackupFilesDir, "reading"), io, free = { network?.isActiveNetworkMetered == false })
     /** What Pi does and may do. */

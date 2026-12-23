@@ -24,6 +24,7 @@ import com.ryderdavid.pilauncher.voice.About
 import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.DisposableEffect
@@ -179,7 +180,13 @@ import com.ryderdavid.pilauncher.widgets.ChangeSheet
 import com.ryderdavid.pilauncher.widgets.OfferLook
 import com.ryderdavid.pilauncher.widgets.Offers
 import com.ryderdavid.pilauncher.tiles.Doer
+import com.ryderdavid.pilauncher.tiles.AskChangePage
 import com.ryderdavid.pilauncher.tiles.KeptTile
+import com.ryderdavid.pilauncher.tiles.MakeActions
+import com.ryderdavid.pilauncher.tiles.MakePage
+import com.ryderdavid.pilauncher.tiles.MakingRows
+import com.ryderdavid.pilauncher.tiles.VersionsPage
+import com.ryderdavid.pilauncher.tiles.sizeOf
 import com.ryderdavid.pilauncher.tiles.TileHost
 import com.ryderdavid.pilauncher.widgets.Size
 import com.ryderdavid.pilauncher.widgets.TilePlace
@@ -290,6 +297,10 @@ private const val ROOM = "room:"
 /** Choosing a widget, for a new place or for the one that is named. */
 private const val ADD = "add:"
 /** The red screen. */
+private const val MAKE = "make:"
+/** What should be different about a tile, by the key of its place. */
+private const val REMAKE = "remake:"
+private const val VERSIONS = "versions:"
 private const val SCOPE = "scope"
 // Sides that are no place of their own.
 private const val NOW = "now"
@@ -484,10 +495,18 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val allow = { kind: dev.omalauncher.widgets.lang.SourceKind -> if (kind == dev.omalauncher.widgets.lang.SourceKind.SKY) where.launch(Manifest.permission.ACCESS_COARSE_LOCATION) else go(CONNECT) }
     val tiles by parts.tiles.all.collectAsStateWithLifecycle()
     val aTile: @Composable (KeptTile, Size, Modifier, (() -> Unit)?) -> Unit = { tile, size, modifier, change -> TileHost(tile.name, remember(tile) { parts.tiles.live(tile) }, size, modifier, parts.tiles.feeds::picture, clockOf, doer::perform, allow, change) }
+    val makings by parts.makings.all.collectAsStateWithLifecycle()
+    val known by parts.makings.versions.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(atHouse, now.contact == Contact.Good) {
+        // While something is being made, its line on the page moves on.
+        val job = if (atHouse && now.contact == Contact.Good) parts.scope.launch { do { parts.makings.look(); delay(4_000) } while (parts.makings.all.value.values.any { it.busy }) } else null
+        onPauseOrDispose { job?.cancel() }
+    }
     val homeList: @Composable () -> Unit = {
         HouseSide(mainAct, strip, scroll = houseScroll) {
-            HouseList(house, evening, minute.time, clockOf, houseAct, empty = board.isEmpty()) {
+            HouseList(house, evening, minute.time, clockOf, houseAct, empty = board.isEmpty() && makings.isEmpty()) {
                 WidgetBoard(board, answers, house, minute.time, clockOf, widgetAct, houseAct, { w, modifier -> key(appsNow) { widgets.info(w.app!!.id)?.let { AppWidget(widgets, w.app.id, it, w.size, modifier) } } }, { w -> appsNow; widgets.info(w.app!!.id) == null }) { w, modifier -> tiles[w.tile!!.id]?.let { aTile(it, w.size, modifier) { holding = w.key } } }
+                MakingRows(makings.values, now.contact != Contact.Good) { go(MAKE + it.id) }
             }
         }
     }
@@ -495,7 +514,28 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val adding: @Composable (String?) -> Unit = { instead ->
         val offers by produceState<List<Offers>?>(null, appsNow) { value = widgets.offers() }
         val done = { justAdded = instead == null; path = listOf(MAIN, HOUSE) }
-        AddPage(house, offers, mac.paired != null, clockOf, AddActions({ thing, size -> widgets.add(thing, size, instead); done() }, { offer, size -> widgets.add(offer, size, instead, permission::launch, done) }, { words, size -> widgets.ask(words, size, instead); done() }, { tile, size -> parts.tiles.keep(tile.name, tile.text).let { widgets.add(TilePlace(it.id, it.name), size, instead) }; done() }, widgetAct), back, remember { parts.tiles.ready() }, { tile, size, modifier -> aTile(tile, size, modifier, null) }) { offer, modifier -> OfferLook(widgets, offer, modifier) }
+        AddPage(house, offers, mac.paired != null, clockOf, AddActions({ thing, size -> widgets.add(thing, size, instead); done() }, { offer, size -> widgets.add(offer, size, instead, permission::launch, done) }, { words, size -> widgets.ask(words, size, instead); done() }, { tile, size -> parts.tiles.keep(tile.name, tile.text).let { widgets.add(TilePlace(it.id, it.name), size, instead) }; done() }, { words, size -> val id = parts.makings.start(words, size); path = listOf(MAIN, HOUSE, MAKE + id) }, widgetAct), back, remember { parts.tiles.ready() }, { tile, size, modifier -> aTile(tile, size, modifier, null) }) { offer, modifier -> OfferLook(widgets, offer, modifier) }
+    }
+    val low: @Composable () -> Unit = { if (!posture.open) strip(Modifier) }
+    val make: @Composable (String) -> Unit = { id ->
+        val making = makings[id]
+        LaunchedEffect(id, making?.busy != false) { if (!parts.makings.follow(id)) back() }
+        if (making == null) PageBack(back) else MakePage(
+            making, making.tile?.let { t -> tiles[t]?.name ?: "the tile" }, now.contact != Contact.Good,
+            MakeActions({ parts.makings.tell(id, it) }, { parts.makings.keep(id) { justAdded = making.tile == null; path = listOf(MAIN, HOUSE) } }, { path = listOf(MAIN, HOUSE); parts.makings.drop(id) }, { parts.makings.script(id, it) }, { parts.makings.sendAgain(id) }), low, back,
+        ) { draft, modifier -> TileHost(draft.name, remember(draft.id) { parts.makings.live(draft) }, sizeOf(draft.size), modifier, parts.tiles.feeds::picture, clockOf, doer::perform, allow) }
+    }
+    val remake: @Composable (String) -> Unit = { key ->
+        val widget = board.firstOrNull { it.key == key }
+        val tile = widget?.tile?.let { tiles[it.id] }
+        if (widget == null || tile == null) LaunchedEffect(key) { back() } else {
+            val trouble = remember(tile) { parts.tiles.live(tile).shown.value.problem }
+            AskChangePage(tile.name, trouble, { words -> val id = parts.makings.start(words, widget.size, tile); path = listOf(MAIN, HOUSE, MAKE + id) }, low, back) { aTile(tile, widget.size, if (widget.size == Size.Small) Modifier.fillMaxWidth(.5f) else Modifier, null) }
+        }
+    }
+    val versionsOf: @Composable (String) -> Unit = { id ->
+        LaunchedEffect(id, now.contact == Contact.Good) { parts.makings.lookAt(id) }
+        VersionsPage(tiles[id]?.name ?: "This tile", known[id], minute.time, now.contact != Contact.Good, { parts.makings.back(id, it) }, low, back)
     }
     val later: @Composable (Boolean) -> Unit = { beside -> Tonight(house, evening, minute.time, clockOf, houseAct, close = if (beside) null else back) { if (!beside) strip(Modifier.padding(top = 8.dp)) } }
 
@@ -542,7 +582,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
         !posture.open -> null
         place == MAIN || place == SEARCH -> yours
         atHouse && house.reach != Reach.None -> { { later(true) } }
-        place.startsWith(ROOM) || place.startsWith(ADD) -> homeList
+        place.startsWith(ROOM) || place.startsWith(ADD) || place.startsWith(MAKE) || place.startsWith(REMAKE) || place.startsWith(VERSIONS) -> homeList
         place.startsWith(PAGE) && web != null -> { { chatOfPage(place).let { id -> if (id != null) chat(id, true) else PageStart(draft(PAGE), askPage) } } }
         place.startsWith(READ) -> { { margin(readAt!!, true) } }
         place.startsWith(JOB) -> { { control(ALWAYS, true) } }
@@ -594,7 +634,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
             !posture.open -> null
             at == MAIN || at == SEARCH -> YOURS
             (at == HOUSE || at == TONIGHT) && house.reach != Reach.None -> TONIGHT
-            at.startsWith(ROOM) || at.startsWith(ADD) -> HOUSE
+            at.startsWith(ROOM) || at.startsWith(ADD) || at.startsWith(MAKE) || at.startsWith(REMAKE) || at.startsWith(VERSIONS) -> HOUSE
             at.startsWith(PAGE) -> chatOfPage(at)?.let { CHAT + it } ?: START
             at.startsWith(READ) -> MARGIN + at.removePrefix(READ)
             at.startsWith(JOB) -> ALWAYS
@@ -626,6 +666,9 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
                         place == HOUSE || place == TONIGHT && posture.open -> { PageBack(back); homeList() }
                         place == TONIGHT -> later(false)
                         place.startsWith(ADD) -> adding(place.removePrefix(ADD).ifEmpty { null })
+                        place.startsWith(MAKE) -> make(place.removePrefix(MAKE))
+                        place.startsWith(REMAKE) -> remake(place.removePrefix(REMAKE))
+                        place.startsWith(VERSIONS) -> versionsOf(place.removePrefix(VERSIONS))
                         place.startsWith(ROOM) -> {
                             val room = house.rooms.firstOrNull { it.id == place.removePrefix(ROOM) }
                             if (room == null) LaunchedEffect(place) { back() } else RoomPage(room, house, minute.time, houseAct, back) { if (!posture.open) strip(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) }
@@ -664,7 +707,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
         val at = board.indexOfFirst { it.key == key }
         val widget = board.getOrNull(at)
         if (widget == null) LaunchedEffect(key) { holding = null }
-        else ChangeSheet(nameOf(widget, answers[key]), widget.size, at == 0, at == board.lastIndex, ChangeActions({ widgets.size(key, it) }, { widgets.move(key, it) }, { holding = null; widgets.remove(key) }, { holding = null; widgets.again(key) }.takeIf { widget.answer?.sent == true }, { holding = null; widgets.setUp(widget) }.takeIf { widgets.canSetUp(widget) })) { holding = null }
+        else ChangeSheet(nameOf(widget, answers[key]), widget.size, at == 0, at == board.lastIndex, ChangeActions({ widgets.size(key, it) }, { widgets.move(key, it) }, { holding = null; widgets.remove(key) }, { holding = null; widgets.again(key) }.takeIf { widget.answer?.sent == true }, { holding = null; widgets.setUp(widget) }.takeIf { widgets.canSetUp(widget) }, { holding = null; go(REMAKE + key) }.takeIf { widget.tile != null && paired }, { holding = null; go(VERSIONS + widget.tile!!.id) }.takeIf { widget.tile != null && paired })) { holding = null }
     }
     held?.let { app ->
         val inDock = dock.any { it.id == app.id }
