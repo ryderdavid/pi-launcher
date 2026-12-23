@@ -17,7 +17,7 @@ Order between groups is on the Beads board. Approved by the owner on 23 December
 
 ## 3. The check
 
-- [ ] 3.1 Compile, try the odd states, note what looks wrong, and draw the pictures with real data on a hidden display. Tests: each kind of error and note from D5, What the picture shows, The owner wants it small, a display without a size is never made.
+- [x] 3.1 Compile, try the odd states, note what looks wrong, and draw the pictures with real data on a hidden display. Tests: each kind of error and note from D5, What the picture shows, The owner wants it small, a display without a size is never made.
 - [ ] 3.2 Drafts to the phone and answers back. Tests: Answer for an older draft, Phone away. See it work on the A35 with the app closed.
 
 ## 4. Making one

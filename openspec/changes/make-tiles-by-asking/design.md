@@ -68,11 +68,16 @@ Only the phone knows its width, its fonts and how a tile really looks, and there
 - It compiles the draft, draws it, and sends back the errors, or what it noticed and the pictures.
 - If no answer comes within a minute, the draft is kept and the page says it is waiting for the phone. Pi stops. When the phone comes back it checks the draft, and Pi carries on only if something has to be corrected.
 - An answer about an older draft is ignored.
+- The push for a draft says only that there is one. It starts a short job on the phone, which stays for as long as Pi is at work, so corrections need no push of their own.
+
+Seen on an emulator with Google's services on 23 December 2026, through real pushes: a draft is tried and back in 1 to 2 seconds with the app in front, away, the screen off or the phone in deep sleep, and in 3 when the app's process was gone. With the app closed Android gives no new location, so the sky is then the one of the last place the phone was in while in use.
 
 ### D5. What the check says
 Errors, because the tile doesn't work: it doesn't compile, or it fails or runs over its limit in some state.
 
 Everything else is a note to Pi: text that is cut off, small text or targets, little contrast, no words for a screen reader, a source that is read and not shown. Pi corrects these unless the owner asked for it that way. The owner's words win over our design rules.
+
+What the phone looks for: text that is cut off or has no room, under 13 sp, or too pale for what is behind it; things to tap that are under 48 dp; words on a `Canvas` that overlap or run over its edge; pictures that don't load; sources that can't be read, aren't allowed or are never used; more than 20,000 steps; a tile half as tall again as its size usually is. Every state is tried, and each source missing alone, before anything is drawn. Old data is today's data with a clock that is a day ahead, so hours that are over are really over.
 
 It also returns a sample of what each source answered, so Pi can see the shape of a feed. Pictures come as one image: as it is now, with nothing yet, and with old data. The hidden display is never made without a size.
 

@@ -1,6 +1,6 @@
 // The real service with the scripted model, for trying the app on a device. Nothing here is real:
 // no keys, no network, a temporary folder. Usage: node test/demo.ts [port]
-// It prints a pairing link, and then takes one command on each line: link, card, two, move, door, direct, live, slow, change, revoke, status, quit.
+// It prints a pairing link, and then takes one command on each line: link, card, two, move, door, direct, live, slow, change, tile FILE, revoke, status, quit.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -103,7 +103,7 @@ const answers: Record<string, () => unknown> = {
   fine: () => world.model.always(words("Everything is fine here.")),
 };
 for (const [name, script] of Object.entries(answers)) answers[name] = async () => (world.model.clear(), await script(), say("next", name));
-const commands: Record<string, () => unknown> = {
+const commands: Record<string, (...words: any[]) => unknown> = {
   link: async () => say((await world.call("POST", "/v1/pair/code", { url: `http://127.0.0.1:${port}` })).link),
   card: () => ask(outbox("Thursday 9 pm works for the switch firmware. I’ll post the rollback plan by noon.")),
   two: () => ask(outbox("One short line"), list("oat milk")),
@@ -160,6 +160,13 @@ const commands: Record<string, () => unknown> = {
   houseup: () => (house.mood = "well", say("the house is up")),
   back: () => (house.set("binary_sensor.back_door", house.state("binary_sensor.back_door") === "on" ? "off" : "on"), say("back door", house.state("binary_sensor.back_door"))),
   calls: () => say(JSON.stringify(house.calls.map((c) => [`${c.domain}.${c.service}`, ...c.targets]))),
+  // Has a tile tried by the phone, from a file. The picture lands next to it.
+  tile: async (file: string, size = "large") => {
+    const from = Date.now();
+    const { checked } = await world.service.checks.ask({ making: "demo", phone: null, size, text: readFileSync(file, "utf8"), scripts: {} }, new AbortController().signal);
+    if (checked?.picture) writeFileSync(`${file}.png`, checked.picture);
+    say("tile", checked ? JSON.stringify({ ms: Date.now() - from, height: checked.height, errors: checked.errors, notes: checked.notes, picture: checked.picture?.length ?? 0 }) : "no phone answered");
+  },
   outbox: () => say(JSON.stringify(world.outbox())),
   status: async () => say(JSON.stringify((await world.call("GET", "/v1/feed")).entries.map((e: any) => [e.section, e.title, e.detail, e.alert]))),
   ...answers,
@@ -168,9 +175,9 @@ const commands: Record<string, () => unknown> = {
 say(`ready on ${port}`);
 await commands.link!();
 for await (const line of createInterface({ input: process.stdin })) {
-  const command = commands[line.trim()];
+  const [name = "", ...rest] = line.trim().split(" "), command = commands[name];
   try {
-    command ? await command() : say("?", Object.keys(commands).join(" "));
+    command ? await command(...rest) : say("?", Object.keys(commands).join(" "));
   } catch (error) {
     say("failed", String(error));
   }

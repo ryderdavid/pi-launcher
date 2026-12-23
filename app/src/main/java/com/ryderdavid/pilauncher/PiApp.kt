@@ -36,7 +36,12 @@ import com.ryderdavid.pilauncher.pi.Secret
 import com.ryderdavid.pilauncher.pi.Store
 import com.ryderdavid.pilauncher.safe.CrashGuard
 import com.ryderdavid.pilauncher.safe.SafeActivity
+import com.ryderdavid.pilauncher.tiles.Checker
+import com.ryderdavid.pilauncher.tiles.Checks
 import com.ryderdavid.pilauncher.tiles.Feeds
+import com.ryderdavid.pilauncher.tiles.HiddenStage
+import com.ryderdavid.pilauncher.tiles.Looks
+import com.ryderdavid.pilauncher.tiles.Stage
 import com.ryderdavid.pilauncher.tiles.PhoneWhereabouts
 import com.ryderdavid.pilauncher.tiles.Tiles
 import com.ryderdavid.pilauncher.tiles.Whereabouts
@@ -86,7 +91,7 @@ class PiApp : Application() {
     }
 }
 
-class Parts(context: Context, apps: Apps? = null, client: Client = Client(), links: Links? = null, fingerprint: Fingerprint? = null, io: CoroutineDispatcher = Dispatchers.IO, houseKey: Secret? = null, ear: Ear? = null, mouth: Mouth? = null, val telescope: Telescope = NoTelescope, whereabouts: Whereabouts? = null, web: okhttp3.OkHttpClient = okhttp3.OkHttpClient()) {
+class Parts(context: Context, apps: Apps? = null, client: Client = Client(), links: Links? = null, fingerprint: Fingerprint? = null, io: CoroutineDispatcher = Dispatchers.IO, houseKey: Secret? = null, ear: Ear? = null, mouth: Mouth? = null, val telescope: Telescope = NoTelescope, whereabouts: Whereabouts? = null, web: okhttp3.OkHttpClient = okhttp3.OkHttpClient(), stage: Stage? = null) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val apps: Apps = apps ?: PhoneApps(context, scope).also { it.start() }
     val habits = Habits(context.getSharedPreferences("habits", Context.MODE_PRIVATE))
@@ -101,6 +106,12 @@ class Parts(context: Context, apps: Apps? = null, client: Client = Client(), lin
     private val vpn = { BuildConfig.DEBUG || network?.getNetworkCapabilities(network.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
     val house = House(scope, store, mac, houseKey ?: KeystoreSecret(context.getSharedPreferences("link", Context.MODE_PRIVATE), "house"), prints, way = SafeWay(vpn), io = io)
     val tiles = Tiles(context, File(context.noBackupFilesDir, "tiles"), Feeds(File(context.noBackupFilesDir, "feeds"), house.now, mac, whereabouts ?: PhoneWhereabouts(context), web, io = io))
+    /** Tries Pi's drafts of tiles on this phone. */
+    val checks = Checks(scope, mac, Checker(stage ?: HiddenStage(context), tiles.feeds) {
+        val now = context.resources.configuration
+        // The open phone has two pages next to each other.
+        Looks((if (now.screenWidthDp >= 600) now.screenWidthDp / 2 else now.screenWidthDp) - 32, now.isNightModeActive, now.fontScale)
+    }::check)
     val widgets = Widgets(context, scope, store, mac, { screen }, io, dropTile = tiles::forget)
     val chats = Chats(scope, store, mac, io)
     val reading = Reading(scope, store, mac, File(context.noBackupFilesDir, "reading"), io, free = { network?.isActiveNetworkMetered == false })

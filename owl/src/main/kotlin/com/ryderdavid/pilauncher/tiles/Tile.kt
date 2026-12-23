@@ -48,6 +48,10 @@ class Tile(val program: Program, limit: Int = LIMIT) {
     private val lets = arrayOfNulls<Value>(program.globals.size)
     private var place = Place(0.0, 0.0, program.size, emptyMap())
     private val acts = ArrayList<Act>()
+    /** The sources it has looked at so far. */
+    val read = HashSet<String>()
+    /** What the last update took. */
+    val steps get() = host.budget.steps
     private var fault: String? = null
     private var count = 0
 
@@ -55,7 +59,7 @@ class Tile(val program: Program, limit: Int = LIMIT) {
         override val budget = Budget(limit)
         override fun read(slot: Int): Value = when (val global = program.globals[slot]) {
             is Global.Let -> lets[slot] ?: global.value(root).also { lets[slot] = it }
-            else -> values[slot]
+            else -> values[slot].also { if (global is Global.Source) read += global.name }
         }
         override fun write(slot: Int, value: Value) { values[slot] = value; forget() }
         override fun theme(name: String) = place.colors[name]

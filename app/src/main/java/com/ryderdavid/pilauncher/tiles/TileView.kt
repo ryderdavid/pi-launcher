@@ -113,7 +113,12 @@ class TileUse(
     /** Null when it couldn't be worked out. What was drawn before then stays. */ val strokes: suspend (Tile.Canvas, Double, Double) -> List<Stroke>? = { _, _, _ -> null },
     val touch: (Tap, Double, Double) -> Unit = { _, _, _ -> },
     val image: suspend (String) -> ImageBitmap? = { null },
+    /** Told which words are on a Canvas and where, when somebody wants to know. */ val wrote: ((Any, Wrote) -> Unit)? = null,
 )
+
+/** The words on one Canvas, in dp. Those inside something turned or moved are left out. */
+class Wrote(val width: Float, val height: Float) { val words = ArrayList<Word>() }
+class Word(val text: String, val size: Float, val box: androidx.compose.ui.geometry.Rect)
 
 /** The names a tile may use for colours, as they are in this palette. All of them can be read on a card. */
 fun colorsOf(p: Palette): Map<String, Int> = (mapOf("background" to p.page, "foreground" to p.text, "muted" to p.soft, "surface" to p.tile, "border" to p.line, "white" to Color.White, "black" to Color.Black) +
@@ -361,11 +366,13 @@ private fun CanvasView(part: Part, m: Modifier, paints: Paints) {
     val canvas = part.canvas
     LaunchedEffect(canvas, room) { if (canvas != null && room.width > 0 && room.height > 0) use.strokes(canvas, (room.width / density.density).toDouble(), (room.height / density.density).toDouble())?.let { drawn = it } }
     val ink = Pi.colors.text
-    Spacer(m.onSizeChanged { room = it }.drawBehind { scale(density.density, density.density, Offset.Zero) { with(Painter(paints, texts, ink, this@drawBehind)) { paint(drawn) } } })
+    Spacer(m.onSizeChanged { room = it }.drawBehind { scale(density.density, density.density, Offset.Zero) { Wrote(size.width / density.density, size.height / density.density).let { wrote -> with(Painter(paints, texts, ink, this@drawBehind, wrote)) { paint(drawn) }; if (canvas != null) use.wrote?.invoke(canvas, wrote) } } })
 }
 
 /** Draws strokes in dp, on a scope that was scaled to that. */
-private class Painter(private val paints: Paints, private val texts: TextMeasurer, private val ink: Color, private val outer: DrawScope) {
+private class Painter(private val paints: Paints, private val texts: TextMeasurer, private val ink: Color, private val outer: DrawScope, private val wrote: Wrote) {
+    private var deep = 0
+    private fun DrawScope.within(all: List<Stroke>) { deep++; paint(all); deep-- }
     private fun Stroke.at(i: Int): Float = args.getOrNull(i)?.num()?.takeIf { it.isFinite() }?.toFloat() ?: 0f
     private fun Stroke.told(name: String): Float? = named[name]?.num()?.takeIf { it.isFinite() }?.toFloat()
     private val whole = Size(1f, 1f)
@@ -374,10 +381,10 @@ private class Painter(private val paints: Paints, private val texts: TextMeasure
 
     private fun DrawScope.stroke(s: Stroke) {
         when (s.op) {
-            "translate" -> return translate(s.at(0), s.at(1)) { paint(s.inside) }
-            "rotate" -> return rotate(s.at(0), Offset(s.at(1), s.at(2))) { paint(s.inside) }
-            "scale" -> return scale(s.at(0), if (s.args.size > 1) s.at(1) else s.at(0), Offset(s.at(2), s.at(3))) { paint(s.inside) }
-            "clip" -> return clipRect(s.at(0), s.at(1), s.at(0) + s.at(2), s.at(1) + s.at(3)) { paint(s.inside) }
+            "translate" -> return translate(s.at(0), s.at(1)) { within(s.inside) }
+            "rotate" -> return rotate(s.at(0), Offset(s.at(1), s.at(2))) { within(s.inside) }
+            "scale" -> return scale(s.at(0), if (s.args.size > 1) s.at(1) else s.at(0), Offset(s.at(2), s.at(3))) { within(s.inside) }
+            "clip" -> return clipRect(s.at(0), s.at(1), s.at(0) + s.at(2), s.at(1) + s.at(3)) { within(s.inside) }
             "text" -> return words(s)
         }
         val line = paints.brush(s.named["stroke"], whole)
@@ -419,6 +426,7 @@ private class Painter(private val paints: Paints, private val texts: TextMeasure
         val wide = laid.size.width / outer.density
         val x = when (s.named["align"].textOrNull()) { "center" -> s.at(1) - wide / 2; "end" -> s.at(1) - wide; else -> s.at(1) }
         val y = s.at(2) - laid.size.height / outer.density / 2
+        if (deep == 0 && laid.layoutInput.text.isNotBlank()) wrote.words += Word(laid.layoutInput.text.text, laid.layoutInput.style.fontSize.value, androidx.compose.ui.geometry.Rect(x, y, x + wide, y + laid.size.height / outer.density))
         scale(1 / outer.density, 1 / outer.density, Offset.Zero) { drawText(laid, color, Offset(x * outer.density, y * outer.density)) }
     }
 }

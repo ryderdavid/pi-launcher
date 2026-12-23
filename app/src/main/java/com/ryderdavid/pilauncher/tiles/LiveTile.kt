@@ -6,6 +6,7 @@ import dev.omalauncher.widgets.lang.Compiler
 import dev.omalauncher.widgets.lang.FALSE
 import dev.omalauncher.widgets.lang.Global
 import dev.omalauncher.widgets.lang.Obj
+import dev.omalauncher.widgets.lang.Program
 import dev.omalauncher.widgets.lang.Source
 import dev.omalauncher.widgets.lang.SourceKind
 import kotlinx.coroutines.CoroutineDispatcher
@@ -30,15 +31,18 @@ data class Shown(val picture: Picture? = null, /** Milliseconds. */ val at: Long
  * A tile on the phone. All its work happens on a thread that is its own for that moment, never the main one, so a slow tile holds up neither the
  * page nor another tile. It works only while [follow] runs, which is while it is on screen.
  */
-class LiveTile(val text: String, private val feeds: (Global.Source, String?, Map<String, String>) -> Flow<dev.omalauncher.widgets.lang.Value>, pool: CoroutineDispatcher = Dispatchers.Default, private val time: () -> Long = System::currentTimeMillis) {
+class LiveTile(val text: String, private val feeds: (Global.Source, String?, Map<String, String>) -> Flow<dev.omalauncher.widgets.lang.Value>, pool: CoroutineDispatcher = Dispatchers.Default, private val time: () -> Long = System::currentTimeMillis, /** When it is compiled already. */ private val program: Program? = null) {
     @OptIn(ExperimentalCoroutinesApi::class) private val line = pool.limitedParallelism(1)
     private val state = MutableStateFlow(Shown())
     val shown: StateFlow<Shown> = state
+    private val said = MutableStateFlow(emptyMap<Global.Source, dev.omalauncher.widgets.lang.Value>())
+    /** The last answer of each source. */
+    val heard: StateFlow<Map<Global.Source, dev.omalauncher.widgets.lang.Value>> = said
     private var tile: Tile? = null
     private val kick = Channel<Unit>(Channel.CONFLATED)
 
     /** Null when it doesn't compile, and then [shown] says why. */
-    private fun ready(): Tile? = tile ?: try { Tile(Compiler.compile(text)).also { tile = it } } catch (e: CompileError) { fail(Source(text).format(e)); null } catch (e: TileFault) { fail(say(e)); null }
+    private fun ready(): Tile? = tile ?: try { Tile(program ?: Compiler.compile(text)).also { tile = it } } catch (e: CompileError) { fail(Source(text).format(e)); null } catch (e: TileFault) { fail(say(e)); null }
     private fun fail(why: String) = state.update { it.copy(problem = why) }
     private fun say(fault: TileFault) = Source(text).run { fault.pos?.let { lineCol(it) }?.let { (line, col) -> "$line:$col: " }.orEmpty() } + fault.message
 
@@ -53,7 +57,7 @@ class LiveTile(val text: String, private val feeds: (Global.Source, String?, Map
             fun askAll() = asks.forEach { (source, now) -> try { now.value = Asks(tile.asks(source), tile.headers(source)) } catch (e: TileFault) { fail(say(e)) } }
             askAll()
             launch { places.distinctUntilChanged().collect { place = it; kick.trySend(Unit) } }
-            for ((source, now) in asks) launch { now.collectLatest { ask -> if (ask != null) feeds(source, ask.what, ask.headers).collect { if (tile.put(source, it)) { note(source, it); askAll(); kick.trySend(Unit) } } } }
+            for ((source, now) in asks) launch { now.collectLatest { ask -> if (ask != null) feeds(source, ask.what, ask.headers).collect { said.update { all -> all + (source to it) }; if (tile.put(source, it)) { note(source, it); askAll(); kick.trySend(Unit) } } } }
             for (go in kick) try {
                 val picture = tile.work(place ?: continue)
                 state.update { it.copy(picture = picture, at = time(), problem = null) }

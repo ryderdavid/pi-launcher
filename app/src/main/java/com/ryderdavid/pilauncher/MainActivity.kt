@@ -231,6 +231,7 @@ class MainActivity : ComponentActivity() {
         parts.alerts.watching = true
         parts.mac.follow()
         parts.house.follow()
+        parts.checks.follow()
         parts.widgets.listen()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
     }
@@ -242,6 +243,7 @@ class MainActivity : ComponentActivity() {
         parts.talking.pause()
         parts.mac.rest()
         parts.house.rest()
+        parts.checks.rest()
         parts.widgets.rest()
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
     }

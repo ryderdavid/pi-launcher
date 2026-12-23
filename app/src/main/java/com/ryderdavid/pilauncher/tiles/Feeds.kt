@@ -200,6 +200,8 @@ class Feeds(private val folder: File, private val house: StateFlow<HouseNow>, pr
             "bright" to n(t.bright), "warm" to n(t.warm), "goal" to n(t.goal), "position" to n(t.position), "unit" to (t.unit?.let(::Str) ?: Null)))
     }
 
+    /** What a script printed, as a tile reads it. */
+    fun said(script: ScriptSaid, json: Boolean): Value = shape(script.at.takeIf { script.text != null }, true, script.problem, mapOf("data" to (script.text?.let { data(it, json) } ?: Null)))
     private fun script(name: String, json: Boolean): Flow<Value> = flow {
         val key = "script:$name"
         fun tell(kept: Kept?, problem: String?) = shape(kept?.at, true, problem, mapOf("data" to (kept?.let { data(it.text, json) } ?: Null)))

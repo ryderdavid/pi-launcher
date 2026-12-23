@@ -37,6 +37,7 @@ import { House } from "./sources/house.ts";
 import { Mcp } from "./sources/mcp.ts";
 import { Connected } from "./connected.ts";
 import { route } from "./chat/routing.ts";
+import { Checks } from "./checks.ts";
 import { Scripts } from "./scripts.ts";
 import { Widgets } from "./widgets.ts";
 import { Evenings } from "./evening.ts";
@@ -64,6 +65,8 @@ export type Options = {
   tickMs?: number;
   /** The longest a script may take. */
   scriptMs?: number;
+  /** How long to wait for a phone to try a draft of a tile. */
+  checkMs?: number;
   /** Sends pushes. Tests use a fake; without one, Firebase is used when config names its file. */
   push?: Sender;
   pushWaits?: number[];
@@ -89,6 +92,8 @@ export class Service {
   readonly widgets: Widgets;
   /** What feeds tiles from this Mac. */
   readonly scripts: Scripts;
+  /** Drafts of tiles that a phone tries. */
+  readonly checks: Checks;
   readonly changes: Changes;
   readonly access: Access;
   readonly skills: Skills;
@@ -153,6 +158,7 @@ export class Service {
     this.core.config.timeZone = settings(this.core).timeZone ?? this.#zone;
     this.widgets = new Widgets(this.core, this.jobs, this.runs);
     this.scripts = new Scripts(this.core, options.scriptMs);
+    this.checks = new Checks(this.core, options.checkMs);
     this.widgets.route = (question) => route(question, (name) => this.awake(name));
     this.grow = new Grow({ core: this.core, access: this.access, changes: this.changes, jobs: this.jobs, runs: this.runs, skills: this.skills, widgets: this.widgets });
     this.runs.usesOfTrial = (run) => this.grow.usesOfTrial(run);
@@ -175,6 +181,7 @@ export class Service {
     this.chats.watchedChanged = (chat) => this.feed.watchedChanged(chat);
     const push = new Push(this.core, this.phones, options.push ?? (config.firebaseFile ? firebaseSender(config.firebaseFile) : undefined), options.pushWaits);
     this.feed.wake = (subject, loud) => push.wake(subject, loud);
+    this.checks.nudge = (phone) => push.nudge(phone);
     this.api = buildApi(this);
     this.#tickMs = options.tickMs ?? 30_000;
   }
