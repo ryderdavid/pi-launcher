@@ -57,8 +57,10 @@ class HomeAppTest {
 
     private fun search(typed: String) {
         device.findObject(By.text("Ask or open anything")).click()
-        see(By.focused(true))
-        device.findObject(By.focused(true)).text = typed
+        // For a moment the page around the field has the focus. Only the field itself can be typed in.
+        val field = By.focused(true).clazz("android.widget.EditText")
+        see(field)
+        device.findObject(field).text = typed
     }
 
     private companion object {
