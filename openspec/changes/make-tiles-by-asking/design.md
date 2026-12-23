@@ -27,8 +27,8 @@ Read at commit `1b7ac4e`, 2.2.0.
 
 ### Assumed, and settled by the first tasks
 
-- The language module can be cut down cleanly. Both projects use Kotlin 2.5.0.
-- A tile can be worked out completely before it is drawn. The part in doubt is `Canvas`, whose drawing may depend on the size it gets.
+- The language module can be cut down cleanly. Settled: from about 8,600 lines to 3,400, and the kept tests pass.
+- A tile can be worked out completely before it is drawn. Settled: see D3.
 - A hidden display works while the app is not on screen, for as long as Android lets a push wake it.
 - Models write this language well enough from a short guide.
 
@@ -48,14 +48,16 @@ A file starts with `tile "name" { }`. It may read the web, `clock`, and the laun
 
 A tap may open an app or a link, call, switch something in the house, run one of Pi's jobs, or ask Pi. It happens at once: the tap is the owner's yes. What asks for a fingerprint elsewhere in the app asks here too, through the same code.
 
-One rule stays: a tile acts only when it is touched, never from a timer or because data changed. A mistake in a tile would otherwise repeat an action all night.
+The language has no triggers at all, so a file that tries is refused with the place and what to do instead. A tile acts only when it is touched, never from a timer or because data changed. A mistake in a tile would otherwise repeat an action all night.
 
 3D, shell commands and terminals are left out because nothing here runs them. Parts that are missing at first, such as scrolling, input and shaders, are missing because they aren't built yet. They are added when a tile needs them.
 
 ### D3. Worked out first, then drawn
-The phone works a tile out away from the main thread into a plain picture tree, and the screen only draws that tree. Each update has a step limit, set by measuring on the A35 so that one stays under 50 ms. A tile that goes over keeps its last picture and says so.
+The phone works a tile out away from the main thread into a plain picture tree, and the screen only draws that tree. A `Canvas` is worked out in a second step, once its size is known, also away from the main thread.
 
-If `Canvas` can't be worked out before its size is known, it is worked out in a second step once it is, also off the main thread. If that fails too, the way back is Omalauncher's own drawing code with its freezes fixed. The owner is told, and the work goes on.
+Measured on the A35 on 23 December 2026, with a debug build. A sky with a forecast curve, `Canvas` too, takes 18 ms the first time, 8 ms the next few and 4 ms after that. Compiling it takes 45 ms, once. Work that is heavy on purpose does 330 to 1,200 steps in a millisecond, plain sums up to 4,000.
+
+So 50 ms is about 20,000 steps. A tile above that gets a note, for Pi to make it lighter. The hard limit is 200,000 steps, a quarter of a second: nothing freezes there, but beyond it a tile only costs battery. A tile over the hard limit keeps its last picture and says so. A picture has at most 500 parts, and one `Canvas` 4,000 strokes.
 
 A tile is worked out again when its data changes, when its clock ticks, or when it is tapped, and only while it is on screen. Nothing moves by itself in this change.
 

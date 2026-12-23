@@ -1,0 +1,96 @@
+tile "Sky" {
+  size: large
+  source sky = pi.sky
+  source clk = clock
+
+  let now = sky.now
+  // Older than an hour is worth a word.
+  let old = sky.at != null && clk.time - sky.at > 3600
+  let today = sky.days[0]
+  // The next 24 hours. Hours without a temperature are left out of the curve.
+  let hours = sky.hours.filter(h => h.temp != null && h.at > clk.time - 3600).take(25)
+  let low = min(hours.map(h => h.temp))
+  let high = max(hours.map(h => h.temp))
+  let details = [
+    now.feels != null && abs(now.feels - now.temp) >= 3 ? "feels ${round(now.feels)}°" : null,
+    now.wind != null ? "wind ${round(now.wind)} ${sky.units.wind}" : null,
+    now.humidity != null ? "${round(now.humidity)}% humid" : null,
+    today.chance != null && today.chance >= 10 ? "${round(today.chance)}% rain" : null
+  ].filter(x => x != null)
+
+  says: sky.there
+    ? "${now.words}, ${round(now.temp)} degrees" + (today.high != null ? ", high ${round(today.high)}, low ${round(today.low)}" : "") + (old ? ", from ${fmtAgo(sky.at, clk.time)} ago" : "")
+    : sky.allowed == false ? "The sky, waiting for your location" : "The sky, nothing yet"
+
+  Column {
+    gap: 14
+    if sky.there {
+      Row {
+        gap: 14; align: center
+        Text { text: "${round(now.temp)}°"; style: huge }
+        Column {
+          weight: 1; gap: 2
+          Text { text: now.words; style: heading }
+          Text { text: join(details, ", "); style: muted; visible: len(details) > 0 }
+        }
+        if today.high != null {
+          Column {
+            align: end; gap: 2
+            Text { text: "${round(today.high)}°"; style: label }
+            Text { text: "${round(today.low)}°"; style: muted }
+          }
+        }
+      }
+      if len(hours) > 2 {
+        Canvas {
+          height: 96
+          says: "The next 24 hours, from ${round(low)} to ${round(high)} degrees"
+          let from = hours[0].at
+          let span = hours[-1].at - from
+          let px = t => (t - from) / span * width
+          let py = v => 14 + (high == low ? 0.5 : (high - v) / (high - low)) * (height - 44)
+          // Night, wherever it falls in these hours.
+          for d, i in sky.days {
+            let set = d.sunset
+            let rise = sky.days[i + 1].sunrise
+            if set != null && rise != null && rise > from && px(set) < width {
+              let left = max(0, px(set))
+              rect(left, 0, min(width, px(rise)) - left, height - 20, color: alpha(foreground, 0.07), radius: 6)
+            }
+          }
+          // How likely rain is, as bars from the bottom.
+          for h in hours {
+            if h.chance != null && h.chance >= 10 {
+              let tall = h.chance / 100 * (height - 44)
+              rect(px(h.at) - 2, height - 20 - tall, 4, tall, color: alpha(blue, 0.45), radius: 2)
+            }
+          }
+          path(hours.map(h => [px(h.at), py(h.temp)]), stroke: orange, width: 2.5)
+          circle(px(max(clk.time, from)), py(hours[0].temp), 4, color: orange)
+          for h, i in hours {
+            if i % 6 == 0 && i < 24 {
+              text(fmtTime(h.at, "HHmm"), px(h.at), height - 7, size: 13, color: muted, align: i == 0 ? "start" : "center")
+            }
+          }
+        }
+      }
+      Row {
+        justify: spaceBetween
+        for d in sky.days.drop(1).take(5) {
+          Column {
+            align: center; gap: 2
+            Text { text: fmtTime(d.at, "EEE"); style: muted }
+            Text { text: d.high == null ? "–" : "${round(d.high)}°"; style: label }
+            Text { text: d.words ?? "–"; style: small; color: d.chance >= 50 ? blue : muted }
+          }
+        }
+      }
+      Text { text: "From ${fmtAgo(sky.at, clk.time)} ago"; style: muted; visible: old }
+    } else if sky.allowed == false {
+      Text { text: "Let Pi see where you are, and the sky shows here."; style: body }
+      Button { text: "Allow location"; onTap: refresh() }
+    } else {
+      Text { text: "Nothing from the sky yet."; style: muted }
+    }
+  }
+}

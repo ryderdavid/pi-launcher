@@ -647,8 +647,8 @@ class Compiler private constructor(
         if (e.name == "http" || (e.args.firstOrNull() as? Expr.Name)?.name == "pi" && e.name in PI_SOURCES) fail("${e.name}(...) is a source: put it at the top as source x = ...", e.pos)
         val b =
             Builtins.all[e.name] ?: run {
-                val isLet = ast.body.decls.any { it is Decl.Let && it.name == e.name } || e.name in nodeLets || lookup(e.name, s) is Ref.Local
-                val hint = if (isLet) ": '${e.name}' is a let, and a let can't be called; write the expression out where it's used, or make a component for nodes you repeat" else ""
+                if (lookup(e.name, s) != null) return own(e, s)
+                val hint = letHint(e.name, s)?.let { ": $it" }.orEmpty()
                 fail(NOT_HERE[e.name]?.let { "${e.name}(...) isn't here: $it" } ?: "unknown function '${e.name}'$hint", e.pos)
             }
         if ((e.name == "random" || e.name == "shuffle" && e.args.size == 1) && !chance) {
@@ -681,6 +681,17 @@ class Compiler private constructor(
             return runCatching { Ev.of(run(Env.root(constHost))) }.getOrElse { x -> fail(x.message ?: "can't evaluate", e.pos) }
         }
         return numericCall(e.name, args, Ev(null, run))
+    }
+
+    /** A function of the tile's own: let half = x => x / 2, then half(3). A let sees only what is above it, so none can call itself. */
+    private fun own(
+        e: Expr.Call,
+        s: Scope,
+    ): Ev {
+        if (e.named.isNotEmpty()) fail("${e.name} takes no named arguments", e.named[0].second.pos)
+        val f = name(Expr.Name(e.name, e.pos), s)
+        val args = e.args.map { ex(it, s) }
+        return Ev(null) { env -> (f(env) as? Fn ?: throw WidgetError("${e.name} isn't a function here")).call(args.map { it(env) }) }
     }
 
     private class ConstHost : Host {

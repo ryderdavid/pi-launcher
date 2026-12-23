@@ -64,6 +64,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // The notices of what this app is made with travel inside it.
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("licenses"))
     buildFeatures { compose = true; buildConfig = true; resValues = true }
     packaging { resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/LICENSE*") }
     testOptions {

@@ -4,9 +4,9 @@ Order between groups is on the Beads board. Approved by the owner on 23 December
 
 ## 1. The language
 
-- [ ] 1.1 Copy Omalauncher's `owl` module unchanged into its own Gradle module, in a commit of its own, with its MIT notice in `licenses/` and in the app. Test: its own tests pass here.
-- [ ] 1.2 Take out what we don't use, and add the `tile` kind with the sources of `pi` and what a tap can do. Tests: Nobody tapped, and the kept part of Omalauncher's tests.
-- [ ] 1.3 Prove D3 with a sky written by hand: work it out off the main thread, `Canvas` too, and measure it on the A35. Write the result and the step limit into `design.md`. Test: Too much work. If it can't be done, take Omalauncher's drawing and fix its freezes, and tell the owner.
+- [x] 1.1 Copy Omalauncher's `owl` module unchanged into its own Gradle module, in a commit of its own, with its MIT notice in `licenses/` and in the app. Test: its own tests pass here.
+- [x] 1.2 Take out what we don't use, and add the `tile` kind with the sources of `pi` and what a tap can do. Tests: Nobody tapped, and the kept part of Omalauncher's tests.
+- [x] 1.3 Prove D3 with a sky written by hand: work it out off the main thread, `Canvas` too, and measure it on the A35. Write the result and the step limit into `design.md`. Test: Too much work. If it can't be done, take Omalauncher's drawing and fix its freezes, and tell the owner.
 
 ## 2. Drawing and data
 

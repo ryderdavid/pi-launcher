@@ -28,7 +28,8 @@ class Budget(
     /** Each match gives up after half a second, but a map of them held the main thread past Android's five-second ANR. */
     private val regexNanos: Long = 1_000_000_000L,
 ) {
-    private var steps = 0
+    var steps = 0
+        private set
     private val depthOnThread = ThreadLocal.withInitial { IntArray(1) }
     private var regexLeft = 0L
 
