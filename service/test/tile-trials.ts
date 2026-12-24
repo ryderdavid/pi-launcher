@@ -2,8 +2,8 @@
 //   node test/tile-trials.ts anthropic:claude-sonnet-5-6 [low] [port] [folder]
 // Then one command a line: make SIZE words, change words, tell words, script yes, keep, quit. Scripts that a model writes really run on this Mac.
 // What was asked and what came of it goes into the folder, which is never inside the repository.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { defaultConfigFile, loadConfig, loadKeys } from "../src/config.ts";
@@ -18,7 +18,7 @@ models.work.desk = [model];
 models.thinking.desk = thinking;
 const { openrouter, anthropic, google } = loadKeys(join(home, "keys.json"));
 const house = await new HouseServer().start(Number(port) - 1);
-const world = await World.create({ port: Number(port), models, dailyCapUsd: 1e9, homeAssistant: { url: house.url, phoneUrl: house.url }, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }, {
+const world = await World.create({ port: Number(port), /** For connections added from the phone. */ keysFile: join(mkdtempSync(join(tmpdir(), "pi-trial-")), "keys.json"), models, dailyCapUsd: 1e9, homeAssistant: { url: house.url, phoneUrl: house.url }, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }, {
   keys: { ...(openrouter ? { openrouter } : {}), ...(anthropic ? { anthropic } : {}), ...(google ? { google } : {}), homeassistant: HOUSE_KEY }, push: firebaseSender(mine.firebaseFile!), tickMs: 1000,
 });
 const { tiles, core } = world.service, say = (...words: unknown[]) => console.log(...words);

@@ -165,20 +165,22 @@ private fun RoleCard(role: RoleOf, turn: (Boolean) -> Unit) {
 // ---- Tools ----
 
 @Immutable
-class ToolsActions(val open: (Service) -> Unit = {}, val give: (Service, String, Boolean) -> Unit = { _, _, _ -> }, /** Why a tick can't be changed. */ val locked: (String) -> Unit = {}, /** The one that is open beside this page. */ val shown: String? = null)
+class ToolsActions(val open: (Service) -> Unit = {}, val give: (Service, String, Boolean) -> Unit = { _, _, _ -> }, /** Why a tick can't be changed. */ val locked: (String) -> Unit = {}, /** The one that is open beside this page. */ val shown: String? = null, /** Adds an MCP server or an API. */ val add: (() -> Unit)? = null)
 
 /** A row that opens a page. The one whose page is already beside it stands out, and has nothing left to do. */
 @Composable
 fun Modifier.openable(shown: Boolean, open: () -> Unit) =
     if (shown) clip(RoundedCornerShape(16.dp)).background(Pi.colors.tile).semantics { selected = true } else clickable(role = SemanticRole.Button, onClick = open)
 
-private fun iconOf(id: String) = when (id) { "mail" -> Paths.mail; "calendar" -> Paths.calendar; "house" -> Paths.bulb; "web" -> Paths.globe; "lists" -> Paths.queue; "jobs" -> Paths.clock; else -> Paths.plug }
+private fun iconOf(id: String) = when (id) { "mail" -> Paths.mail; "calendar" -> Paths.calendar; "house" -> Paths.bulb; "web" -> Paths.globe; "lists" -> Paths.queue; "jobs" -> Paths.clock; "mac" -> Paths.desk; else -> Paths.plug }
 
 @Composable
-fun ToolsPage(services: List<Service>?, away: Boolean, go: (Side) -> Unit, act: ToolsActions, bottom: (@Composable () -> Unit)? = null, close: () -> Unit) = HubPage("Tools", Side.Tools, go, close, bottom = bottom) {
+fun ToolsPage(services: List<Service>?, away: Boolean, go: (Side) -> Unit, act: ToolsActions, bottom: (@Composable () -> Unit)? = null, close: () -> Unit) = HubPage("Tools", Side.Tools, go, close, head = { if (act.add != null && LocalDensity.current.fontScale <= 1.3f) PiButton("Add a connection", act.add, look = Look.Tile, icon = Paths.plus) }, bottom = bottom) {
     if (services == null) return@HubPage Waiting(away)
     val roles = listOf(Role.Desk, Role.Scout, Role.Keeper)
     val large = LocalDensity.current.fontScale > 1.3f
+    // Beside the title there is no room for it then.
+    if (large && act.add != null) PiButton("Add a connection", act.add, look = Look.Tile, icon = Paths.plus)
     Column {
         if (!large) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)); roles.forEach { Text(it.title, style = Type.tiny, color = Pi.colors.soft, softWrap = false, modifier = Modifier.widthIn(min = 52.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
@@ -218,8 +220,11 @@ fun ToolsPage(services: List<Service>?, away: Boolean, go: (Side) -> Unit, act: 
 // ---- One service ----
 
 @Immutable
-class ServiceActions(val preset: (String) -> Unit = {}, val set: (ToolPart, String) -> Unit = { _, _ -> })
-private val GROUPS = listOf("look" to "Look", "change" to "Change", "hard" to "Hard to undo")
+class ServiceActions(
+    val preset: (String) -> Unit = {}, val set: (ToolPart, String) -> Unit = { _, _ -> }, val give: (role: String, on: Boolean) -> Unit = { _, _ -> }, val locked: (String) -> Unit = {},
+    /** For one the owner added. */ val test: () -> Unit = {}, val key: () -> Unit = {}, val remove: () -> Unit = {}, val onlyLooks: () -> Unit = {}, /** It is being tested now. */ val testing: Boolean = false,
+)
+internal val GROUPS = listOf("look" to "Look", "change" to "Change", "hard" to "Hard to undo")
 private val SETS = listOf("yes" to "Yes", "ask" to "Ask", "off" to "Off")
 
 @Composable
@@ -236,13 +241,16 @@ fun ServicePage(service: Service?, away: Boolean, act: ServiceActions, notice: @
                         }
                         Text(service?.title.orEmpty(), style = Type.title, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp).semantics { heading() })
                         // What only looks has nothing to set all at once.
-                        if (service?.parts?.any { it.group != "look" && it.can.size > 1 } == true) Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
+                        if (service?.connection != null && service.parts.isNotEmpty()) Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
+                            CompositionLocalProvider(LocalContentColor provides Pi.colors.text) { Segments("All of it", listOfNotNull("off" to "Off", ("look" to "Look only").takeIf { service.parts.any { it.group == "look" } }, ("ask" to "Ask first").takeIf { service.parts.any { it.group != "look" } }), service.preset, act.preset, named = false) }
+                        } else if (service?.parts?.any { it.group != "look" && it.can.size > 1 } == true) Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
                             CompositionLocalProvider(LocalContentColor provides Pi.colors.text) { Segments("All of it", MAY, service.preset, act.preset, named = false) }
                         }
                     }
                 }
             }
             if (service != null) Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(6.dp)) {
+                if (service.connection != null) { LinkedParts(service, service.connection, act); return@Column }
                 if (service.parts.isEmpty()) Text(if (service.connected) "Asking your Mac…" else "Connect it on your Mac first.", style = Type.body, color = Pi.colors.soft)
                 GROUPS.forEach { (id, name) ->
                     val parts = service.parts.filter { it.group == id }
@@ -255,7 +263,7 @@ fun ServicePage(service: Service?, away: Boolean, act: ServiceActions, notice: @
 }
 
 @Composable
-private fun PartRow(part: ToolPart, set: (String) -> Unit) = Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+internal fun PartRow(part: ToolPart, set: (String) -> Unit) = Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
     val words: @Composable (Modifier) -> Unit = { m ->
         Column(m) {
             Text(part.title, style = Type.row)

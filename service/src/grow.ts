@@ -230,6 +230,6 @@ const words = (draft: Draft): string => (draft.show === "widget" ? asWidget([dra
 
 /** A role with only what this work was given. Showing things is always allowed. */
 export function limited(role: Role, uses: string[]): Role {
-  const names = new Set([...ALWAYS, ...uses, ...(uses.includes("read_with_tool") || uses.includes("tool.use") ? ["find_tools"] : [])]);
+  const names = new Set([...ALWAYS, ...uses, ...(["read_with_tool", "tool.use", "read_api", "api.call"].some((name) => uses.includes(name)) ? ["find_tools"] : [])]);
   return { ...role, tools: role.tools.filter((name) => names.has(name)), actions: role.actions.filter((name) => names.has(name)), handsTo: [] };
 }

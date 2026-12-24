@@ -11,12 +11,12 @@ export const NEED_FASTMAIL = ["search_mail", "read_mail", ...CALENDAR, "mail.sen
 /** Left out until Home Assistant is connected. */
 export const NEED_HOUSE = ["look_at_house", "house.do"];
 /** Left out until another MCP server is connected. */
-export const NEED_SERVERS = ["find_tools", "read_with_tool", "tool.use"];
-const SERVERS = ["find_tools", "read_with_tool"];
+export const NEED_SERVERS = ["find_tools", "read_with_tool", "tool.use", "read_api", "api.call"];
+const SERVERS = ["find_tools", "read_with_tool", "read_api", "read_feed"];
 
 export const ROLES: Role[] = [
   {
-    name: "desk", title: "Desk", work: "desk", tools: ["search_mail", "read_mail", ...CALENDAR, ...SERVERS, "see_jobs", ...SHOW], actions: ["mail.send", "mail.draft", "mail.archive", "mail.mark", ...EVENTS, "list.add", "outbox.append", "job.create", "job.change", "tool.use"], floor: "direct", handsTo: ["scout", "keeper"],
+    name: "desk", title: "Desk", work: "desk", tools: ["search_mail", "read_mail", ...CALENDAR, ...SERVERS, "see_jobs", ...SHOW], actions: ["mail.send", "mail.draft", "mail.archive", "mail.mark", ...EVENTS, "list.add", "outbox.append", "job.create", "job.change", "tool.use", "api.call"], floor: "direct", handsTo: ["scout", "keeper"],
     says: "Mail, planning and lists. Asks before it sends anything.",
     about: `You help the owner with their day: mail, calendar, lists and plans.
 
@@ -38,7 +38,7 @@ export const ROLES: Role[] = [
 - When a page is open beside you, answer about that page first, and name it.`,
   },
   {
-    name: "keeper", title: "Keeper", work: "house", tools: ["look_at_house", ...CALENDAR, ...SERVERS, ...SHOW], actions: ["house.do", ...EVENTS, "list.add", "outbox.append", "job.create", "tool.use"], floor: "direct", handsTo: ["desk", "scout"],
+    name: "keeper", title: "Keeper", work: "house", tools: ["look_at_house", ...CALENDAR, ...SERVERS, ...SHOW], actions: ["house.do", ...EVENTS, "list.add", "outbox.append", "job.create", "tool.use", "api.call"], floor: "direct", handsTo: ["desk", "scout"],
     says: "House, parcels and appointments. Asks before it unlocks or books anything.",
     about: `You look after the house, parcels and appointments.
 

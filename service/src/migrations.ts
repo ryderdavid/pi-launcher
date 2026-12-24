@@ -181,4 +181,13 @@ CREATE TABLE tile_versions (
   tile_id TEXT NOT NULL, n INTEGER NOT NULL, name TEXT NOT NULL, size TEXT NOT NULL, text TEXT NOT NULL, scripts TEXT NOT NULL, words TEXT NOT NULL, line TEXT, web INTEGER NOT NULL, servers TEXT NOT NULL DEFAULT '[]', at INTEGER NOT NULL, PRIMARY KEY (tile_id, n)
 ) STRICT, WITHOUT ROWID;
 `,
+  `
+-- MCP servers and APIs the owner added. "key" names an entry in the keys file, never the key itself. A removed one stays a while, for undo.
+CREATE TABLE connections (
+  name TEXT PRIMARY KEY, kind TEXT NOT NULL, url TEXT NOT NULL, about TEXT NOT NULL, key TEXT, place TEXT NOT NULL, probe TEXT, post_reads INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, removed_at INTEGER
+) STRICT;
+-- "silent": its server doesn't say whether it changes anything. "said": the shape for which the owner said that it only looks things up.
+ALTER TABLE connected_tools ADD COLUMN silent INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE connected_tools ADD COLUMN said TEXT;
+`,
 ];

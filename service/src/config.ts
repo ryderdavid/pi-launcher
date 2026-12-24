@@ -117,12 +117,20 @@ export function loadKeys(file: string | undefined): Keys {
 export const handsOffFile = (): string => join(dirname(defaultConfigFile()), "hands-off");
 export const defaultConfigFile = (): string => process.env.PI_LAUNCHER_CONFIG ?? join(homedir(), ".config", "pi-launcher", "config.json");
 
+/** Takes keys out, such as that of a connection that is gone. */
+export function dropKeys(file: string, names: string[]): void {
+  const left = Object.fromEntries(Object.entries(loadKeys(file)).filter(([name]) => !names.includes(name)));
+  writeKeys(file, left);
+}
+function writeKeys(file: string, keys: Keys): void {
+  const next = `${file}.new`;
+  writeFileSync(next, `${JSON.stringify(keys, null, 2)}\n`, { mode: 0o600 });
+  chmodSync(next, 0o600);
+  renameSync(next, file);
+}
 /** Puts in one key and leaves the others. The file is whole at any moment, and only its owner can read it. */
 export function saveKey(file: string, name: string, value: string): void {
   const key = value.trim();
   if (!key || /\s/.test(key)) throw new Error("That doesn't look like a key. Nothing was changed.");
-  const next = `${file}.new`;
-  writeFileSync(next, `${JSON.stringify({ ...loadKeys(file), [name]: key }, null, 2)}\n`, { mode: 0o600 });
-  chmodSync(next, 0o600);
-  renameSync(next, file);
+  writeKeys(file, { ...loadKeys(file), [name]: key });
 }

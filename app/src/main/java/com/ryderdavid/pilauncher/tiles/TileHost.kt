@@ -85,6 +85,7 @@ fun TileHost(name: String, live: LiveTile, size: Size, modifier: Modifier = Modi
         if (phone != null) PiButton("Allow notification access", { allow(phone) }, look = Look.Decide)
         for (kind in shown.wants) when (kind) {
             SourceKind.SKY -> PiButton("Allow location", { allow(kind) }, look = Look.Decide)
+            SourceKind.FROM -> { Text("Something this tile reads isn't connected or is switched off.", style = Type.note, modifier = Modifier.padding(horizontal = 6.dp)); PiButton("See Tools", { allow(kind) }, look = Look.Decide) }
             SourceKind.HOUSE -> PiButton("Connect your house", { allow(kind) }, look = Look.Decide)
             else -> {}
         }

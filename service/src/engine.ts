@@ -10,7 +10,7 @@ import { VERSION } from "./util.ts";
 /** Called after every answer, or lack of one. */
 export type Report = (problem: string | null, expired?: boolean) => void;
 type Row = { name: string; ok_at: number | null; bad_at: number | null; why: string | null; expired: number };
-export type Fix = { /** What the one button says and opens. */ label: string; url: string | null; then: string };
+export type Fix = { /** What the one button says and opens. */ label: string; url: string | null; then: string; /** The connection whose page helps. */ open?: string };
 export type Connection = { id: string; title: string; state: "ok" | "expired" | "away" | "unknown"; problem: string | null; okAt: number | null; fix: Fix | null };
 /** Something outside this Mac that a key opens. `check` costs nothing. */
 export type Line = { id: string; title: string; key: string | null; page: string | null; check: () => Promise<unknown> };
@@ -51,19 +51,26 @@ export class Engine {
   readonly #runs: Runs;
   readonly #changes: Changes;
   readonly #health: Health;
-  readonly #lines: Line[];
+  readonly #own: () => Line[];
+  readonly #models: Line[];
+  readonly #ofKey: (key: string) => string | undefined;
   readonly #handsOff: () => boolean;
   readonly #startedAt: number;
-  constructor(parts: { core: Core; runs: Runs; changes: Changes; health: Health; lines: Line[]; handsOff: () => boolean }) {
+  constructor(parts: { core: Core; runs: Runs; changes: Changes; health: Health; /** They come and go while the service runs. */ lines: () => Line[]; ofKey: (key: string) => string | undefined; handsOff: () => boolean }) {
     this.#core = parts.core;
     this.#runs = parts.runs;
     this.#changes = parts.changes;
     this.#health = parts.health;
-    this.#lines = [...parts.lines, ...this.#modelLines()];
+    this.#own = parts.lines;
+    this.#ofKey = parts.ofKey;
+    this.#models = this.#modelLines();
     this.#handsOff = parts.handsOff;
     this.#startedAt = parts.core.now();
   }
 
+  get #lines(): Line[] {
+    return [...this.#own(), ...this.#models];
+  }
   #definitions(): ModelDefinition[] {
     return [...new Map(WORK.flatMap((work) => this.#core.models.all(work)).map((m) => [routeName(m), m])).values()];
   }
@@ -100,7 +107,7 @@ export class Engine {
       const state = !row ? "unknown" : row.why === null ? "ok" : row.expired ? "expired" : "away";
       return {
         id: line.id, title: line.title, state, problem: row?.why ?? null, okAt: row?.ok_at ?? null,
-        fix: state === "expired" ? { label: "Get a new key", url: line.page, then: `Then run this on your Mac, and paste the key there: pi-launcher key ${line.key ?? line.id}` } : state === "away" ? { label: "Look again", url: null, then: "" } : null,
+        fix: state === "expired" && line.key?.startsWith("connection_") ? { label: "Put in a new key", url: null, then: "", open: line.id } : state === "expired" ? { label: "Get a new key", url: line.page, then: `Then run this on your Mac, and paste the key there: pi-launcher key ${line.key ?? line.id}` } : state === "away" ? { label: "Look again", url: null, then: "" } : null,
       };
     });
   }
@@ -126,7 +133,7 @@ export class Engine {
       week: db.all<{ day: string; cost: number }>("SELECT day, coalesce(sum(cost),0) cost FROM spending WHERE at>? GROUP BY day ORDER BY day", this.#core.now() - 7 * 86_400_000),
       work: WORK.map((work) => ({ work, title: WORDS[work][0], detail: WORDS[work][1], models: models.all(work).map((m, i) => ({ name: m.name ?? short(m.id), where: m.provider === LOCAL ? "Your Mac" : nameOfKey(m.provider), free: m.free, on: i === 0 || backup })) })),
       // Never the key itself, nor a part of it.
-      keys: Object.keys(keys).filter((key) => keys[key]).sort().map((key) => ({ name: nameOfKey(key), lastUsed: used(key) })),
+      keys: Object.keys(keys).filter((key) => keys[key]).map((key) => ({ name: key.startsWith("connection_") ? this.#ofKey(key) : nameOfKey(key), lastUsed: used(key) })).filter((key) => key.name).sort((a, b) => a.name!.localeCompare(b.name!)),
     };
   }
   setBackup(on: boolean): { result: null; change: ChangeView } {

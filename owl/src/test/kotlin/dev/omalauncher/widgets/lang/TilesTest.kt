@@ -112,6 +112,31 @@ class TilesTest {
         assertEquals("a name that hides it", emptyList<String>(), servers(chats, "for x in c.chats { Text { text: x.name } }\nfor x in [1, 2] { Image { src: \"https://img.test/\${x}.png\" } }"))
     }
 
+    @Test fun whatAConnectionAnswered() {
+        val parks = "source p = pi.from(\"Parks\", \"/parks?limit=5\") json\n"
+        assertEquals("the same one again", emptyList<String>(), servers(parks + "source a = pi.from(\"Parks\", \"/alerts\", {parkCode: p.data.data[0].parkCode})"))
+        assertEquals("a picture it names", emptyList<String>(), servers(parks, "for x in p.data.data { Image { src: x.images[0].url } }"))
+        assertEquals("another connection", listOf("Weather"), servers(parks + "source w = pi.from(\"Weather\", \"forecast\", {place: p.data.data[0].name})"))
+        assertEquals("a server", listOf("a.test"), servers(parks + "source a = http(\"https://a.test/?q=\${enc(p.data.data[0].name)}\")"))
+        assertEquals("messages into a connection", listOf("Parks"), servers("source c = pi.chats\nsource p = pi.from(\"Parks\", \"/parks?q=\${enc(c.chats[0].text)}\")"))
+        assertEquals("and what came back", listOf("Parks", "b.test"), servers("source c = pi.chats\nsource p = pi.from(\"Parks\", \"/parks\", {q: c.chats[0].text}) json\nsource b = http(\"https://b.test/\${enc(p.data.x)}\")"))
+        assertEquals("a server's answer, on to a connection", emptyList<String>(), servers("source a = http(\"https://a.test/x\") json\nsource p = pi.from(\"Parks\", \"/parks\", {q: a.data.x})"))
+    }
+
+    @Test fun askingAConnection() {
+        val (one, two) = sources("state q = null\nsource a = pi.from(\"Parks\", \"/alerts?parkCode=whsa\") every 1h json\nsource b = pi.from(\"Sky\", \"moon\", {Latitude: 31.9, Object: q})")
+        assertEquals(listOf(SourceKind.FROM, 3600.0, true), listOf(one.kind, one.every, one.json))
+        val tile = com.ryderdavid.pilauncher.tiles.Tile(Compiler.compile("tile \"t\" {\nstate q = null\nsource a = pi.from(\"Parks\", \"/alerts\")\nsource b = pi.from(\"Sky\", \"moon\", {Latitude: 31.9, Object: q})\nonTap: q = \"Moon\"\nText { text: 1 }\n}"))
+        fun asks() = tile.program.sources.map(tile::asks)
+        assertEquals("half a question isn't asked", listOf("{\"name\":\"Parks\",\"what\":\"/alerts\",\"values\":{}}", null), asks())
+        tile.touch(tile.work(com.ryderdavid.pilauncher.tiles.Place(300.0, 200.0, "wide", emptyMap())).tap!!, 0.0, 0.0)
+        assertEquals("{\"name\":\"Sky\",\"what\":\"moon\",\"values\":{\"Latitude\":31.9,\"Object\":\"Moon\"}}", asks()[1])
+        assertEquals(900.0, two.every, 0.0)
+        refused("state n = \"x\"\nsource a = pi.from(n, \"/x\")\nText { text: 1 }", "name of a connection as text")
+        refused("source a = pi.from(\"Parks\")\nText { text: 1 }", "then what to ask it")
+        refused("source a = pi.from(\"Parks\", \"/x\", 5)\nText { text: 1 }", "{name: value}")
+    }
+
     @Test fun whatIsOnThePhone() {
         assertEquals(listOf(SourceKind.MEDIA, SourceKind.NOTES, SourceKind.CHATS), sources("source a = pi.media\nsource b = pi.notifications\nsource c = pi.chats").map { it.kind })
         refused("source a = pi.media every 1s\nText { text: a.title }", "tells by itself")

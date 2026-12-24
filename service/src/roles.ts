@@ -18,6 +18,8 @@ export type Role = {
   actions: string[];
   /** Nothing this role proposes goes below this level. */
   floor: Level;
+  /** What the owner connected for it, one line each. Without this it would look on the web for what is right here. */
+  linked?: string[];
   /** Roles it may pass work to. */
   handsTo?: string[];
 };
@@ -41,7 +43,7 @@ How you write:
 /** The same each time as long as the role is: Claude takes back its own earlier thinking only when nothing before it has changed. So the time is not in here. */
 export function systemPrompt(role: Role, rolesDir: string | undefined): string {
   const own = [rolesDir && join(rolesDir, `${role.name}.md`), new URL(`../roles/${role.name}.md`, import.meta.url).pathname].find((file) => file && existsSync(file));
-  return [RULES.replace("{title}", role.title), own ? readFileSync(own, "utf8").trim() : role.about].join("\n\n");
+  return [RULES.replace("{title}", role.title), own ? readFileSync(own, "utf8").trim() : role.about, ...(role.linked?.length ? [`The owner connected these for you. When a question may be about one of them, look there first, with the tool in brackets, before you pass it on or say you can't know:\n${role.linked.join("\n")}`] : [])].join("\n\n");
 }
 
 /** Advice about something a role doesn't have would only lead Pi to try it. */

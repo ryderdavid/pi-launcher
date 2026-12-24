@@ -231,7 +231,7 @@ sealed interface Global {
     ) : Global
 }
 
-enum class SourceKind { WEB, CLOCK, SKY, HOUSE, SCRIPT, MEDIA, NOTES, CHATS }
+enum class SourceKind { WEB, CLOCK, SKY, HOUSE, SCRIPT, MEDIA, NOTES, CHATS, /** An MCP server or an API the owner connected, asked by the Mac. */ FROM }
 
 class Program(
     val name: String,

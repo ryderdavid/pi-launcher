@@ -1,6 +1,7 @@
 // A small client for one MCP server over HTTP. It knows the difference between "didn't happen" and "can't tell".
 import { UnknownOutcome } from "../actions/types.ts";
 import type { Report } from "../engine.ts";
+import { Moved, type Place, send, sign, USUAL, without } from "./address.ts";
 
 /** The service may look but not touch, while it is being set up. */
 export class HandsOff extends Error {
@@ -26,9 +27,11 @@ export class Mcp {
   readonly #timeoutMs: number;
   readonly #handsOff: () => boolean;
   readonly #report: Report;
+  readonly #place: Place;
   #session: Promise<string | null> | undefined;
   #id = 0;
-  constructor(name: string, url: string, key: string | undefined, handsOff: () => boolean = () => false, timeoutMs = 25_000, report: Report = () => {}) {
+  constructor(name: string, url: string, key: string | undefined, handsOff: () => boolean = () => false, timeoutMs = 25_000, report: Report = () => {}, place: Place = USUAL) {
+    this.#place = place;
     this.#name = name;
     this.#url = url;
     this.#key = key;
@@ -64,7 +67,7 @@ export class Mcp {
 
   async #call(tool: string, args: object, writes: boolean, signal?: AbortSignal, again = true): Promise<any> {
     const session = await this.#open();
-    const sent = await this.#post({ jsonrpc: "2.0", id: ++this.#id, method: "tools/call", params: { name: tool, arguments: args } }, session, writes, signal);
+    const sent = await this.#post({ jsonrpc: "2.0", id: ++this.#id, method: "tools/call", params: { name: tool, arguments: this.#key && this.#place.in === "body" ? { ...args, [this.#place.name]: this.#key } : args } }, session, writes, signal);
     if (sent.status === 404 && session && again) {
       // The session ran out before the call was looked at, so asking again is safe.
       this.#session = undefined;
@@ -75,9 +78,10 @@ export class Mcp {
       if (writes && error.code === -32603) throw this.#unsure();
       throw new Error(`${this.#name} said no: ${error.message.slice(0, 300)}`);
     }
-    const text = result?.content?.find((part: any) => part.type === "text")?.text ?? "";
+    const text = (result?.content ?? []).filter((part: any) => part.type === "text").map((part: any) => part.text).join("\n");
     if (result?.isError) throw new Error(`${this.#name} said no: ${text.slice(0, 300)}`);
-    const found = result?.structuredContent ?? parse(text);
+    // Many tools answer in plain words.
+    const found = result?.structuredContent ?? parse(text) ?? (text || undefined);
     // Lists come wrapped in one place and bare in the other.
     return found && Array.isArray(found.items) && Object.keys(found).length === 1 ? found.items : found;
   }
@@ -97,14 +101,20 @@ export class Mcp {
 
   async #post(body: { id?: number; [key: string]: unknown }, session: string | null, writes: boolean, signal?: AbortSignal): Promise<{ status: number; session: string | null; text: string; id: number | undefined }> {
     try {
-      const response = await fetch(this.#url, {
-        method: "POST", body: JSON.stringify(body), redirect: "error", signal: AbortSignal.any([AbortSignal.timeout(this.#timeoutMs), ...(signal ? [signal] : [])]),
-        headers: { ...(this.#key ? { authorization: `Bearer ${this.#key}` } : {}), "content-type": "application/json", accept: "application/json, text/event-stream", ...(session ? { "mcp-session-id": session } : {}) },
+      // A key in what is sent is an argument of the tool, and was put there.
+      const { url, headers } = sign(this.#url, this.#key, this.#place.in === "body" ? USUAL : this.#place);
+      const response = await send(url, {
+        method: "POST", body: JSON.stringify(body), signal: AbortSignal.any([AbortSignal.timeout(this.#timeoutMs), ...(signal ? [signal] : [])]),
+        headers: { ...(this.#place.in === "body" ? {} : headers), "content-type": "application/json", accept: "application/json, text/event-stream", ...(session ? { "mcp-session-id": session } : {}) },
       });
       if (response.status < 400) this.#report(null);
-      return { status: response.status, session: response.headers.get("mcp-session-id"), text: await response.text(), id: body.id };
+      return { status: response.status, session: response.headers.get("mcp-session-id"), text: without(await response.text(), this.#key), id: body.id };
     } catch (error: any) {
       if (signal?.aborted) throw new Error("Stopped.");
+      if (error instanceof Moved) {
+        this.#report(error.message);
+        throw new Unreachable(error.message);
+      }
       if (writes && !NEVER_LEFT.has(error?.cause?.code)) throw this.#unsure();
       this.#report(`${this.#name} can't be reached.`);
       throw new Unreachable(`${this.#name} can't be reached.`);

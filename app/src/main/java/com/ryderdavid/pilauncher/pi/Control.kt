@@ -60,18 +60,18 @@ data class RoleOf(val name: String, val title: String = "", val about: String = 
 /** A thing Pi can use, such as mail or the house. */
 @Immutable @Serializable
 data class Service(
-    val id: String, val title: String = "", val connected: Boolean = true, val problem: String? = null, val says: String = "", val preset: String? = null, val roles: List<Holder> = emptyList(), val parts: List<ToolPart> = emptyList(),
+    val id: String, val title: String = "", val connected: Boolean = true, val problem: String? = null, val says: String = "", val preset: String? = null, val roles: List<Holder> = emptyList(), val parts: List<ToolPart> = emptyList(), /** For an MCP server or API the owner added. */ val connection: Linked? = null,
 )
 @Immutable @Serializable
 data class Holder(val role: String, val title: String = "", val on: Boolean = false, val locked: String? = null)
 @Immutable @Serializable
-data class ToolPart(val name: String, val title: String = "", val detail: String = "", val group: String = "look", val set: String = "off", val can: List<String> = emptyList(), val fixed: String? = null, val fingerprint: Boolean = false)
+data class ToolPart(val name: String, val title: String = "", val detail: String = "", val group: String = "look", val set: String = "off", val can: List<String> = emptyList(), val fixed: String? = null, val fingerprint: Boolean = false, /** Its server doesn't say whether it changes anything. */ val silent: Boolean = false)
 
 @Immutable @Serializable
 data class Skill(val id: String, val title: String = "", val about: String = "", val role: String? = null, val from: String = "pi", val on: Boolean = true, val unread: Boolean = false, val `when`: String = "", val job: String? = null, val used: Int = 0, val uses: List<String> = emptyList(), val text: String? = null)
 
 @Immutable @Serializable
-data class Fix(val label: String, val url: String? = null, val then: String = "")
+data class Fix(val label: String, val url: String? = null, val then: String = "", /** The connection whose page helps. */ val open: String? = null)
 @Immutable @Serializable
 data class Connection(val id: String, val title: String = "", /** ok, expired, away or unknown. */ val state: String = "unknown", val problem: String? = null, val okAt: Long? = null, val fix: Fix? = null)
 @Immutable @Serializable
@@ -241,6 +241,31 @@ class Control(private val scope: CoroutineScope, private val mac: Mac, private v
         this.service.update { s -> if (s?.id == service) s.copy(preset = null, parts = s.parts.map { if (it.name == part) it.copy(set = set) else it }) else s }
         send("PUT", "/v1/access/${android.net.Uri.encode(service)}/parts/${android.net.Uri.encode(part)}", buildJsonObject { put("set", set) }, then = ::shown)
     }
+    // ---- MCP servers and APIs ----
+
+    private suspend inline fun <reified T> ask(method: String, path: String, body: JsonObject): Got<T> = when (val answer = mac.reach(method, path, body, UUID.randomUUID().toString())) {
+        is Answer.Ok -> answer.readOrNull<T>()?.let { Got.Here(it) } ?: Got.Not("Your Mac answered something this app doesn't know. Update both.")
+        is Answer.Refused -> Got.Not(if (answer.status == 404) "Your Mac doesn't know connections yet. Update it first." else answer.why.message.ifEmpty { "Your Mac didn't accept that." }, answer.why.code)
+        else -> Got.Not("Your Mac can't be reached. Try again in a moment.")
+    }
+    private fun aim(url: String, key: String, place: KeyPlace?, more: Map<String, String> = emptyMap()) = buildJsonObject { put("url", url.trim()); if (key.isNotBlank()) put("key", key.trim()); if (place != null) put("place", place.json()); more.forEach { (k, v) -> put(k, v) } }
+    /** Asks an address what it is. Nothing is kept. */
+    suspend fun lookAt(url: String, key: String = "", place: KeyPlace? = null): Got<SeenThere> = ask("POST", "/v1/connections/look", aim(url, key, place))
+    suspend fun tryPath(url: String, key: String, place: KeyPlace, path: String): Got<TriedApi> = ask("POST", "/v1/connections/try", aim(url, key, place, mapOf("path" to path.trim())))
+    @Serializable private data class Settled(val result: Service, val change: Changed)
+    private fun settled(got: Got<Settled>, say: Boolean): Got<Service> = when (got) {
+        is Got.Not -> got
+        is Got.Here -> { service.value = got.it.result; if (say) mac.notice(Notice(got.it.change.title, "Undo") { takeBack(got.it.change.id) }); moved.update { it + 1 }; Got.Here(got.it.result) }
+    }
+    suspend fun connect(new: NewLink): Got<Service> = settled(ask("POST", "/v1/connections", new.json()), true)
+    /** Another key is tried first, and the old one stays when it is refused. */
+    suspend fun relink(name: String, url: String?, key: String, place: KeyPlace?): Got<Service> =
+        settled(ask("PATCH", "/v1/connections/${android.net.Uri.encode(name)}", buildJsonObject { if (url != null) put("url", url.trim()); if (key.isNotBlank()) put("key", key.trim()); if (place != null) put("place", place.json()) }), true)
+    suspend fun testLink(name: String): Got<Service> = ask<Service>("POST", "/v1/connections/${android.net.Uri.encode(name)}/test", JsonObject(emptyMap())).also { if (it is Got.Here) service.value = it.it }
+    fun unlink(name: String) = send("DELETE", "/v1/connections/${android.net.Uri.encode(name)}")
+    /** For all its tools that don't say. */
+    fun onlyLooks(name: String, on: Boolean) = send("PUT", "/v1/connections/${android.net.Uri.encode(name)}/looks", flag("on", on), then = ::shown)
+
     private fun shown(got: JsonElement) { val new = runCatching { wire.decodeFromJsonElement<Service>(got) }.getOrNull() ?: return; service.update { if (it?.id == new.id) new else it } }
 
     /** Reading a skill is what makes it possible to turn it on. */

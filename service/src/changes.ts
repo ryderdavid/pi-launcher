@@ -5,7 +5,7 @@ import type { Row } from "./db.ts";
 import { canonical, newId, ServiceError } from "./util.ts";
 
 /** Rows a change may touch, by what tells them apart. */
-const KEYS = { jobs: ["id"], meta: ["key"], levels: ["action"], access: ["role", "name"], connected_tools: ["server", "tool"], skills: ["id"], abilities: ["id"], widgets: ["id"], tiles: ["id"] } as const;
+const KEYS = { jobs: ["id"], meta: ["key"], levels: ["action"], access: ["role", "name"], connected_tools: ["server", "tool"], skills: ["id"], abilities: ["id"], widgets: ["id"], tiles: ["id"], connections: ["name"] } as const;
 type Table = keyof typeof KEYS;
 /** Worked out by the service, so they may move on by themselves. */
 const MOVES: Partial<Record<Table, string[]>> = { jobs: ["next_due", "since"], skills: ["used", "used_at"], widgets: ["run_id", "at", "seen_at"], abilities: ["updated_at"] };

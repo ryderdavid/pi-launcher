@@ -1,5 +1,8 @@
 package com.ryderdavid.pilauncher.control
 
+import com.ryderdavid.pilauncher.pi.Got
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -30,10 +33,12 @@ const val ALWAYS = "always"
 /** One service in Tools: "tool:mail". */
 const val TOOL = "tool:"
 const val JOB = "job:"
+/** Connecting an MCP server or an API: "link:" for a new one, "link:<name>" for the key and address of one. */
+const val LINK = "link:"
 /** Something new: "grow:" to say what, "grow:<id>" for one that was drafted. */
 const val GROW = "grow:"
 
-fun isControl(place: String) = place in setOf(ROLES, ENGINE, TOOLS, SKILLS, ALWAYS) || listOf(TOOL, JOB, GROW).any(place::startsWith)
+fun isControl(place: String) = place in setOf(ROLES, ENGINE, TOOLS, SKILLS, ALWAYS) || listOf(TOOL, JOB, GROW, LINK).any(place::startsWith)
 
 /** Where these pages lead. [swap] goes to a page in place of this one, so tabs don't pile up behind Back. */
 class Ways(val go: (String) -> Unit, val swap: (String) -> Unit, val back: () -> Unit, val phone: () -> Unit, val widgets: () -> Unit, val chat: (String) -> Unit, val entry: (Entry) -> Unit, val link: (String) -> Unit)
@@ -76,7 +81,7 @@ fun Controls(parts: Parts, place: String, now: Now, time: Long, clock: (Long) ->
         }
         place == TOOLS -> {
             val services by control.services.collectAsStateWithLifecycle()
-            ToolsPage(services, away, tab, ToolsActions({ ways.go(TOOL + it.id) }, { service, role, on -> control.give(service.id, role, on) }, { parts.mac.notice(Notice(it)) }, beside?.removePrefix(TOOL)), notice, ways.back)
+            ToolsPage(services, away, tab, ToolsActions({ ways.go(TOOL + it.id) }, { service, role, on -> control.give(service.id, role, on) }, { parts.mac.notice(Notice(it)) }, beside?.removePrefix(TOOL), { ways.go(LINK) }), notice, ways.back)
         }
         place == SKILLS -> {
             val skills by control.skills.collectAsStateWithLifecycle()
@@ -89,7 +94,17 @@ fun Controls(parts: Parts, place: String, now: Now, time: Long, clock: (Long) ->
         place.startsWith(TOOL) -> {
             val id = place.removePrefix(TOOL)
             val service by control.service.collectAsStateWithLifecycle()
-            ServicePage(service?.takeIf { it.id == id }, away, ServiceActions({ control.preset(id, it) }, { part, to -> control.part(id, part.name, to) }), notice, ways.back)
+            var testing by remember(id) { mutableStateOf(false) }
+            ServicePage(service?.takeIf { it.id == id }, away, ServiceActions(
+                { control.preset(id, it) }, { part, to -> control.part(id, part.name, to) }, { role, on -> control.give(id, role, on) }, { parts.mac.notice(Notice(it)) },
+                { if (!testing) { testing = true; parts.scope.launch { (control.testLink(id.substringAfter(':')) as? Got.Not)?.let { parts.mac.notice(Notice(it.why)) }; testing = false } } }, { ways.go(LINK + id.substringAfter(':')) }, { control.unlink(id.substringAfter(':')); ways.back() }, { control.onlyLooks(id.substringAfter(':'), true) }, testing,
+            ), notice, ways.back)
+        }
+        place == LINK -> NewLinkPage(LinkActions(control::lookAt, control::tryPath, control::connect) { ways.swap(TOOL + it) }, notice, ways.back)
+        place.startsWith(LINK) -> {
+            val name = place.removePrefix(LINK)
+            val service by control.service.collectAsStateWithLifecycle()
+            RekeyPage(service?.connection?.takeIf { it.name == name }, name, { url, key, at -> control.relink(name, url, key, at) }, notice, ways.back)
         }
         place.startsWith(JOB) -> {
             val id = place.removePrefix(JOB)
@@ -113,4 +128,4 @@ fun Controls(parts: Parts, place: String, now: Now, time: Long, clock: (Long) ->
 }
 
 /** The one tap that puts a connection right: the page to sign in, or another look when that is all there is to do. */
-private fun mend(connection: Connection, ways: Ways, again: () -> Unit) { connection.fix?.url?.let(ways.link) ?: again() }
+private fun mend(connection: Connection, ways: Ways, again: () -> Unit) { connection.fix?.open?.let { ways.go(TOOL + it) } ?: connection.fix?.url?.let(ways.link) ?: again() }

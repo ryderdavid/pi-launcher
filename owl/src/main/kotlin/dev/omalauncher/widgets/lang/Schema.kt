@@ -75,7 +75,7 @@ internal val SIZES = setOf("small", "wide", "large", "page")
 /** Set by where the tile stands. */
 internal val PLACE = setOf("tileWidth", "tileHeight", "tileSize")
 
-internal val PI_SOURCES = setOf("sky", "house", "script", "media", "notifications", "chats")
+internal val PI_SOURCES = setOf("sky", "house", "script", "media", "notifications", "chats", "from")
 
 internal val TAP_PARAMS = listOf("x", "y")
 

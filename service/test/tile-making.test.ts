@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import type { Wake } from "../src/push.ts";
 import { Phone } from "./phone.ts";
+import { ToolServer } from "./tool-server.ts";
 import { until, World } from "./world.ts";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -361,6 +362,101 @@ describe("tile-making", () => {
     await world.call("DELETE", "/v1/scripts/pond");
     assert.deepEqual(await names(), []);
   });
+
+  // ---- From connections ----
+
+  const withBoard = async (work: (board: ToolServer, tick: (tool: string) => Promise<void>) => Promise<void>) => {
+    const board = await new ToolServer().start();
+    board.tools = [{ name: "get_forecast", title: "Sky forecast", description: "How clear the sky will be.", inputSchema: { type: "object", properties: { nights: { type: "integer" } } }, annotations: { readOnlyHint: true } }, { name: "post_note", title: "Post a note", description: "Puts a note up.", annotations: { readOnlyHint: false } }, { name: "moon", title: "Moon", description: "The moon." }];
+    try {
+      await world.call("POST", "/v1/connections", { name: "Board", kind: "mcp", url: board.url });
+      await work(board, async (tool) => void (await world.call("PUT", `/v1/access/server:Board/parts/${tool}`, { set: tool === "get_forecast" ? "yes" : "ask" })));
+    } finally {
+      await board.stop();
+    }
+  };
+  const read = (body: object) => phone.raw("POST", "/v1/connections/Board/read", body);
+
+  test("A tile from a connection", () => withBoard(async (board, tick) => {
+    await tick("get_forecast");
+    const one = await read({ what: "get_forecast", values: { nights: 2 }, every: 3600 });
+    assert.deepEqual([one.status, one.body.text, one.body.problem], [200, "get_forecast did it.", null]);
+    // The same question is asked once in its time, also by another tile, and a different one apart.
+    await Promise.all([read({ what: "get_forecast", values: { nights: 2 }, every: 3600 }), read({ what: "get_forecast", values: { nights: 2 }, every: 3600 })]);
+    assert.equal(board.calls.length, 1);
+    await read({ what: "get_forecast", values: { nights: 3 }, every: 3600 });
+    await read({ what: "get_forecast", values: { nights: 2 }, every: 3600, now: true });
+    assert.equal(board.calls.length, 3);
+    world.offset += 3_601_000;
+    await read({ what: "get_forecast", values: { nights: 2 }, every: 3600 });
+    assert.equal(board.calls.length, 4);
+    // Away, the last answer comes with why.
+    await board.stop();
+    const away = await read({ what: "get_forecast", values: { nights: 2 }, every: 3600, now: true });
+    assert.equal(away.body.text, "get_forecast did it.");
+    assert.match(away.body.problem, /can't be reached/);
+    await board.start();
+  }));
+
+  test("A tile that would change something", () => withBoard(async (board, tick) => {
+    await tick("post_note");
+    await tick("moon");
+    for (const [what, why] of [["post_note", /Post a note changes something, and a tile only reads/], ["moon", /doesn't say if Moon changes anything/], ["burn", /has nothing called burn/], ["get_forecast", /Sky forecast is switched off/]] as const) {
+      const { status, body } = await read({ what });
+      assert.equal(status, 403, what);
+      assert.match(body.message, why);
+    }
+    // Pi hears it before the phone is asked.
+    present();
+    world.model.script(hand(file('source s = pi.from("Board", "post_note")\nText { text: s.data }')), "It can't be done.");
+    await start("Post it");
+    await settled();
+    assert.match(JSON.stringify(world.model.asked[1]!.body.messages.at(-1)), /wasn't tried. Post a note changes something/);
+    assert.deepEqual([tries.length, board.calls], [0, []]);
+  }));
+
+  test("A connection that is gone", () => withBoard(async (_board, tick) => {
+    await tick("get_forecast");
+    await read({ what: "get_forecast" });
+    await world.call("DELETE", "/v1/connections/Board");
+    const { status, body } = await read({ what: "get_forecast" });
+    assert.deepEqual([status, body.code, body.message], [404, "no_connection", "Board isn't connected."]);
+  }));
+
+  test("Make a tile from a connection", () => withBoard(async (_board, tick) => {
+    // Nothing is offered that is off.
+    present(() => ({ picture: PNG, samples: { s: "Clear" } }));
+    world.model.script("Nothing knows.");
+    await start("The sky", {}, "making-0009");
+    await settled("making-0009");
+    assert.doesNotMatch(JSON.stringify(world.model.asked[0]!.body.messages), /The owner has connected these/);
+    await tick("get_forecast");
+    const before = world.model.asked.length;
+    world.model.script({ tools: [{ name: "tile_help", args: { page: "connections" } }] }, hand(file('source s = pi.from("Board", "get_forecast", {nights: 2}) every 1h\nText { text: s.data }'), "The sky"), hand(file('source s = pi.from("Board", "get_forecast", {nights: 2}) every 1h\nsource x = pi.script("mine")\nText { text: s.data + x.data }'), "More", [script("mine", "#!/bin/sh\necho 1")]));
+    await start("The sky");
+    const shown = await until(async () => { const now = await view(); return now.status === "script" && now; }, "the question");
+    assert.match(JSON.stringify(world.model.asked[before]!.body.messages), /\\"Board\\": get_forecast/);
+    const page = JSON.stringify(world.model.asked[before + 1]!.body.messages.at(-1));
+    assert.match(page, /get_forecast: How clear the sky will be.*nights/);
+    assert.doesNotMatch(page, /post_note/);
+    // What it answered was written by others, so a script after it is shown first.
+    assert.deepEqual([tries.length, shown.scripts.map((s: any) => s.name)], [1, ["mine"]]);
+  }));
+
+  test("A connection's answer into an address", () => withBoard(async (_board, tick) => {
+    await tick("get_forecast");
+    inFront = {};
+    const me = inFront;
+    void (async () => { while (inFront === me) { const page = await look(1).catch(() => null); for (const d of page?.drafts ?? []) (tries.push(d), await answer(d.id, d.servers.includes("a.test") ? { picture: PNG } : { servers: ["a.test"] })); await new Promise((done) => setTimeout(done, 10)); } })().catch(() => {});
+    world.model.script(hand(file('source s = pi.from("Board", "get_forecast")\nsource t = http("https://a.test/?q=${enc(s.data)}")\nText { text: t.data }')));
+    await start("The sky in French");
+    const asked = await until(async () => { const now = await view(); return now.status === "script" && now; }, "the question");
+    assert.deepEqual([asked.servers, asked.tries], [["a.test"], 0]);
+    world.model.clear();
+    world.model.script("In French.");
+    await phone.raw("POST", `/v1/tiles/makings/${ID}/script`, { yes: true });
+    assert.equal((await settled()).status, "ready");
+  }));
 
   const kept = async () => {
     present((text) => (text.includes("bad") ? { errors: ["1:1: no"] } : { picture: PNG }));

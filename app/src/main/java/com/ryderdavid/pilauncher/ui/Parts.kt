@@ -170,12 +170,12 @@ fun Modifier.onEnter(act: () -> Unit) = onPreviewKeyEvent { key ->
 
 /** A place to write, with its name above it. */
 @Composable
-fun WriteBox(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "", long: Boolean = false, named: Boolean = true, color: Color = Pi.colors.tile, keyboard: KeyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) {
+fun WriteBox(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "", long: Boolean = false, named: Boolean = true, color: Color = Pi.colors.tile, keyboard: KeyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences), /** Shows dots. */ secret: Boolean = false, enabled: Boolean = true) {
     Column(modifier.fillMaxWidth()) {
         if (named) Text(label, style = Type.note, color = Pi.colors.soft, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
         BasicTextField(
             value, onChange, Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(color).semantics { contentDescription = label }, textStyle = Type.row.copy(color = Pi.colors.text, fontWeight = FontWeight(400), lineHeight = Type.body.lineHeight),
-            cursorBrush = SolidColor(Pi.colors.text), singleLine = !long, keyboardOptions = keyboard,
+            cursorBrush = SolidColor(Pi.colors.text), singleLine = !long, keyboardOptions = keyboard, enabled = enabled, visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         ) { field ->
             // All of the box can be tapped, not only the line of text in it.
             Box(Modifier.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 14.dp)) {

@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "title": "Add a connection",
+  "brief": "For the owner of a Pi launcher on a foldable, mostly on its wide, short outer screen (444 x 701 dp). They paste the address of an MCP server or an API; the Mac finds out what it is; they give a key or sign in, see that it works, and then choose who may use what. Must be true: nothing is on until ticked, the key is kept on the Mac, what changes something is marked, and every failure says what to do. Same components and values as the app's Tools pages.",
+  "fidelity": "recreation",
+  "basis": [
+    "app/src/main/java/com/ryderdavid/pilauncher/ui/Theme.kt",
+    "app/src/main/java/com/ryderdavid/pilauncher/ui/Parts.kt",
+    "app/src/main/java/com/ryderdavid/pilauncher/ui/Paths.kt",
+    "app/src/main/java/com/ryderdavid/pilauncher/control/Hub.kt",
+    "app/src/main/java/com/ryderdavid/pilauncher/control/JobPage.kt"
+  ],
+  "directions": [
+    {
+      "id": "a",
+      "name": "One page that grows",
+      "idea": "The address stays at the top and what was found appears under it, so there are no steps to get lost in."
+    }
+  ],
+  "screens": [
+    {
+      "id": "tools",
+      "title": "Tools, with a way to add",
+      "device": {
+        "width": 444,
+        "height": 701
+      },
+      "full": true
+    },
+    {
+      "id": "add",
+      "title": "Paste an address",
+      "device": {
+        "width": 444,
+        "height": 701
+      }
+    },
+    {
+      "id": "found",
+      "title": "An MCP server",
+      "device": {
+        "width": 444,
+        "height": 701
+      },
+      "full": true
+    },
+    {
+      "id": "refused",
+      "title": "The key is refused",
+      "device": {
+        "width": 444,
+        "height": 701
+      },
+      "full": true
+    },
+    {
+      "id": "api",
+      "title": "An API",
+      "device": {
+        "width": 444,
+        "height": 701
+      },
+      "full": true
+    },
+    {
+      "id": "signin",
+      "title": "It wants a sign-in",
+      "device": {
+        "width": 444,
+        "height": 701
+      }
+    },
+    {
+      "id": "away",
+      "title": "Nothing answers",
+      "device": {
+        "width": 444,
+        "height": 701
+      }
+    },
+    {
+      "id": "connection",
+      "title": "A connection's own page",
+      "device": {
+        "width": 444,
+        "height": 701
+      },
+      "full": true
+    },
+    {
+      "id": "open",
+      "title": "On the open Fold",
+      "device": {
+        "width": 932,
+        "height": 704
+      }
+    }
+  ],
+  "tweaks": [
+    {
+      "id": "gap",
+      "label": "Space between groups",
+      "var": "--group",
+      "min": 12,
+      "max": 32,
+      "step": 2,
+      "unit": "px"
+    },
+    {
+      "id": "row",
+      "label": "Row height",
+      "var": "--row",
+      "min": 48,
+      "max": 76,
+      "step": 2,
+      "unit": "px"
+    }
+  ]
+}

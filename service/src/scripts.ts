@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import type { Core } from "./core.ts";
-import { newId, ServiceError } from "./util.ts";
+import { type Read, type Tool, tool } from "./tools/types.ts";
+import { newId, ServiceError, short } from "./util.ts";
 
 export const ScriptInput = z.strictObject({
   name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/, "a name is small letters, digits and dashes, like coding-sessions"),
@@ -77,6 +78,20 @@ export class Scripts {
     return this.#core.db.all<Row>("SELECT * FROM scripts ORDER BY id").map(({ text: _text, said: _said, ...row }) => ({ ...row, file: join(this.#dir, row.id) }));
   }
 
+  /** Whether a role may read this standing one. */
+  may: (role: string, name: string) => boolean = () => false;
+  /** For a conversation: what a standing one says now, without its pictures. */
+  async tell(name: string, role: string): Promise<Read> {
+    const mine = this.standing().filter((s) => this.may(role, s.name)), one = mine.find((s) => s.name === name);
+    if (!one) throw new Error(`There is no ${name} that you may read. There is: ${mine.map((s) => s.name).join(", ") || "nothing"}.`);
+    const { at, text, problem } = await this.read(name, { look: true, now: false });
+    const { now, config } = this.#core;
+    if (at === null || text === null) throw new Error(problem ? `It has never worked. ${problem}` : "It is still running for the first time. Try again in a moment.");
+    const minutes = Math.floor((now() / 1000 - at) / 60), old = minutes < 1 ? "just now" : minutes < 120 ? `${minutes} minutes ago` : `${Math.floor(minutes / 60)} hours ago`;
+    const head = `This is from ${old}.${problem ? ` It can't be read now (${problem}), so say how old this is.` : ""} ${short(one.about, 600)}`;
+    return { found: [{ title: name.replaceAll("-", " "), detail: `From your Mac, ${old}`, text: `${head}\n\n${plain(text, config.timeZone).slice(0, 40_000)}` }] };
+  }
+
   /** What it last printed. Looked at, it runs when its time has come, and a short one is waited for. */
   async read(name: string, how: { look: boolean; now: boolean }): Promise<ScriptSaid> {
     const { now } = this.#core;
@@ -136,4 +151,22 @@ export class Scripts {
     for (const child of this.#children) try { if (child.pid) process.kill(-child.pid, "SIGKILL"); } catch { /* It is over already. */ }
     await Promise.allSettled(this.#running.values());
   }
+}
+
+/** The service lists its tools before it has any scripts, so this asks for them when it is used. */
+export const feedTool = (scripts: () => Scripts): Tool =>
+  tool({
+    name: "read_feed", description: "Read what one of the owner's own scripts on their Mac says now. You were told their names and what each knows.", private: true,
+    schema: z.strictObject({ name: z.string().max(60) }), label: ({ name }) => `Look at ${name.replaceAll("-", " ")}`, run: ({ name }, { role }) => scripts().tell(name, role),
+  });
+/** For a model: pictures left out, and beside each number that is a moment, the time on the owner's clock. */
+function plain(said: string, timeZone: string): string {
+  const clock = new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const walk = (v: unknown): unknown =>
+    typeof v === "string" ? (v.startsWith("data:") ? "(a picture, for tiles)" : v)
+    : typeof v === "number" ? (v > 1.6e9 && v < 2.2e9 ? `${v} (${clock.format(v * 1000)})` : v)
+    : Array.isArray(v) ? v.map(walk)
+    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]))
+    : v;
+  try { return JSON.stringify(walk(JSON.parse(said))); } catch { return said; }
 }

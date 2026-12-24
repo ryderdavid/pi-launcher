@@ -73,6 +73,7 @@ describe("general-actions", () => {
     world.model.script({ tools: [read] }, "Clear.");
     assert.equal((await world.run("x")).status, "done");
     assert.deepEqual(board.calls, [{ tool: "get_forecast", args: { nights: 2 } }]);
+    assert.match(world.model.seen(), /get_forecast did it\./, "an answer in plain words arrives too");
     // One that changes something doesn't get in this way.
     board.tools.push(POST);
     await tick("post_note");

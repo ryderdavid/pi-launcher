@@ -211,6 +211,7 @@ class FakeMac {
                 if (drafts.none { it.id == id }) refusal(409, "older_draft", "There is a newer draft by now.")
                 else { checked[id] = wire.decodeFromString(asked.last().second.toString()); drafts.removeIf { it.id == id }; MockResponse.Builder().code(204).build() }
             }
+            path.startsWith("/v1/connections/") && path.endsWith("/read") -> { val name = java.net.URLDecoder.decode(path.split("/")[3], "UTF-8"); reads[name]?.invoke(asked.last().second)?.let { (status, text) -> json(text, status) } ?: refusal(404, "no_connection", "$name isn't connected.") }
             path.startsWith("/v1/scripts/") -> scripts[path.substringAfterLast('/')]?.let { json(it()) } ?: refusal(404, "no_script", "There is no such script.")
             path == "/v1/house/access" -> access?.let { json(wire.encodeToString(it)) } ?: refusal(404, "no_house", "No house is connected on your Mac.")
             path == "/v1/house/evening" -> json(wire.encodeToString(evening))
@@ -229,6 +230,8 @@ class FakeMac {
             else -> json("{}")
         }
     }
+    /** What each connection answers a tile. */
+    val reads = java.util.concurrent.ConcurrentHashMap<String, (JsonObject) -> Pair<Int, String>>()
     /** Tiles being made, and those that are kept with their versions. A test moves them on. */
     val makings = java.util.concurrent.ConcurrentHashMap<String, com.ryderdavid.pilauncher.tiles.Making>()
     val tiles = java.util.concurrent.ConcurrentHashMap<String, com.ryderdavid.pilauncher.tiles.KnownTile>()
