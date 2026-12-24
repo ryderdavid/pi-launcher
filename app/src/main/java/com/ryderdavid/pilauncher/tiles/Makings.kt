@@ -11,6 +11,7 @@ import com.ryderdavid.pilauncher.widgets.TilePlace
 import com.ryderdavid.pilauncher.widgets.Widget
 import com.ryderdavid.pilauncher.widgets.Widgets
 import dev.omalauncher.widgets.lang.SourceKind
+import dev.omalauncher.widgets.lang.Value
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -26,6 +27,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** A draft that works, as the owner can look at it. */
 @Immutable @Serializable data class MadeDraft(val id: String, val name: String, val size: String, val text: String, val line: String = "", val scripts: Map<String, ScriptSaid> = emptyMap())
@@ -115,7 +117,7 @@ class Makings(private val scope: CoroutineScope, private val mac: Mac, private v
     }
     fun drop(id: String) {
         val was = state.value[id] ?: return
-        state.update { it - id }
+        state.update { it - id }; typed.remove(id)
         if (was.status != "unsent") scope.launch { send("DELETE", "/v1/tiles/makings/$id").let { if (it !is Answer.Ok) { hold(was); refused(it) } } }
     }
 
@@ -125,12 +127,12 @@ class Makings(private val scope: CoroutineScope, private val mac: Mac, private v
         val answer = send("POST", "/v1/tiles/makings/$id/keep")
         val got = (answer as? Answer.Ok)?.readOrNull<Settled>() ?: return@launch refused(answer)
         state.update { it - id }
-        take(got.tile, if (making.tile == null) null else "Changed ${got.tile.name}", got.change)
+        take(got.tile, if (making.tile == null) null else "Changed ${got.tile.name}", got.change, typed.remove(id))
         done()
     }
     /** The phone's own copy follows the Mac's. */
-    private fun take(tile: KnownTile, title: String? = null, change: ChangeOf? = null) {
-        tiles.keep(tile.name, tile.text, tile.id)
+    private fun take(tile: KnownTile, title: String? = null, change: ChangeOf? = null, values: Map<String, Value>? = null) {
+        tiles.keep(tile.name, tile.text, tile.id, values)
         known.update { it + (tile.id to tile) }
         val place = TilePlace(tile.id, tile.name)
         if (widgets.all.value.none { it.tile?.id == tile.id }) widgets.add(place, sizeOf(tile.size)) else widgets.renew(place, sizeOf(tile.size))
@@ -151,9 +153,11 @@ class Makings(private val scope: CoroutineScope, private val mac: Mac, private v
     }
 
     private var shown: Pair<String, LiveTile>? = null
+    /** What the owner put into the drafts of each work. It becomes the tile's when they keep it. */
+    private val typed = ConcurrentHashMap<String, Map<String, Value>>()
     /** A draft at work, with what its scripts printed when the Mac tried them: they aren't kept yet. */
-    fun live(draft: MadeDraft): LiveTile = shown?.takeIf { it.first == draft.id }?.second ?: LiveTile(draft.text, { source, asks, headers ->
+    fun live(making: Making, draft: MadeDraft): LiveTile = shown?.takeIf { it.first == draft.id }?.second ?: LiveTile(draft.text, { source, asks, headers ->
         val said = if (source.kind == SourceKind.SCRIPT) draft.scripts[asks] else null
         if (said != null) flowOf(tiles.feeds.said(said, source.json)) else tiles.feeds.follow(source, asks, headers)
-    }).also { shown = draft.id to it }
+    }, saved = typed[making.id] ?: making.tile?.let(tiles::held).orEmpty(), keep = { typed[making.id] = it }).also { shown = draft.id to it }
 }

@@ -17,7 +17,7 @@ export type Checked = { errors: string[]; notes: string[]; samples: Record<strin
 export type DraftInput = { making: string; /** The phone the owner asked on. Null for any. */ phone: string | null; size: string; text: string; scripts: Record<string, ScriptSaid>; /** What Pi says about it. */ line?: string; /** Its scripts, as they were handed in. */ inputs?: string; /** Who may get text from chats and notifications. */ servers?: string[] };
 type Row = { id: string; making: string; n: number; phone: string | null; size: string; text: string; scripts: string; servers: string; asked_at: number; checked_at: number | null; result: string | null; picture: Buffer | null };
 /** What the phone gets to try. */
-export type DraftView = { id: string; size: string; text: string; scripts: Record<string, ScriptSaid>; servers: string[] };
+export type DraftView = { id: string; size: string; text: string; scripts: Record<string, ScriptSaid>; servers: string[]; /** The tile it changes. */ tile: string | null };
 
 const PATIENCE = 60_000;
 
@@ -72,8 +72,8 @@ export class Checks {
 
   /** What this phone should try now. */
   outstanding(phone: string | null): DraftView[] {
-    return this.#core.db.all<Row>("SELECT * FROM drafts d WHERE checked_at IS NULL AND (phone IS NULL OR phone=?1 OR ?1 IS NULL) AND n=(SELECT max(n) FROM drafts WHERE making=d.making) ORDER BY asked_at, rowid", phone)
-      .map(({ id, size, text, scripts, servers }) => ({ id, size, text, scripts: JSON.parse(scripts), servers: JSON.parse(servers) }));
+    return this.#core.db.all<Row & { tile: string | null }>("SELECT d.*, (SELECT tile_id FROM makings WHERE id=d.making) AS tile FROM drafts d WHERE checked_at IS NULL AND (phone IS NULL OR phone=?1 OR ?1 IS NULL) AND n=(SELECT max(n) FROM drafts WHERE making=d.making) ORDER BY asked_at, rowid", phone)
+      .map(({ id, size, text, scripts, servers, tile }) => ({ id, size, text, tile, scripts: JSON.parse(scripts), servers: JSON.parse(servers) }));
   }
   /** Calls `tell` once when a draft for this phone comes, unless the signal ends first. */
   onDraft(phone: string | null, signal: AbortSignal, tell: () => void): void {

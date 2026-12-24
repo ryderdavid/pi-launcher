@@ -221,6 +221,8 @@ sealed interface Global {
     class State(
         override val name: String,
         val init: Ev,
+        /** What it holds is kept for the next time, by its name. */
+        val persist: Boolean = false,
     ) : Global
 
     class Let(

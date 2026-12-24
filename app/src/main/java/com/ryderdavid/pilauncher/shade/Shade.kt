@@ -32,6 +32,8 @@ interface Hands {
     fun open(key: String): Boolean
     fun dismiss(key: String): Boolean
     fun press(key: String, button: Int): Boolean
+    /** Those that can be cleared, or only those of [app]. */
+    fun clear(app: String?): Boolean
     /** True when the app was handed the words. It says nothing about whether it then sent them. */
     fun reply(key: String, words: String): Boolean
 }
@@ -119,6 +121,11 @@ class Listener : NotificationListenerService(), Hands {
         return send(sbn.notification.contentIntent).also { if (it && sbn.notification.flags and Notification.FLAG_AUTO_CANCEL != 0) cancelNotification(key) }
     }
     override fun dismiss(key: String): Boolean = (find(key) != null).also { if (it) cancelNotification(key) }
+    override fun clear(app: String?): Boolean {
+        val all = runCatching { activeNotifications }.getOrNull().orEmpty().filter { it.isClearable && it.packageName != packageName && (app == null || it.packageName == app || nameOf(it.packageName).equals(app, true)) }
+        if (all.isNotEmpty()) cancelNotifications(all.map { it.key }.toTypedArray())
+        return all.isNotEmpty()
+    }
     override fun press(key: String, button: Int): Boolean = find(key)?.let { sbn -> actions(sbn.notification).filterNot(::takesWords).getOrNull(button) }?.let { send(it.actionIntent) } ?: false
     override fun reply(key: String, words: String): Boolean {
         val action = find(key)?.let { answer(it.notification) } ?: return false

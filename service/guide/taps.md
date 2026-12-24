@@ -1,6 +1,6 @@
 # What a tap does
 
-`onTap` goes on the tile or on any part. `onSubmit` of an Input and `onChange` of a Slider can do the same things, with `value`: `onSubmit: ask(value)`, `onChange: house("light.desk", "dim", value)`. It happens at once, so the tile should make clear what it will do. Several things go in `{ ... }`. It can set a state (`open = !open`), use `if` and `let`, but not `for`. What a state holds is forgotten when the launcher starts again or the tile is changed, so say that in one sentence when the owner asks for something to keep, like a list. It can also:
+`onTap` goes on the tile or on any part. `onSubmit` of an Input and `onChange` of a Slider can do the same things, with `value`: `onSubmit: ask(value)`, `onChange: house("light.desk", "dim", value)`. It happens at once, so the tile should make clear what it will do. Several things go in `{ ... }`. It can set a state (`open = !open`), use `if` and `let`, but not `for`. It can also:
 
 - `open("Spotify")`: an app on the phone, by its name
 - `link("https://...")`: a web page
@@ -9,9 +9,34 @@
 - `job("Morning brief")`: runs one of Pi's jobs
 - `ask("What's on tonight?")`: asks Pi, and opens the answer
 - `media("toggle")`, and also play, pause, next, previous, open (its app), `media("seek", seconds)`, `media("speed", 1.5)`
-- `notification("open", n.key)`, `notification("dismiss", n.key)`, `notification("press", n.key, 0)` for its first button
+- `notification("open", n.key)`, `notification("dismiss", n.key)`, `notification("press", n.key, 0)` for its first button. `notification("clear")` clears all of them, `notification("clear", n.app)` those of one app.
 - `reply(chat.id, value)`: sends an answer in the chat's own app, at once. It only works while canReply is true; otherwise nothing is sent, the words stay in the field, and the owner is offered the app. With a notification it is `reply(n.key, value)`. Always make clear who gets it.
 - `refresh()`: reads everything again
+
+## What stays
+
+A state is forgotten when the launcher starts again. That is right for what was tapped open. Put `persist` behind what the owner puts in and expects to find again: a list, a count, a note, a goal, a choice.
+
+`state items = [] persist`
+
+It is found again by its name, also after the tile is changed. So keep the names of such states when you change a tile, and expect old values: an entry from before has none of the fields you add, so read them with `??`. The phone tries your draft with what the owner has in it and tells you its shape.
+
+```tile
+tile "Water" {
+  size: small
+  source now = clock
+  state day = "" persist
+  state count = 0 persist
+  let today = fmtTime(now.time, "yyyy-MM-dd")
+  let glasses = day == today ? count : 0
+  says: "${glasses} glasses of water today. Tap to add one"
+  onTap: { count = glasses + 1; day = today }
+  Text { text: "${glasses}"; style: title }
+  Text { text: glasses == 1 ? "glass today" : "glasses today"; style: muted }
+}
+```
+
+## Examples
 
 ```tile
 tile "Desk" {

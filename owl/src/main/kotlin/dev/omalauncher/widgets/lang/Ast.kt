@@ -176,6 +176,8 @@ sealed interface Decl {
         override val name: String,
         val init: Expr,
         override val pos: Int,
+        /** It is there again after a restart. */
+        val persist: Boolean = false,
     ) : Decl
 
     class Let(

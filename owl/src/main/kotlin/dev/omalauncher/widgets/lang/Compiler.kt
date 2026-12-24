@@ -96,7 +96,7 @@ class Compiler private constructor(
         for (d in body.decls) {
             when (d) {
                 is Decl.Source -> globals[slots[d.name]!!] = source(d)
-                is Decl.State -> globals[slots[d.name]!!] = Global.State(d.name, chancy { ex(d.init, root) })
+                is Decl.State -> globals[slots[d.name]!!] = Global.State(d.name, chancy { ex(d.init, root) }, d.persist)
                 is Decl.Let -> {
                     val g = Global.Let(d.name, ex(d.value, root))
                     if (d.name in slots) fail("'${d.name}' is already declared", d.pos)
@@ -503,6 +503,7 @@ class Compiler private constructor(
                 if (call.name == "notification") {
                     val word = (args[0].const as? Str)?.v
                     if (word != null && word !in NOTE_WORDS) fail("notification takes ${NOTE_WORDS.joinToString()}" + (if (word == "reply") "; to answer it's reply(n.key, value)" else ""), call.args[0].pos)
+                    if (word != null && word != "clear" && args.size == 1) fail("$word needs to know which one: notification(\"$word\", n.key)", call.pos)
                     if (word != null && (word == "press") != (args.size == 3)) fail("press takes the number of the button, from 0, and nothing else does: notification(\"press\", n.key, 0)", call.pos)
                 }
                 if (call.name == "link") (args[0].const as? Str)?.v?.let { if (!it.contains(':')) fail("link takes a whole address, like https://...", call.args[0].pos) };

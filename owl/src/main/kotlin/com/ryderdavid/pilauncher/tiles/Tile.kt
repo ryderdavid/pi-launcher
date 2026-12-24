@@ -47,8 +47,9 @@ class TileFault(message: String, val pos: Int? = null) : RuntimeException(messag
  *
  * Everything in here belongs on one thread at a time, and never on the main one.
  */
-class Tile(val program: Program, limit: Int = LIMIT) {
+class Tile(val program: Program, limit: Int = LIMIT, /** What the owner put into it earlier, by the names of its states. */ saved: Map<String, Value> = emptyMap()) {
     private val values = Array<Value>(program.globals.size) { Null }
+    private val firsts = Array<Value>(program.globals.size) { Null }
     private val lets = arrayOfNulls<Value>(program.globals.size)
     private var place = Place(0.0, 0.0, program.size, emptyMap())
     private val acts = ArrayList<Act>()
@@ -77,7 +78,15 @@ class Tile(val program: Program, limit: Int = LIMIT) {
     }
     private val root: Env = Env.root(host)
 
-    init { guarded(null) { program.globals.forEachIndexed { slot, global -> if (global is Global.State) values[slot] = global.init(root) } } }
+    init { guarded(null) { program.globals.forEachIndexed { slot, global -> if (global is Global.State) {
+        firsts[slot] = global.init(root)
+        values[slot] = saved[global.name]?.takeIf { global.persist && fits(it, firsts[slot]) } ?: firsts[slot]
+    } } } }
+
+    /** Another version may have used the name for something else. */
+    private fun fits(value: Value, first: Value) = first == Null || value == Null || value::class == first::class
+    /** What has to be there again next time. What still has its first value isn't in it, so a later version can bring a better one. */
+    fun held(): Map<String, Value> = buildMap { program.globals.forEachIndexed { slot, global -> if (global is Global.State && global.persist && this@Tile.values[slot] != firsts[slot]) put(global.name, this@Tile.values[slot]) } }
 
     private fun forget() = lets.fill(null)
 

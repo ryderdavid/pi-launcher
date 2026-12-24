@@ -196,7 +196,12 @@ class Parser private constructor(
             else -> {
                 punct("=")
                 when (kw.text) {
-                    "state" -> Decl.State(name, expr(), kw.pos)
+                    "state" -> {
+                        val init = expr()
+                        val persist = t.type == T.Ident && !t.nl && t.text == "persist"
+                        if (persist) next()
+                        Decl.State(name, init, kw.pos, persist)
+                    }
                     "let" -> Decl.Let(name, expr(), kw.pos)
                     else -> {
                         val e = expr()

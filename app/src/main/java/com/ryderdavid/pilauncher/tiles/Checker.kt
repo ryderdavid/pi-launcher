@@ -60,7 +60,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
 /** A tile that Pi wrote and nobody has seen yet. */
-@Serializable data class Draft(val id: String, val size: String = "wide", val text: String, /** What its scripts printed when the Mac tried them. */ val scripts: Map<String, ScriptSaid> = emptyMap(), /** Servers the owner has said yes to. */ val servers: List<String> = emptyList())
+@Serializable data class Draft(val id: String, val size: String = "wide", val text: String, /** What its scripts printed when the Mac tried them. */ val scripts: Map<String, ScriptSaid> = emptyMap(), /** Servers the owner has said yes to. */ val servers: List<String> = emptyList(), /** The one it changes. */ val tile: String? = null)
 /** What came of trying one. With [servers] it wasn't tried: they would get text from the owner's chats or notifications, and the owner is asked first. With errors it doesn't work. Notes are for Pi to weigh against what the owner asked for. */
 @Serializable data class Checked(val errors: List<String> = emptyList(), val notes: List<String> = emptyList(), val samples: Map<String, String> = emptyMap(), /** A PNG, in base64. */ val picture: String? = null, /** In dp. */ val height: Int? = null, val servers: List<String> = emptyList())
 
@@ -68,9 +68,10 @@ import kotlin.math.roundToInt
 class Looks(val wide: Int, val dark: Boolean, val fontScale: Float)
 
 /** Tries a draft the way the owner would see it, with their own data. */
-class Checker(private val stage: Stage, private val feeds: Feeds, private val pool: CoroutineDispatcher = Dispatchers.Default, /** Finding out where the phone is can take 12 seconds alone. */ private val patience: Long = 16_000, private val looks: () -> Looks) {
+class Checker(private val stage: Stage, private val feeds: Feeds, private val pool: CoroutineDispatcher = Dispatchers.Default, /** Finding out where the phone is can take 12 seconds alone. */ private val patience: Long = 16_000, /** What the owner has put into a tile. */ private val held: (String) -> Map<String, Value> = { emptyMap() }, private val looks: () -> Looks) {
     suspend fun check(draft: Draft): Checked {
-        val trial = withContext(pool) { Trial(draft.text) }
+        val saved = draft.tile?.let(held).orEmpty()
+        val trial = withContext(pool) { Trial(draft.text, saved) }
         val program = trial.program ?: return Checked(trial.errors)
         val asks = program.leaks.filter { it !in draft.servers }
         if (asks.isNotEmpty()) return Checked(servers = asks)
@@ -78,15 +79,15 @@ class Checker(private val stage: Stage, private val feeds: Feeds, private val po
         val size = Size.entries.firstOrNull { it.name.equals(draft.size, true) } ?: Size.Wide
         val wide = if (size == Size.Small) (looks.wide - 10) / 2 else looks.wide
         val place = Place(wide.toDouble(), usual(size).value.toDouble(), size.name.lowercase(), colorsOf(paletteOf(looks.dark)))
-        val values = if (program.sources.isEmpty()) emptyMap() else gather(draft, program, place)
+        val values = if (program.sources.isEmpty()) emptyMap() else gather(draft, program, place, saved)
         withContext(pool) { trial.run(values, place) }
         if (trial.errors.isEmpty()) draw(trial, values, place, looks, size, only = program.sources.all { it.kind == SourceKind.CLOCK }).let { (picture, height) -> return Checked(trial.errors, trial.notes.distinct().take(NOTES), trial.samples(values).toMap(), picture, height) }
         return Checked(trial.errors, trial.notes.distinct().take(NOTES), trial.samples(values).toMap())
     }
 
     /** What every source says now. One that takes too long counts as nothing yet. */
-    private suspend fun gather(draft: Draft, program: Program, place: Place): Map<Global.Source, Value> = coroutineScope {
-        val live = LiveTile(draft.text, { source, asks, headers -> if (source.kind == SourceKind.SCRIPT && asks in draft.scripts) flowOf(feeds.said(draft.scripts.getValue(asks!!), source.json)) else feeds.follow(source, asks, headers) }, pool, program = program)
+    private suspend fun gather(draft: Draft, program: Program, place: Place, saved: Map<String, Value>): Map<Global.Source, Value> = coroutineScope {
+        val live = LiveTile(draft.text, { source, asks, headers -> if (source.kind == SourceKind.SCRIPT && asks in draft.scripts) flowOf(feeds.said(draft.scripts.getValue(asks!!), source.json)) else feeds.follow(source, asks, headers) }, pool, program = program, saved = saved)
         val work = launch { live.follow(flowOf(place)) }
         fun settled(v: Value?) = (v as? Obj)?.fields?.let { it["time"] != null || it["there"] == TRUE || it["allowed"] == FALSE || (it["error"] ?: Null) != Null } == true
         withTimeoutOrNull(patience) { live.heard.first { heard -> heard.size == program.sources.size && heard.all { (source, v) -> source.kind in AT_ONCE || settled(v) } } }

@@ -106,7 +106,7 @@ describe("tile-making", () => {
   const lastAsked = () => JSON.stringify(world.model.asked.at(-1)!.body.messages.at(-1));
   /** A phone in front of the owner: it tries every draft at once. */
   let inFront = {};
-  const tries: { text: string; scripts: any; servers: string[] }[] = [];
+  const tries: { text: string; scripts: any; servers: string[]; tile: string | null }[] = [];
   const present = (judge: (text: string) => object = () => ({ picture: PNG })) => {
     const me = (inFront = {});
     tries.length = 0;
@@ -289,6 +289,7 @@ describe("tile-making", () => {
     world.model.script(hand(text.replace("size: wide", "size: large"), "Larger"), "Larger.");
     await start("Larger", { tile: { id: tile.id, name: tile.name, text: tile.text } }, "making-0002");
     assert.equal((await settled("making-0002")).status, "ready");
+    assert.deepEqual(tries.slice(-2).map((t) => t.tile), [null, tile.id], "the phone hears which tile a draft changes");
     // A no is heard too.
     world.model.script(hand(text.replaceAll("a.test", "b.test")));
     await start("Another", {}, "making-0003");

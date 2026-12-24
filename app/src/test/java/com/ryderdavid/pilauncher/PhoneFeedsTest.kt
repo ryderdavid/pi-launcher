@@ -53,6 +53,7 @@ class FakeHands : Hands {
     @Volatile var works = true
     override fun open(key: String) = works.also { did += "open $key" }
     override fun dismiss(key: String) = works.also { did += "dismiss $key" }
+    override fun clear(app: String?) = works.also { did += "clear ${app ?: "all"}" }
     override fun press(key: String, button: Int) = works.also { did += "press $key $button" }
     override fun reply(key: String, words: String) = works.also { did += "reply $key $words" }
 }
@@ -139,6 +140,14 @@ class PhoneFeedsTest {
         assertEquals(listOf("press a 1", "dismiss a", "open a"), hands.did.toList())
         hands.works = false; tap("Track"); see("This notification is gone.")
     }
+
+    private val clearing = "source n = pi.notifications\nColumn { Button { text: \"Clear all\"; onTap: notification(\"clear\") }\nButton { text: \"Clear first\"; onTap: notification(\"clear\", n.items[0].app) }\nText { text: \"\${len(n.items)} waiting\" } }"
+    @Test fun `Clear all`() {
+        start("Shade" to clearing); see("0 waiting"); tap("Clear all"); until("it") { rule.waitForIdle(); hands.did.toList() == listOf("clear all") }
+        hands.works = false; tap("Clear all"); see("There is nothing to clear.")
+    }
+    @Test fun `Clear one app`() { start("Shade" to clearing); shade.posted(Note("a", "p", "Post", "Parcel", "Two stops away", 5)); see("1 waiting"); tap("Clear first"); until("it") { rule.waitForIdle(); hands.did.toList() == listOf("clear Post") } }
+    @Test fun `Clear an unknown app`() { start("Shade" to clearing); see("0 waiting"); tap("Clear first"); see("Nothing was cleared"); assertTrue(hands.did.isEmpty()) }
 
     @Test fun `Read in the chat app`() {
         start("Chats" to chats); shade.posted(chat("Mom", "Hi", "Dinner at 7?")); see("Mom: Dinner at 7?")

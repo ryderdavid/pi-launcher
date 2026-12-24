@@ -65,6 +65,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -450,7 +451,7 @@ class TilesTest {
         val good = MadeDraft("d1", "Sky", "large", sky, "Tonight's hours, with the rain as bars")
         val pages = mapOf<String, @Composable () -> Unit>(
             "make-first" to { MakePage(Making("m", "Tonight's sky for astrophotography, with cloud and when it gets dark", step = "trying", tries = 1), null, false, MakeActions(), {}, {}) { _, _ -> } },
-            "make-ready" to { MakePage(Making("m", "Make the rain easier to see", tile = "t", status = "ready", tries = 2, said = "The rain has its own bars now.", draft = good), "Sky", false, MakeActions(), {}, {}) { d, m -> TileHost(d.name, app.parts.makings.live(d), Size.Large, m, { null }, { "1205" }, { true }, {}) } },
+            "make-ready" to { MakePage(Making("m", "Make the rain easier to see", tile = "t", status = "ready", tries = 2, said = "The rain has its own bars now.", draft = good), "Sky", false, MakeActions(), {}, {}) { d, m -> TileHost(d.name, app.parts.makings.live(Making("m", ""), d), Size.Large, m, { null }, { "1205" }, { true }, {}) } },
             "make-script" to { MakePage(Making("m", "My open work next to the news", status = "script", tries = 1, scripts = listOf(ShownScript("open-work", 300, "#!/usr/bin/env python3\nimport json, subprocess\nout = subprocess.run([\"git\", \"status\", \"--short\"], capture_output=True, text=True).stdout\nprint(json.dumps({\"open\": len(out.splitlines())}))"))), null, false, MakeActions(), {}, {}) { _, _ -> } },
             "make-stuck" to { MakePage(Making("m", "How full is my fridge?", status = "stuck", tries = 6, said = "Nothing on your phone or Mac knows how full the fridge is."), null, false, MakeActions(), {}, {}) { _, _ -> } },
             "make-versions" to { VersionsPage("Sky", KnownTile("t", "Sky", "large", "", 2, listOf(Version(2, "Sky", "Make the rain easier to see", "The rain has its own bars", 1_000), Version(1, "Sky", "", "As it came with the app", 1_000))), 90_000_000, false, {}, {}, {}) },
@@ -539,6 +540,71 @@ class TilesTest {
         // Undo asks the Mac, and shows what the Mac then has.
         mac.control.backs["chg-1"] = { mac.tiles[id] = mac.tiles.getValue(id).let { it.copy(version = 2, text = it.text.replace("v1", "v2")) } }
         tap("Undo"); until("the second one again") { "v2" in app.parts.tiles.all.value.getValue(id).text }
+    }
+
+    // ---- What the owner puts in ----
+
+    private fun packing(v: Int, more: String = "") = "state items = [] persist\nstate open = false\nsays: \"Packing\"\nColumn { Text { text: \"v$v has \${len(items)}\" }\nfor i in items { Text { text: \"\${i.name}$more\" } }\nInput { placeholder: \"Add\"; clear: true; onSubmit: { items = items + [{name: value}]; open = true } } }"
+    private fun put(words: String) { rule.onAllNodes(hasSetTextAction()).onFirst().performScrollTo().performTextInput(words); rule.waitForIdle(); rule.onAllNodes(hasContentDescription("Send")).onFirst().performClick()
+        until("$words in the list") { rule.waitForIdle(); rule.onAllNodes(hasText(words) and hasSetTextAction().not()).fetchSemanticsNodes().isNotEmpty() } }
+    /** The tiles as a new start of the app finds them. */
+    private fun again() = com.ryderdavid.pilauncher.tiles.Tiles(app, java.io.File(app.noBackupFilesDir, "tiles"), app.parts.tiles.feeds)
+    private fun words(live: LiveTile): List<String> {
+        val place = com.ryderdavid.pilauncher.tiles.Place(352.0, 360.0, "large", emptyMap())
+        val picture = finish("the tile") { kotlinx.coroutines.coroutineScope { val work = launch { live.follow(kotlinx.coroutines.flow.flowOf(place)) }; live.shown.first { it.picture != null || it.problem != null }.also { work.cancel() } } }
+        fun all(parts: List<com.ryderdavid.pilauncher.tiles.Part>): List<String> = parts.flatMap { listOfNotNull(it.props["text"]?.toString()) + all(it.parts) }
+        return all(picture.picture!!.parts)
+    }
+    private fun known(id: String) { mac.tiles[id] = KnownTile(id, "Packing", "large", app.parts.tiles.all.value.getValue(id).text, 1, listOf(Version(1, "Packing", "A packing list", at = 1))) }
+    private fun change(words: String) { hold(rule.onAllNodesWithText("has", substring = true).onFirst().fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text); tap("Change it by asking"); type(words); rule.onAllNodes(hasContentDescription("Send")).onLast().performClick(); until("the Mac to hear it") { mac.makings.values.any { it.words == words } } }
+
+    @Test fun `A list after a restart`() {
+        start("Packing" to packing(1)); put("socks"); put("a map"); see("v1 has 2")
+        val id = app.parts.widgets.all.value.single().tile!!.id
+        val after = again()
+        assertEquals("only what is marked", setOf("items"), after.held(id).keys)
+        assertEquals(listOf("v1 has 2", "socks", "a map"), words(after.live(after.all.value.getValue(id))))
+    }
+
+    @Test fun `A list in a changed tile`() {
+        start("Packing" to packing(1)); put("socks")
+        val id = app.parts.widgets.all.value.single().tile!!.id; known(id)
+        change("Bigger"); move { it.copy(status = "ready", draft = draft("Packing", packing(2))) }
+        see("v2 has 1"); see("socks"); tap("Keep it"); see("Changed Packing"); see("v2 has 1"); see("socks")
+        // A version without a place for it loses nothing either.
+        app.parts.tiles.keep("Packing", "tile \"Packing\" {\nstate n = 0 persist\nColumn { Text { text: \"no list has \${n}\" }\nButton { text: \"one more\"; onTap: n = n + 1 } }\n}", id); see("no list has 0"); tap("one more"); see("no list has 1")
+        app.parts.tiles.keep("Packing", "tile \"Packing\" {\n${packing(1)}\n}", id); see("v1 has 1"); see("socks")
+    }
+
+    @Test fun `Kept values that don't fit`() {
+        start("Packing" to packing(1)); put("socks")
+        val id = app.parts.widgets.all.value.single().tile!!.id
+        app.parts.tiles.keep("Packing", "tile \"Packing\" {\nstate items = 5 persist\nText { text: \"count \${items + 1}\" }\n}", id); see("count 6")
+        java.io.File(app.noBackupFilesDir, "tiles/$id.held").writeText("{ broken"); assertEquals(emptyMap<String, Any>(), again().held(id))
+    }
+
+    @Test fun `A tile with a list is removed`() {
+        start("Packing" to packing(1)); put("socks")
+        val id = app.parts.widgets.all.value.single().tile!!.id; val file = java.io.File(app.noBackupFilesDir, "tiles/$id.held"); assertTrue(file.exists())
+        hold("socks"); tap("Remove"); see("Widget removed"); tap("Undo"); see("socks")
+        hold("socks"); tap("Remove"); until("it to go for good", 60_000) { passTime(5_000); app.parts.tiles.all.value.isEmpty() }
+        assertFalse(file.exists()); assertTrue(again().held(id).isEmpty())
+    }
+
+    @Test fun `Add to a draft`() {
+        start(); ask("A packing list"); move { it.copy(status = "ready", draft = draft("Packing", packing(1))) }; see("v1 has 0"); put("socks")
+        // It stays through the next draft too.
+        type("Bigger"); rule.onAllNodes(hasContentDescription("Send")).onLast().performClick(); until("the words") { making.words == "Bigger" }
+        move { it.copy(status = "ready", draft = draft("Packing", packing(2))) }; see("v2 has 1"); see("socks"); tap("Keep it")
+        until("the tile on the page") { app.parts.widgets.all.value.any { it.tile?.name == "Packing" } }; see("v2 has 1"); see("socks")
+        assertEquals(setOf("items"), again().held("tile-1").keys)
+    }
+
+    @Test fun `Drop a draft with a list`() {
+        start("Packing" to packing(1)); put("socks")
+        val id = app.parts.widgets.all.value.single().tile!!.id; known(id)
+        change("Bigger"); move { it.copy(status = "ready", draft = draft("Packing", packing(2))) }; see("v2 has 1"); put("a map"); see("v2 has 2")
+        tap("Drop it"); see("v1 has 1"); assertFalse(shown("a map")); assertEquals(listOf("v1 has 1", "socks"), again().let { words(it.live(it.all.value.getValue(id))) })
     }
 
     @Test fun `Remove a tile`() {

@@ -119,7 +119,7 @@ class Parts(context: Context, apps: Apps? = null, client: Client = Client(), lin
     // Chats are kept only while a kept tile shows them.
     init { scope.launch { tiles.all.collect { all -> chatsWanted.value = all.values.any { SHOWS_CHATS.containsMatchIn(it.text) } } } }
     /** Tries Pi's drafts of tiles on this phone. */
-    val checks = Checks(scope, mac, Checker(stage ?: HiddenStage(context), tiles.feeds) {
+    val checks = Checks(scope, mac, Checker(stage ?: HiddenStage(context), tiles.feeds, held = tiles::held) {
         val now = context.resources.configuration
         // The open phone has two pages next to each other.
         Looks((if (now.screenWidthDp >= 600) now.screenWidthDp / 2 else now.screenWidthDp) - 32, now.isNightModeActive, now.fontScale)

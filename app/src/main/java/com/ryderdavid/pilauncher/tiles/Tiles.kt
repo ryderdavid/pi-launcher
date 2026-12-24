@@ -8,12 +8,15 @@ import android.location.Location
 import android.location.LocationManager
 import android.location.LocationRequest
 import android.os.CancellationSignal
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import com.ryderdavid.pilauncher.apps.Apps
 import com.ryderdavid.pilauncher.apps.Search
 import com.ryderdavid.pilauncher.pi.House
 import com.ryderdavid.pilauncher.pi.Kind
 import com.ryderdavid.pilauncher.pi.wire
+import dev.omalauncher.widgets.lang.Json
+import dev.omalauncher.widgets.lang.Obj
 import dev.omalauncher.widgets.lang.Value
 import dev.omalauncher.widgets.lang.num
 import dev.omalauncher.widgets.lang.text
@@ -30,6 +33,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 
 /** A tile the owner keeps. The phone has the whole of it, so it works without the Mac. */
@@ -41,21 +45,33 @@ class Tiles(private val context: Context, private val folder: File, val feeds: F
     private val kept = MutableStateFlow(folder.listFiles { f -> f.name.endsWith(END) }.orEmpty().mapNotNull { runCatching { wire.decodeFromString<KeptTile>(it.readText()) }.getOrNull() }.associateBy { it.id })
     val all: StateFlow<Map<String, KeptTile>> = kept
     private val live = HashMap<String, LiveTile>()
+    private val held = ConcurrentHashMap(folder.listFiles { f -> f.name.endsWith(HELD) }.orEmpty().mapNotNull { f -> runCatching { f.name.removeSuffix(HELD) to (Json.parse(f.readText()) as Obj).fields }.getOrNull() }.toMap())
 
-    fun keep(name: String, text: String, id: String = "t-${UUID.randomUUID()}"): KeptTile = KeptTile(id, name, text).also { tile ->
+    /** What the owner put into a tile, by the names of its states. It is on this phone only. */
+    fun held(id: String): Map<String, Value> = held[id].orEmpty()
+    /** A full disk doesn't stop the tile: what it holds is then there until the app stops. */
+    private fun hold(id: String, values: Map<String, Value>): Unit = synchronized(held) {
+        held[id] = values
+        val good = values.filterValues { Json.write(it) != null }
+        runCatching { folder.mkdirs(); val part = File(folder, "$id.part-held"); part.writeText(Json.write(Obj(good))!!); part.renameTo(File(folder, id + HELD)) }.onFailure { Log.w("PiLauncher", "what a tile holds couldn't be written", it) }
+    }
+
+    /** [values] is what the owner put into it while it was a draft. */
+    fun keep(name: String, text: String, id: String = "t-${UUID.randomUUID()}", values: Map<String, Value>? = null): KeptTile = KeptTile(id, name, text).also { tile ->
+        if (values != null) { live.remove(id); hold(id, values) }
         folder.mkdirs()
         val part = File(folder, "$id.part"); part.writeText(wire.encodeToString(tile)); part.renameTo(File(folder, id + END))
         kept.update { it + (id to tile) }
     }
-    fun forget(id: String) { File(folder, id + END).delete(); live.remove(id); kept.update { it - id } }
+    fun forget(id: String) { File(folder, id + END).delete(); live.remove(id); synchronized(held) { held.remove(id); File(folder, id + HELD).delete() }; kept.update { it - id } }
 
     /** The same one for as long as its text is the same, so what the owner tapped open stays open. */
-    fun live(tile: KeptTile): LiveTile = live[tile.id]?.takeIf { it.text == tile.text } ?: LiveTile(tile.text, feeds::follow).also { live[tile.id] = it }
+    fun live(tile: KeptTile): LiveTile = live[tile.id]?.takeIf { it.text == tile.text } ?: LiveTile(tile.text, feeds::follow, saved = held(tile.id), keep = { now -> if (tile.id in kept.value) hold(tile.id, now) }).also { live[tile.id] = it }
 
     /** Those that come with the app. */
     fun ready(): List<KeptTile> = runCatching { context.assets.list("tiles").orEmpty().filter { it.endsWith(".tile") }.map { file -> KeptTile(file, file.removeSuffix(".tile").replaceFirstChar(Char::uppercase), context.assets.open("tiles/$file").reader().use { it.readText() }) } }.getOrDefault(emptyList())
 
-    private companion object { const val END = ".json" }
+    private companion object { const val END = ".json"; const val HELD = ".held" }
 }
 
 /** Does at once what a tap in a tile asks. Where the rest of the app asks for a fingerprint it does here too, because it is the same code. */
@@ -102,7 +118,14 @@ class Doer(
             "link" -> link(word(0)); "call" -> call(word(0)); "job" -> job(word(0)); "ask" -> ask(word(0)); "refresh" -> refresh()
             "media" -> if (!around.player.act(word(0), act.args.getOrNull(1)?.num())) say(if (around.shade.allowed.value) "Nothing is playing." else "Pi may not see what plays yet.")
             "notification" -> {
-                val key = idOf(act.args.getOrNull(1)); val hands = around.shade.connected.value
+                val hands = around.shade.connected.value
+                if (word(0) == "clear") {
+                    // An app that isn't known must never turn into all of them.
+                    val app = if (act.args.size > 1) word(1).ifEmpty { return say("Nothing was cleared: this tile doesn't know which app.") } else null
+                    if (hands == null || !withContext(Dispatchers.Default) { hands.clear(app) }) say("There is nothing to clear.")
+                    return
+                }
+                val key = idOf(act.args.getOrNull(1))
                 val done = hands != null && withContext(Dispatchers.Default) { when (word(0)) { "open" -> hands.open(key); "dismiss" -> hands.dismiss(key); "press" -> hands.press(key, act.args.getOrNull(2)?.num()?.toInt() ?: 0); else -> false } }
                 if (!done) say("This notification is gone.")
             }

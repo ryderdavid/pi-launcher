@@ -131,6 +131,17 @@ class TileMakingTest {
         assertEquals("nothing is written down for a draft", 0, com.ryderdavid.pilauncher.shade.MessageStore(app).count())
     }
 
+    @Test fun `A change that breaks a list`() {
+        val had = dev.omalauncher.widgets.lang.Json.parse("""[{"name": "socks"}]""")
+        fun change(row: String) = finish("the check") { Checker(stage, parts.tiles.feeds, held = { if (it == "t1") mapOf("items" to had) else emptyMap() }) { looks }
+            .check(Draft("d1", "large", "tile \"t\" {\nstate items = [] persist\nsays: \"Packing\"\nColumn { for i in items { Text { text: $row } }\nInput { placeholder: \"Add\"; onSubmit: items = items + [{name: value, count: 1}] } }\n}", tile = "t1")) }
+        val bad = change("match(i.count == null ? 1 : \"x\", \"(\")")
+        assertTrue(bad.errors.toString(), "what the owner has put into it" in bad.errors.single())
+        assertEquals("""[{"name":"socks"}]""", bad.samples["items (kept, what the owner put in)"])
+        val good = change("\"\${i.name} \${i.count ?? 1}\"")
+        assertEquals(emptyList<String>(), good.errors); assertNotNull(good.picture)
+    }
+
     @Test fun `only wrong with nothing yet`() {
         web.pages["https://a.test"] = { "fine" }
         val seen = check("source n = http(\"https://a.test\")\nText { text: n.there ? n.data : \"wait\"; fontSize: n.there ? 15 : 8 }")

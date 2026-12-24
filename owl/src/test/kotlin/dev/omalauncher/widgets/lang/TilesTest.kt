@@ -138,6 +138,13 @@ class TilesTest {
         refused("Slider { onSubmit: ask(value) }", "Slider only has onChange, not onSubmit")
     }
 
+    @Test fun whatStays() {
+        val p = Compiler.compile("tile \"t\" {\nstate a = [1] persist\nstate persist = 2\nstate b = 0\nText { text: persist + b }\n}")
+        assertEquals(listOf("a" to true, "persist" to false, "b" to false), p.globals.filterIsInstance<Global.State>().map { it.name to it.persist })
+        Compiler.compile("tile \"t\" {\nonTap: { notification(\"clear\"); notification(\"clear\", \"Mail\") }\nText { text: 1 }\n}")
+        refused("onTap: notification(\"dismiss\")\nText { text: 1 }", "which one", "n.key")
+    }
+
     @Test fun movement() {
         val p = Compiler.compile("tile \"t\" {\nstate on = false\nonTap: on = !on\nBox { opacity: on ? 1 : 0.3; animate opacity: 0.4; width: on ? 90 : 40; animate width: spring()\nCanvas { height: 40; circle(width / 2 + sin(time * 2) * 20, 20, 5) } }\nCanvas { height: 40; circle(1, 2, 3) }\n}")
         val box = p.root[0] as WNode.Element

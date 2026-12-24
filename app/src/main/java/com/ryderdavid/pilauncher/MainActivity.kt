@@ -528,7 +528,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
         if (making == null) PageBack(back) else MakePage(
             making, making.tile?.let { t -> tiles[t]?.name ?: "the tile" }, now.contact != Contact.Good,
             MakeActions({ parts.makings.tell(id, it) }, { parts.makings.keep(id) { justAdded = making.tile == null; path = listOf(MAIN, HOUSE) } }, { path = listOf(MAIN, HOUSE); parts.makings.drop(id) }, { parts.makings.script(id, it) }, { parts.makings.sendAgain(id) }), low, back,
-        ) { draft, modifier -> TileHost(draft.name, remember(draft.id) { parts.makings.live(draft) }, sizeOf(draft.size), modifier, parts.tiles.feeds::picture, clockOf, doer::perform, allow) }
+        ) { draft, modifier -> TileHost(draft.name, remember(draft.id) { parts.makings.live(making, draft) }, sizeOf(draft.size), modifier, parts.tiles.feeds::picture, clockOf, doer::perform, allow) }
     }
     val remake: @Composable (String) -> Unit = { key ->
         val widget = board.firstOrNull { it.key == key }

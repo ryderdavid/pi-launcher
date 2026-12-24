@@ -92,7 +92,7 @@ internal val HOUSE_WORDS = setOf("toggle", "on", "off", "dim", "heat", "open", "
 
 internal val MEDIA_WORDS = setOf("toggle", "play", "pause", "next", "previous", "seek", "speed", "open")
 
-internal val NOTE_WORDS = setOf("open", "dismiss", "press")
+internal val NOTE_WORDS = setOf("open", "dismiss", "press", "clear")
 
 internal val DEEDS =
     mapOf(
@@ -103,7 +103,7 @@ internal val DEEDS =
         "job" to Deed(1..1, "job(\"Morning brief\") runs one of Pi's jobs"),
         "ask" to Deed(1..1, "ask(\"What's on tonight?\") asks Pi"),
         "media" to Deed(1..2, "media(\"toggle\"), and also play, pause, next, previous, open, media(\"seek\", 90) or media(\"speed\", 1.5)"),
-        "notification" to Deed(2..3, "notification(\"open\", n.key), notification(\"dismiss\", n.key) or notification(\"press\", n.key, 0) for its first button"),
+        "notification" to Deed(1..3, "notification(\"open\", n.key), notification(\"dismiss\", n.key) or notification(\"press\", n.key, 0) for its first button, notification(\"clear\") for all of them, notification(\"clear\", n.app) for those of one app"),
         "reply" to Deed(2..2, "reply(chat.id, value) sends an answer in the chat's own app"),
         "refresh" to Deed(0..0, "refresh() reads every source again"),
     )

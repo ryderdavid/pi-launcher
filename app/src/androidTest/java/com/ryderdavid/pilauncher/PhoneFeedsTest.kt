@@ -43,6 +43,14 @@ class PhoneFeedsTest {
         assertFalse("and then it is too late", parts.shade.connected.value!!.reply(chat.note!!, "Too late"))
     }
 
+    @Test fun `Clear one app`() {
+        say("--es chat Mom", "--es who Mom", "--es text Dinner"); say("--es chat Sam", "--es who Sam", "--es text Ready")
+        fun mine() = parts.shade.notes.value.count { it.app == "Zebra test" }
+        until("both") { mine() == 2 }
+        assertFalse(parts.shade.connected.value!!.clear("No such app")); assertEquals(2, mine())
+        assertTrue(parts.shade.connected.value!!.clear("Zebra test")); until("both to go") { mine() == 0 }
+    }
+
     @Test fun `Access is taken away`() {
         assertTrue(parts.shade.allowed.value); access(false)
         until("Android to let us go") { parts.shade.connected.value == null }

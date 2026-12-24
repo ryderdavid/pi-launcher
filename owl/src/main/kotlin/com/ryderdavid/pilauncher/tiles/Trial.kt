@@ -24,7 +24,7 @@ enum class State(val title: String, val says: String) {
 }
 
 /** A draft tried in every [State], before anything is drawn. Errors mean that it doesn't work. Notes are for Pi to weigh. */
-class Trial(text: String) {
+class Trial(text: String, /** What the owner has in the tile it changes. */ private val saved: Map<String, Value> = emptyMap()) {
     private val source = Source(text)
     /** Null when it doesn't compile, and then [errors] says why. */
     val program: Program?
@@ -51,7 +51,7 @@ class Trial(text: String) {
     private val hasClock get() = program!!.sources.any { it.kind == SourceKind.CLOCK }
 
     /** The tile with every source as it is in [state]. */
-    fun tile(values: Map<Global.Source, Value>, state: State): Tile = Tile(program!!).also { tile -> for ((one, value) in values) tile.put(one, shaped(one.kind, value, state)) }
+    fun tile(values: Map<Global.Source, Value>, state: State, saved: Map<String, Value> = this.saved): Tile = Tile(program!!, saved = saved).also { tile -> for ((one, value) in values) tile.put(one, shaped(one.kind, value, state)) }
 
     /** Works it out in every state and says what fails. The drawings on a Canvas too, for a usual size. */
     fun run(values: Map<Global.Source, Value>, place: Place) {
@@ -66,7 +66,8 @@ class Trial(text: String) {
             draw(picture.parts)
             read += tile.read
         } catch (e: TileFault) { fail(says, e) }
-        for (state in State.entries) attempt(state.says) { tile(values, state) }
+        for (state in State.entries) attempt(if (saved.isEmpty()) state.says else "${state.says} and what the owner has put into it") { tile(values, state) }
+        if (saved.isNotEmpty()) attempt("before the owner has put anything into it") { tile(values, State.Now, emptyMap()) }
         // One of several can be missing while the others are there.
         val real = values.keys.filter { it.kind != SourceKind.CLOCK }
         if (real.size > 1) for (gone in real) attempt("when only ${gone.name} has nothing yet") { tile(values, State.Now).also { it.put(gone, shaped(gone.kind, values.getValue(gone), State.Nothing)) } }
@@ -89,7 +90,8 @@ class Trial(text: String) {
     }
 
     /** What each source said, cut short, so Pi sees the shape of it. */
-    fun samples(values: Map<Global.Source, Value>): List<Pair<String, String>> = values.filterKeys { it.kind != SourceKind.CLOCK }.map { (one, value) -> one.name to sample(value) }
+    fun samples(values: Map<Global.Source, Value>): List<Pair<String, String>> = values.filterKeys { it.kind != SourceKind.CLOCK }.map { (one, value) -> one.name to sample(value) } +
+        saved.map { (name, value) -> "$name (kept, what the owner put in)" to sample(value) }
 
     companion object {
         private const val DAY = 86_400.0
