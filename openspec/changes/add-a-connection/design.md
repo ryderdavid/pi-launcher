@@ -16,6 +16,9 @@ A table `connections`: name, kind (`mcp` or `api`), address, about, how the key 
 ### C2. Paste an address
 The Mac says hello to it as to an MCP server. If it answers as one, the page shows its name and tools. If not, it is an API, and the owner says in a sentence what it is for. Nothing is saved before the test has shown something, unless the owner saves it anyway because it is off at the moment.
 
+### C2b. Servers that don't say what only reads
+Astrospheric's eight tools carry no mark at all (looked at on 23 December 2026), though all of them only look things up. Today such a tool counts as changing something, so Pi would ask before every forecast, and no tile could use it. That stays so until the owner says otherwise, for all unmarked tools at once or one by one. A tool that the server itself marks as changing something can't be set to only reading. The owner's word is kept with the tool's shape, so it falls away when the tool changes.
+
 ### C3. Keys go to the Mac and stay there
 The phone sends a key once, over its private line, and keeps no copy. It goes into the keys file under the connection's own name. No route gives it back, no log or model sees it, and a Pi process doesn't get it. It is sent only to the address it was given for: another host, or a redirect, never gets it. A changed address asks for the key again.
 
@@ -45,5 +48,6 @@ Its ticks, answers and tiles' access end at once. Undo brings it back for as lon
 ## Risks
 
 - Sign-in differs from server to server. It is tried with two real ones the owner uses, and the page says plainly when a server can't be connected.
+- The owner can be wrong about an unmarked tool. Its name and description stand next to the choice, and Remove or Off ends it.
 - A server decides itself which of its tools "only read". A wrong mark could change something without a question. That is so today; the page shows the mark next to each tool before it is ticked.
 - A key typed on the phone passes through its keyboard. The Mac command stays as the other way.

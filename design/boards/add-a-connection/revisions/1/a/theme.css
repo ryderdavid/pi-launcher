@@ -1,0 +1,7 @@
+/* Tokens for this direction. Every screen in this folder loads this file first. */
+:root {
+  --bg: #ffffff;
+  --text: #1a1a1a;
+}
+* { box-sizing: border-box; margin: 0; }
+body { min-height: 100vh; background: var(--bg); color: var(--text); padding: var(--safe-top) 0 var(--safe-bottom); }

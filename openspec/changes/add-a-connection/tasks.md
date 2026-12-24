@@ -1,12 +1,12 @@
 # Tasks
 
-Waits for the owner's go.
+Approved by the owner on 23 December 2026, all steps in this order.
 
 ## 1. See it first
 - [ ] 1.1 A board with the pages: adding an MCP server, adding an API, a key that is refused, a connection's own page. On the Fold's outer screen. The owner has seen it.
 
 ## 2. Connections on the Mac
-- [ ] 2.1 The table, used without a restart; finding out what an address is; the four places for a key; `connections.json` as before. Tests: Add an MCP server, Add an API, Address that doesn't answer, Plain http outside, Key typed on the phone, Key in another place, Redirect to another host.
+- [ ] 2.1 The table, used without a restart; finding out what an address is; the four places for a key; `connections.json` as before. Tests: Add an MCP server, Add an API, Tools without a mark, Marked tool that changes later, Address that doesn't answer, Plain http outside, Key typed on the phone, Key in another place, Redirect to another host.
 - [ ] 2.2 Removing and changing. Tests: Remove a connection, Change a key.
 
 ## 3. The pages in the app

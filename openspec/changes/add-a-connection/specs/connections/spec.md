@@ -9,6 +9,14 @@ The owner SHALL be able to add an MCP server or an API from the phone, and SHALL
 - **WHEN** the owner pastes the address of an MCP server
 - **THEN** its name and tools are shown, with those that change something marked, and none is on yet
 
+#### Scenario: Tools without a mark
+- **WHEN** a server doesn't say whether its tools change anything
+- **THEN** they count as changing something, until the owner says that they only look things up
+
+#### Scenario: Marked tool that changes later
+- **WHEN** a tool the owner called reading is changed by its server
+- **THEN** it is held back until the owner looks again
+
 #### Scenario: Add an API
 - **WHEN** the address isn't an MCP server
 - **THEN** the owner says what it is for, tries one path, and sees a piece of the answer
