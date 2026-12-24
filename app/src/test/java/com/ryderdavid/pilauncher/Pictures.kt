@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.ryderdavid.pilauncher.apps.Apps
+import com.ryderdavid.pilauncher.tiles.isCut
 import com.ryderdavid.pilauncher.ui.LocalApps
 import com.ryderdavid.pilauncher.ui.PiTheme
 
@@ -38,17 +39,6 @@ fun InFrame(frame: Frame, apps: Apps = FakeApps(), content: @Composable () -> Un
 
 /** Saves the picture when asked to (-Ppictures=true), in build/pictures. */
 fun ComposeContentTestRule.photograph(screen: String, frame: Frame) = onRoot().captureRoboImage("build/pictures/$screen/$frame.png")
-
-/**
- * True when some of the text can't be seen. Compose's own hasVisualOverflow also says yes for text
- * that is narrower than the room it was offered, and centred lines are measured from the edge of that
- * room. So each line's own width is compared here.
- */
-fun isCut(text: TextLayoutResult): Boolean {
-    val last = text.lineCount - 1
-    return (0..last).any { text.isLineEllipsized(it) || text.getLineRight(it) - text.getLineLeft(it) > text.size.width + 1 } ||
-        text.getLineBottom(last) > text.size.height + 1 || text.getLineEnd(last) < text.layoutInput.text.length
-}
 
 /** Fails when text is cut off, or something that can be tapped is too small. */
 fun ComposeContentTestRule.checkReadable(screen: String, frame: Frame, mayShorten: (String) -> Boolean = { false }) {

@@ -203,6 +203,12 @@ class Control(private val scope: CoroutineScope, private val mac: Mac, private v
     fun quiet(job: String, on: Boolean) { this.job.update { if (it?.id == job) it.copy(quiet = on) else it }; send("PATCH", "/v1/jobs/$job", flag("quiet", on)) }
     fun plan(job: String, plan: Plan) { send("PATCH", "/v1/jobs/$job", buildJsonObject { put("schedule", plan.json()) }) }
     fun dropJob(job: String) { send("DELETE", "/v1/jobs/$job") }
+    /** Runs the job that is called this, for a tap in a tile. */
+    fun runNamed(name: String) { scope.launch {
+        val all = get<List<JsonObject>>("/v1/jobs") ?: return@launch mac.notice(Notice("Your Mac can't be reached right now."))
+        val job = all.firstOrNull { job -> listOf("id", "title").any { (job[it] as? JsonPrimitive)?.content.equals(name, true) } } ?: return@launch mac.notice(Notice("Pi has no job called $name."))
+        runNow((job["id"] as JsonPrimitive).content)
+    } }
     fun runNow(job: String) { send("POST", "/v1/jobs/$job/run") { mac.notice(Notice("Pi is on it")) } }
 
     /** Changes a job in the owner's own words. */

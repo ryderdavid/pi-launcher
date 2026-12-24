@@ -1,4 +1,4 @@
-// An empty app that device tests install and remove. It is never shipped.
+// A small app that device tests install and remove: something to find in the list of apps, a chat and a player. It is never shipped.
 plugins { alias(libs.plugins.android.application) }
 
 android {

@@ -114,3 +114,4 @@ One line each: what, why, how to change it.
   - After adding a widget, House opens at the new one instead of scrolling there a moment later.
 - **While House connects, its title says so** instead of repeating what it last knew. How old that is appears when it takes longer than three seconds.
 - **One crash is counted apart in the journeys:** while an app is replaced, Android can start the home app before the new file is ready, and falls over before any of our code runs. Seen in 3 of 13 updates on the emulator. It came back by itself each time. Every other crash still fails the run.
+- **Pi may write scripts for tiles, and they run on your Mac** (your decision, 23 December). They are kept and run by the launcher's service, in `scripts/` in its data folder. Only a run that makes a tile can hand one in. If that run has read a web page first, you see the script and tap once.

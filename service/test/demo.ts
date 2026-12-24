@@ -1,6 +1,6 @@
 // The real service with the scripted model, for trying the app on a device. Nothing here is real:
 // no keys, no network, a temporary folder. Usage: node test/demo.ts [port]
-// It prints a pairing link, and then takes one command on each line: link, card, two, move, door, direct, live, slow, change, revoke, status, quit.
+// It prints a pairing link, and then takes one command on each line: link, card, two, move, door, direct, live, slow, change, tile FILE, revoke, status, quit.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -99,11 +99,17 @@ const answers: Record<string, () => unknown> = {
     when: { kind: "request" }, uses: [{ name: "search_mail", for: "find bills" }, { name: "house.do", for: "turn the light on" }],
   })] }, words("There it is.")),
   try: () => world.model.script({ delayMs: 900, tools: [use("look_at_house", {})] }, { tools: [propose([list("Close the study window")])] }, words("The window in the study is open.")),
+  // The next tile asked for: a draft with a mistake, then a good one.
+  making: () => {
+    const file = (style: string) => `tile "Denver" {\n  size: large\n  source h = http("https://api.weather.gov/gridpoints/BOU/63,62/forecast/hourly") every 30m json\n  let hours = (h.data.properties.periods ?? []).take(6)\n  says: h.there ? "Denver, \${hours[0].temperature} degrees" : "Denver, nothing yet"\n  Column {\n    gap: 8\n    Text { text: "Denver"; ${style} }\n    Text { text: "Nothing yet"; style: muted; visible: !h.there }\n    for x in hours { Row { Text { text: fmtTime(parseTime(x.startTime), "HHmm"); style: muted; width: 60 }; Text { text: "\${x.temperature}°"; style: label; width: 50 }; Text { text: x.shortForecast; weight: 1; maxLines: 1 } } }\n  }\n}`;
+    const hand = (style: string, changed: string) => ({ tools: [{ name: "try_tile", args: { tile: file(style), changed } }], delayMs: 1500 });
+    world.model.script(hand("syle: heading", "The next hours in Denver"), hand("style: heading", "The next hours in Denver"), "It shows the next six hours in Denver.");
+  },
   fail: () => world.model.always({ status: 503, error: "down" }),
   fine: () => world.model.always(words("Everything is fine here.")),
 };
 for (const [name, script] of Object.entries(answers)) answers[name] = async () => (world.model.clear(), await script(), say("next", name));
-const commands: Record<string, () => unknown> = {
+const commands: Record<string, (...words: any[]) => unknown> = {
   link: async () => say((await world.call("POST", "/v1/pair/code", { url: `http://127.0.0.1:${port}` })).link),
   card: () => ask(outbox("Thursday 9 pm works for the switch firmware. I’ll post the rollback plan by noon.")),
   two: () => ask(outbox("One short line"), list("oat milk")),
@@ -160,6 +166,13 @@ const commands: Record<string, () => unknown> = {
   houseup: () => (house.mood = "well", say("the house is up")),
   back: () => (house.set("binary_sensor.back_door", house.state("binary_sensor.back_door") === "on" ? "off" : "on"), say("back door", house.state("binary_sensor.back_door"))),
   calls: () => say(JSON.stringify(house.calls.map((c) => [`${c.domain}.${c.service}`, ...c.targets]))),
+  // Has a tile tried by the phone, from a file. The picture lands next to it.
+  tile: async (file: string, size = "large") => {
+    const from = Date.now();
+    const { checked } = await world.service.checks.ask({ making: "demo", phone: null, size, text: readFileSync(file, "utf8"), scripts: {} }, new AbortController().signal);
+    if (checked?.picture) writeFileSync(`${file}.png`, checked.picture);
+    say("tile", checked ? JSON.stringify({ ms: Date.now() - from, height: checked.height, errors: checked.errors, notes: checked.notes, picture: checked.picture?.length ?? 0 }) : "no phone answered");
+  },
   outbox: () => say(JSON.stringify(world.outbox())),
   status: async () => say(JSON.stringify((await world.call("GET", "/v1/feed")).entries.map((e: any) => [e.section, e.title, e.detail, e.alert]))),
   ...answers,
@@ -168,9 +181,9 @@ const commands: Record<string, () => unknown> = {
 say(`ready on ${port}`);
 await commands.link!();
 for await (const line of createInterface({ input: process.stdin })) {
-  const command = commands[line.trim()];
+  const [name = "", ...rest] = line.trim().split(" "), command = commands[name];
   try {
-    command ? await command() : say("?", Object.keys(commands).join(" "));
+    command ? await command(...rest) : say("?", Object.keys(commands).join(" "));
   } catch (error) {
     say("failed", String(error));
   }

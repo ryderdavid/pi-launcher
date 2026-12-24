@@ -67,6 +67,7 @@ private val Dark = Palette(
     link = Color(0xFF9CCBF0), button = Color(0xFFF0F4F4), onButton = Ink.ink, bad = Color(0xFFFFB4AB), switchOff = Color(0xFF8296A2),
 )
 
+fun paletteOf(dark: Boolean): Palette = if (dark) Dark else Light
 private val LocalPalette = staticCompositionLocalOf { Light }
 
 @OptIn(ExperimentalTextApi::class)
@@ -104,7 +105,7 @@ object Pi {
 
 @Composable
 fun PiTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val p = if (dark) Dark else Light
+    val p = paletteOf(dark)
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
         primary = p.button, onPrimary = p.onButton, background = p.page, onBackground = p.text, surface = p.card, onSurface = p.text,
         surfaceVariant = p.tile, onSurfaceVariant = p.soft, outline = p.line, error = p.bad,

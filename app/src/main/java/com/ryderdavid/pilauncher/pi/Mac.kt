@@ -78,6 +78,8 @@ class Mac(
         set(value) { field = value; if (value != null) scope.launch { sendPushAddress() } }
     /** Told after every change, so notifications can follow. */
     var onChange: (Now) -> Unit = {}
+    /** Told when there is a draft of a tile to try. */
+    var onDraft: () -> Unit = {}
     private val forgetting = mutableListOf<() -> Unit>()
     /** Told when everything the Mac said has to go. */
     fun onForget(then: () -> Unit) { forgetting += then }
@@ -166,6 +168,7 @@ class Mac(
                 if (to !== link) return false
                 applying.withLock {
                     val page = withContext(io) { answer.read<FeedPage>() }
+                    if (page.draft) onDraft()
                     // Two requests can cross. A page that ends before what is already here holds nothing new.
                     if (!page.reset && page.version < (store["version"]?.toLongOrNull() ?: 0)) return true
                     withContext(io) { store.apply(page, time(), age) }

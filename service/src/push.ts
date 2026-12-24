@@ -7,7 +7,7 @@ import type { Core } from "./core.ts";
 import type { Phones } from "./phones.ts";
 import { message, sha256 } from "./util.ts";
 
-export type Wake = { to: string; data: { look: string }; loud: boolean };
+export type Wake = { to: string; data: { look: string; /** Something for the phone alone, which the owner isn't told about. */ draft?: string }; loud: boolean };
 /** Returns "gone" when this address no longer exists. */
 export type Sender = (wake: Wake) => Promise<"sent" | "gone">;
 
@@ -24,6 +24,10 @@ export class Push {
   }
   wake(subject: string, loud: boolean): void {
     if (this.#send) for (const phone of this.#phones.rows()) if (phone.push_token) void this.#try(phone.id, { to: phone.push_token, data: { look: sha256(subject).slice(0, 20) }, loud });
+  }
+  /** Has one phone try a draft of a tile, or every phone. It has to be quick, or Android keeps it until the phone is picked up. */
+  nudge(only: string | null): void {
+    if (this.#send) for (const phone of this.#phones.rows()) if (phone.push_token && (!only || phone.id === only)) void this.#try(phone.id, { to: phone.push_token, data: { look: "draft", draft: "1" }, loud: true });
   }
   async #try(phone: string, wake: Wake): Promise<void> {
     const { log } = this.#core;
@@ -63,7 +67,7 @@ export function firebaseSender(file: string, request: typeof fetch = fetch): Sen
   return async ({ to, data, loud }) => {
     const answer = await request(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`, {
       method: "POST", signal: AbortSignal.timeout(10_000), headers: { authorization: `Bearer ${await token()}`, "content-type": "application/json" },
-      body: JSON.stringify({ message: { token: to, data, android: { priority: loud ? "HIGH" : "NORMAL", ttl: "86400s", collapse_key: "look" } } }),
+      body: JSON.stringify({ message: { token: to, data, android: { priority: loud ? "HIGH" : "NORMAL", ttl: "86400s", collapse_key: data.draft ? "draft" : "look" } } }),
     });
     if (answer.ok) return "sent";
     if (answer.status === 404) return "gone";

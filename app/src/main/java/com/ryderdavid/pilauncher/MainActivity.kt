@@ -1,5 +1,8 @@
 package com.ryderdavid.pilauncher
 
+import androidx.compose.foundation.layout.Box
+import com.ryderdavid.pilauncher.widgets.held
+import com.ryderdavid.pilauncher.home.TileSide
 import androidx.compose.runtime.rememberUpdatedState
 import com.ryderdavid.pilauncher.pi.Entry
 import com.ryderdavid.pilauncher.pi.Choice
@@ -24,6 +27,7 @@ import com.ryderdavid.pilauncher.voice.About
 import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.DisposableEffect
@@ -178,6 +182,17 @@ import com.ryderdavid.pilauncher.widgets.ChangeActions
 import com.ryderdavid.pilauncher.widgets.ChangeSheet
 import com.ryderdavid.pilauncher.widgets.OfferLook
 import com.ryderdavid.pilauncher.widgets.Offers
+import com.ryderdavid.pilauncher.tiles.Doer
+import com.ryderdavid.pilauncher.tiles.AskChangePage
+import com.ryderdavid.pilauncher.tiles.KeptTile
+import com.ryderdavid.pilauncher.tiles.MakeActions
+import com.ryderdavid.pilauncher.tiles.MakePage
+import com.ryderdavid.pilauncher.tiles.MakingRows
+import com.ryderdavid.pilauncher.tiles.VersionsPage
+import com.ryderdavid.pilauncher.tiles.sizeOf
+import com.ryderdavid.pilauncher.tiles.TileHost
+import com.ryderdavid.pilauncher.widgets.Size
+import com.ryderdavid.pilauncher.widgets.TilePlace
 import com.ryderdavid.pilauncher.widgets.WidgetActions
 import com.ryderdavid.pilauncher.widgets.WidgetBoard
 import com.ryderdavid.pilauncher.widgets.Widgets
@@ -226,6 +241,8 @@ class MainActivity : ComponentActivity() {
         parts.alerts.watching = true
         parts.mac.follow()
         parts.house.follow()
+        parts.checks.follow()
+        parts.shade.look()
         parts.widgets.listen()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
     }
@@ -237,6 +254,7 @@ class MainActivity : ComponentActivity() {
         parts.talking.pause()
         parts.mac.rest()
         parts.house.rest()
+        parts.checks.rest()
         parts.widgets.rest()
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
     }
@@ -276,6 +294,8 @@ private const val READ = "read:"
 /** What was kept from it, on the closed phone. */
 private const val MARGIN = "margin:"
 private const val HOUSE = "house"
+/** A tile that has a page of its own, by the key of its place. */
+private const val TILE = "tile:"
 /** The house later tonight, on the closed phone. */
 private const val TONIGHT = "tonight"
 /** Everything in one room. */
@@ -283,6 +303,10 @@ private const val ROOM = "room:"
 /** Choosing a widget, for a new place or for the one that is named. */
 private const val ADD = "add:"
 /** The red screen. */
+private const val MAKE = "make:"
+/** What should be different about a tile, by the key of its place. */
+private const val REMAKE = "remake:"
+private const val VERSIONS = "versions:"
 private const val SCOPE = "scope"
 // Sides that are no place of their own.
 private const val NOW = "now"
@@ -416,7 +440,8 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val house by parts.house.now.collectAsStateWithLifecycle()
     val evening by parts.house.evening.collectAsStateWithLifecycle()
     val atHouse = place == HOUSE || place == TONIGHT
-    val night = place == MAIN || place == APPS || atHouse
+    val onTile = place.startsWith(TILE)
+    val night = place == MAIN || place == APPS || atHouse || onTile
     val dark = talking != null || night || posture.open || isSystemInDarkTheme()
     // These two have a coloured top.
     BarIcons(light = dark, top = dark || place.startsWith(TOOL) || place.startsWith(JOB))
@@ -425,16 +450,18 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val plan = remember(days, now.entries, now.replies, minute.time) { plan(days, now, minute.time) }
     val scroll = rememberScrollState()
     LaunchedEffect(homePresses) { if (homePresses > 0) scroll.animateScrollTo(0) }
+    val ownPages by parts.widgets.pages.collectAsStateWithLifecycle()
     val main = MainState(clock.first, clock.second, dock, apps)
     // Without a Mac there is nothing of Pi's to set, only the phone's own page.
     // On the open phone the button stays in sight next to what it opened. Then it closes it again.
     val settings = { if (isControl(place) || place == SETTINGS) path = listOf(MAIN) else go(if (paired) ROLES else SETTINGS) }
-    val mainAct = MainActions(open, { held = it }, { go(APPS) }, { go(SEARCH) }, settings, { talkNow = true; go(SEARCH) }, { go(BRIEF) }.takeIf { mac.paired != null }, { tab: Tab -> path = when (tab) { Tab.Reading -> listOf(MAIN, READING); Tab.Now -> listOf(MAIN); Tab.House -> listOf(MAIN, HOUSE) } }, if (mac.paired != null) Tab.entries else listOf(Tab.Now, Tab.House), if (house.reach == Reach.None) "Widgets" else Tab.House.title)
+    val mainAct = MainActions(open, { held = it }, { go(APPS) }, { go(SEARCH) }, settings, { talkNow = true; go(SEARCH) }, { go(BRIEF) }.takeIf { mac.paired != null }, { tab: Tab -> path = when (tab) { Tab.Reading -> listOf(MAIN, READING); Tab.Now -> listOf(MAIN); Tab.House -> listOf(MAIN, HOUSE) } }, if (mac.paired != null) Tab.entries else listOf(Tab.Now, Tab.House), if (house.reach == Reach.None) "Widgets" else Tab.House.title,
+        ownPages.map { it.key to it.tile!!.name }) { key -> path = listOf(MAIN, HOUSE, TILE + key) }
     val strip: @Composable (Modifier) -> Unit = { modifier -> now.notice?.let { NoticeStrip(it, act.hush, modifier) } }
     val askDesk = { words: String -> typed = ""; path = listOf(MAIN, CHAT + parts.chats.say(words, role = Role.Desk.id)) }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val nowSide: @Composable () -> Unit = { NowSide(main, mainAct, tab = if (place == READING) Tab.Reading else if (atHouse) Tab.House else Tab.Now, scroll = scroll, strip = strip) { NowCards(now, minute.time, act, true) } }
+    val nowSide: @Composable () -> Unit = { NowSide(main, mainAct, tab = if (place == READING) Tab.Reading else if (atHouse) Tab.House else Tab.Now, page = place.removePrefix(TILE).takeIf { onTile }, scroll = scroll, strip = strip) { NowCards(now, minute.time, act, true) } }
     val yours: @Composable () -> Unit = { YoursSide(main, mainAct, plan, now, minute.time, YoursActions(act.open, askDesk)) }
     val chat: @Composable (String, Boolean) -> Unit = { id, beside ->
         Ask(
@@ -464,10 +491,48 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     LaunchedEffect(homePresses) { if (homePresses > 0) houseScroll.scrollTo(0) }
     // One that was added here goes at the end, so that is where to look. The page is there before it has slid in, and then nothing moves under a finger. One from another phone moves nothing.
     LaunchedEffect(justAdded, atHouse) { if (atHouse && justAdded) { repeat(3) { withFrameNanos {} }; houseScroll.scrollTo(houseScroll.maxValue); justAdded = false } }
+    // Where the phone is, for the sky. After a no for good, only Android's own page can change it.
+    val where = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes -> if (yes) parts.tiles.feeds.refresh() else if (context is android.app.Activity && !context.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)) context.startActivity(appSettings(context)) }
+    var calling by rememberSaveable { mutableStateOf<String?>(null) }
+    val dial = { number: String, may: Boolean -> outsideCall(context, number, may) || run { mac.notice(Notice("This phone can't make calls.")); false } }
+    val calls = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes -> calling?.let { dial(it, yes) }; calling = null }
+    val doer = remember(parts) {
+        Doer(parts.scope, parts.apps, parts.house, parts.tiles.feeds::refresh, { if (addressIn(it) != null) openPage(it) else outside(Uri.parse(it)) },
+            { number -> if (context.checkSelfPermission(Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED) dial(number, true) else { calling = number; calls.launch(Manifest.permission.CALL_PHONE) } },
+            parts.control::runNamed, { askDesk(it) }, parts.around) { words, button, run -> mac.notice(Notice(words, button, run = run)) }
+    }
+    val allow = { kind: dev.omalauncher.widgets.lang.SourceKind -> when (kind) {
+        dev.omalauncher.widgets.lang.SourceKind.SKY -> where.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        dev.omalauncher.widgets.lang.SourceKind.MEDIA, dev.omalauncher.widgets.lang.SourceKind.NOTES, dev.omalauncher.widgets.lang.SourceKind.CHATS -> notificationAccess(context, parts.shade) { mac.notice(it) }
+        else -> go(CONNECT)
+    } }
+    val tiles by parts.tiles.all.collectAsStateWithLifecycle()
+    val aTile: @Composable (KeptTile, Size, Modifier, (() -> Unit)?) -> Unit = { tile, size, modifier, change -> TileHost(tile.name, remember(tile) { parts.tiles.live(tile) }, size, modifier, parts.tiles.feeds::picture, clockOf, doer::perform, allow, change) }
+    val makings by parts.makings.all.collectAsStateWithLifecycle()
+    val known by parts.makings.versions.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(atHouse, now.contact == Contact.Good) {
+        // While something is being made, its line on the page moves on.
+        val job = if (atHouse && now.contact == Contact.Good) parts.scope.launch { do { parts.makings.look(); delay(4_000) } while (parts.makings.all.value.values.any { it.busy }) } else null
+        onPauseOrDispose { job?.cancel() }
+    }
     val homeList: @Composable () -> Unit = {
         HouseSide(mainAct, strip, scroll = houseScroll) {
-            HouseList(house, evening, minute.time, clockOf, houseAct, empty = board.isEmpty()) {
-                WidgetBoard(board, answers, house, minute.time, clockOf, widgetAct, houseAct, { w, modifier -> key(appsNow) { widgets.info(w.app!!.id)?.let { AppWidget(widgets, w.app.id, it, w.size, modifier) } } }) { w -> appsNow; widgets.info(w.app!!.id) == null }
+            HouseList(house, evening, minute.time, clockOf, houseAct, empty = board.all { it.size == Size.Page } && makings.isEmpty()) {
+                WidgetBoard(board.filter { it.size != Size.Page }, answers, house, minute.time, clockOf, widgetAct, houseAct, { w, modifier -> key(appsNow) { widgets.info(w.app!!.id)?.let { AppWidget(widgets, w.app.id, it, w.size, modifier) } } }, { w -> appsNow; widgets.info(w.app!!.id) == null }) { w, modifier -> tiles[w.tile!!.id]?.let { aTile(it, w.size, modifier) { holding = w.key } } }
+                MakingRows(makings.values, now.contact != Contact.Good) { go(MAKE + it.id) }
+            }
+        }
+    }
+    val tileSide: @Composable (String) -> Unit = { key ->
+        val widget = ownPages.firstOrNull { it.key == key }
+        // It was removed, or has another size by now.
+        if (widget == null) LaunchedEffect(key) { path = listOf(MAIN, HOUSE) }
+        else TileSide(key, mainAct, strip, tabs = !posture.open) { room ->
+            val claim = remember { com.ryderdavid.pilauncher.tiles.Claim() }
+            Box(Modifier.fillMaxWidth().held(claim) { holding = key }) {
+                CompositionLocalProvider(com.ryderdavid.pilauncher.tiles.LocalClaim provides claim) {
+                    tiles[widget.tile!!.id]?.let { tile -> TileHost(tile.name, remember(tile) { parts.tiles.live(tile) }, Size.Page, Modifier, parts.tiles.feeds::picture, clockOf, doer::perform, allow, { holding = key }, room) }
+                }
             }
         }
     }
@@ -475,7 +540,28 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val adding: @Composable (String?) -> Unit = { instead ->
         val offers by produceState<List<Offers>?>(null, appsNow) { value = widgets.offers() }
         val done = { justAdded = instead == null; path = listOf(MAIN, HOUSE) }
-        AddPage(house, offers, mac.paired != null, clockOf, AddActions({ thing, size -> widgets.add(thing, size, instead); done() }, { offer, size -> widgets.add(offer, size, instead, permission::launch, done) }, { words, size -> widgets.ask(words, size, instead); done() }, widgetAct), back) { offer, modifier -> OfferLook(widgets, offer, modifier) }
+        AddPage(house, offers, mac.paired != null, clockOf, AddActions({ thing, size -> widgets.add(thing, size, instead); done() }, { offer, size -> widgets.add(offer, size, instead, permission::launch, done) }, { words, size -> widgets.ask(words, size, instead); done() }, { tile, size -> parts.tiles.keep(tile.name, tile.text).let { widgets.add(TilePlace(it.id, it.name), size, instead) }; done() }, { words, size -> val id = parts.makings.start(words, size); path = listOf(MAIN, HOUSE, MAKE + id) }, widgetAct), back, remember { parts.tiles.ready() }, { tile, size, modifier -> aTile(tile, size, modifier, null) }) { offer, modifier -> OfferLook(widgets, offer, modifier) }
+    }
+    val low: @Composable () -> Unit = { if (!posture.open) strip(Modifier) }
+    val make: @Composable (String) -> Unit = { id ->
+        val making = makings[id]
+        LaunchedEffect(id, making?.busy != false) { if (!parts.makings.follow(id)) back() }
+        if (making == null) PageBack(back) else MakePage(
+            making, making.tile?.let { t -> tiles[t]?.name ?: "the tile" }, now.contact != Contact.Good,
+            MakeActions({ parts.makings.tell(id, it) }, { parts.makings.keep(id) { val own = parts.widgets.pages.value.lastOrNull().takeIf { making.draft?.size == "page" }; justAdded = making.tile == null && own == null; path = listOfNotNull(MAIN, HOUSE, own?.let { TILE + it.key }) } }, { path = listOf(MAIN, HOUSE); parts.makings.drop(id) }, { parts.makings.script(id, it) }, { parts.makings.sendAgain(id) }), low, back,
+        ) { draft, modifier -> TileHost(draft.name, remember(draft.id) { parts.makings.live(making, draft) }, sizeOf(draft.size), modifier, parts.tiles.feeds::picture, clockOf, doer::perform, allow) }
+    }
+    val remake: @Composable (String) -> Unit = { key ->
+        val widget = board.firstOrNull { it.key == key }
+        val tile = widget?.tile?.let { tiles[it.id] }
+        if (widget == null || tile == null) LaunchedEffect(key) { back() } else {
+            val trouble = remember(tile) { parts.tiles.live(tile).shown.value.problem }
+            AskChangePage(tile.name, trouble, { words -> val id = parts.makings.start(words, widget.size, tile); path = listOf(MAIN, HOUSE, MAKE + id) }, low, back) { aTile(tile, widget.size, if (widget.size == Size.Small) Modifier.fillMaxWidth(.5f) else Modifier, null) }
+        }
+    }
+    val versionsOf: @Composable (String) -> Unit = { id ->
+        LaunchedEffect(id, now.contact == Contact.Good) { parts.makings.lookAt(id) }
+        VersionsPage(tiles[id]?.name ?: "This tile", known[id], minute.time, now.contact != Contact.Good, { parts.makings.back(id, it) }, low, back)
     }
     val later: @Composable (Boolean) -> Unit = { beside -> Tonight(house, evening, minute.time, clockOf, houseAct, close = if (beside) null else back) { if (!beside) strip(Modifier.padding(top = 8.dp)) } }
 
@@ -522,7 +608,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
         !posture.open -> null
         place == MAIN || place == SEARCH -> yours
         atHouse && house.reach != Reach.None -> { { later(true) } }
-        place.startsWith(ROOM) || place.startsWith(ADD) -> homeList
+        place.startsWith(ROOM) || place.startsWith(ADD) || place.startsWith(MAKE) || place.startsWith(REMAKE) || place.startsWith(VERSIONS) -> homeList
         place.startsWith(PAGE) && web != null -> { { chatOfPage(place).let { id -> if (id != null) chat(id, true) else PageStart(draft(PAGE), askPage) } } }
         place.startsWith(READ) -> { { margin(readAt!!, true) } }
         place.startsWith(JOB) -> { { control(ALWAYS, true) } }
@@ -574,7 +660,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
             !posture.open -> null
             at == MAIN || at == SEARCH -> YOURS
             (at == HOUSE || at == TONIGHT) && house.reach != Reach.None -> TONIGHT
-            at.startsWith(ROOM) || at.startsWith(ADD) -> HOUSE
+            at.startsWith(ROOM) || at.startsWith(ADD) || at.startsWith(MAKE) || at.startsWith(REMAKE) || at.startsWith(VERSIONS) -> HOUSE
             at.startsWith(PAGE) -> chatOfPage(at)?.let { CHAT + it } ?: START
             at.startsWith(READ) -> MARGIN + at.removePrefix(READ)
             at.startsWith(JOB) -> ALWAYS
@@ -590,11 +676,11 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     }
     val sides: List<String?> = sidesOf(path)
     val half = if (posture.open && other != null && !(mainFirst || posture.stacked)) 1 else 0
-    val row = mainAct.tabs.map { when (it) { Tab.Reading -> READING; Tab.Now -> MAIN; Tab.House -> HOUSE } }
+    val row = mainAct.tabs.map { when (it) { Tab.Reading -> READING; Tab.Now -> MAIN; Tab.House -> HOUSE } } + ownPages.map { TILE + it.key }
     val turn = moves.seen(path, sides, if (path.size > 1) sidesOf(path.dropLast(1)) else null, path.indices.flatMap { sidesOf(path.take(it + 1)) }.toSet(), row, posture.shape to posture.stacked)
     moves.Plays(turn)
     CompositionLocalProvider(LocalMoves provides moves, LocalCarry provides carry.takeIf { posture.open && place == MAIN }, LocalUriHandler provides remember(openPage) { object : UriHandler { override fun openUri(uri: String) = if (addressIn(uri) != null) openPage(uri) else outside(Uri.parse(uri)) } }) {
-        Night(Modifier.fillMaxSize().onGloballyPositioned { carry.frame = it }, wide = posture.open, on = { posture.open || place == MAIN || atHouse || moves.moving }, moon = !atHouse) {
+        Night(Modifier.fillMaxSize().onGloballyPositioned { carry.frame = it }, wide = posture.open, on = { posture.open || place == MAIN || atHouse || onTile || moves.moving }, moon = !atHouse && !onTile) {
             Sides(posture, other?.let { { Stage(moves, 1 - half, "beside", listOf("beside" to sides[1 - half]!!)) { _ -> it() } } }, Modifier.fillMaxSize(), mainFirst = mainFirst) {
                 Stage(moves, half, place, listOfNotNull(place, moves.next?.takeIf { it != place }).map { it to nameOf(it) }) { place -> kept.SaveableStateProvider(place) {
                     when {
@@ -605,7 +691,11 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
                         place.startsWith(PAGE) && web != null -> WebSide(web, back, { outside(Uri.parse(web.url)) }, ask = if (posture.open || now.contact == Contact.NotPaired || now.contact == Contact.Revoked) null else ({ PageBar(draft(PAGE), askPage, chatOfPage(place)?.let { id -> { go(CHAT + id) } }) }))
                         place == HOUSE || place == TONIGHT && posture.open -> { PageBack(back); homeList() }
                         place == TONIGHT -> later(false)
+                        place.startsWith(TILE) -> { PageBack(back); tileSide(place.removePrefix(TILE)) }
                         place.startsWith(ADD) -> adding(place.removePrefix(ADD).ifEmpty { null })
+                        place.startsWith(MAKE) -> make(place.removePrefix(MAKE))
+                        place.startsWith(REMAKE) -> remake(place.removePrefix(REMAKE))
+                        place.startsWith(VERSIONS) -> versionsOf(place.removePrefix(VERSIONS))
                         place.startsWith(ROOM) -> {
                             val room = house.rooms.firstOrNull { it.id == place.removePrefix(ROOM) }
                             if (room == null) LaunchedEffect(place) { back() } else RoomPage(room, house, minute.time, houseAct, back) { if (!posture.open) strip(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) }
@@ -644,7 +734,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
         val at = board.indexOfFirst { it.key == key }
         val widget = board.getOrNull(at)
         if (widget == null) LaunchedEffect(key) { holding = null }
-        else ChangeSheet(nameOf(widget, answers[key]), widget.size, at == 0, at == board.lastIndex, ChangeActions({ widgets.size(key, it) }, { widgets.move(key, it) }, { holding = null; widgets.remove(key) }, { holding = null; widgets.again(key) }.takeIf { widget.answer?.sent == true }, { holding = null; widgets.setUp(widget) }.takeIf { widgets.canSetUp(widget) })) { holding = null }
+        else ChangeSheet(nameOf(widget, answers[key]), widget.size, at == 0 || widget.size == Size.Page, at == board.lastIndex || widget.size == Size.Page, ChangeActions({ widgets.size(key, it) }, widget.tile != null, { widgets.move(key, it) }, { holding = null; widgets.remove(key) }, { holding = null; widgets.again(key) }.takeIf { widget.answer?.sent == true }, { holding = null; widgets.setUp(widget) }.takeIf { widgets.canSetUp(widget) }, { holding = null; go(REMAKE + key) }.takeIf { widget.tile != null && paired }, { holding = null; go(VERSIONS + widget.tile!!.id) }.takeIf { widget.tile != null && paired })) { holding = null }
     }
     held?.let { app ->
         val inDock = dock.any { it.id == app.id }
@@ -877,3 +967,26 @@ private fun firstDock(packages: android.content.pm.PackageManager, apps: List<Ap
     val name = packages.resolveActivity(wanted, 0)?.activityInfo?.packageName
     apps.firstOrNull { it.packageName == name && !it.work }
 }.distinct().take(Habits.DOCK_SIZE)
+
+/** Calls, or opens the dialler with the number when this app may not call by itself. */
+private fun outsideCall(context: android.content.Context, number: String, may: Boolean): Boolean = runCatching { context.startActivity(Intent(if (may) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+
+/**
+ * Opens Android's switch for seeing notifications. For an app that was installed by hand Android can keep that switch grey until the owner
+ * allows "restricted settings" on the app's own page, and offers that only after they have tried. So the second time leads there.
+ */
+private fun notificationAccess(context: android.content.Context, shade: com.ryderdavid.pilauncher.shade.Shade, say: (Notice) -> Unit) {
+    val ops = context.getSystemService(android.app.AppOpsManager::class.java)
+    val barred = runCatching { ops.unsafeCheckOpRawNoThrow("android:access_restricted_settings", android.os.Process.myUid(), context.packageName) }.getOrDefault(android.app.AppOpsManager.MODE_ALLOWED).let { it != android.app.AppOpsManager.MODE_ALLOWED && it != android.app.AppOpsManager.MODE_DEFAULT }
+    val saved = context.getSharedPreferences("shade", android.content.Context.MODE_PRIVATE)
+    if (barred && saved.getBoolean("tried", false)) {
+        say(Notice("Tap the three dots there, then \"Allow restricted settings\". After that the switch works.", lasts = 20_000))
+        runCatching { context.startActivity(appSettings(context)) }
+        saved.edit().putBoolean("tried", false).apply()
+        return
+    }
+    saved.edit().putBoolean("tried", true).apply()
+    val own = Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, shade.component.flattenToString()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    // Some phones have only the list of all apps.
+    runCatching { context.startActivity(own) }.onFailure { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+}

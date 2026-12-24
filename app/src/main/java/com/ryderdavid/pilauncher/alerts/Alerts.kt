@@ -29,6 +29,7 @@ import com.ryderdavid.pilauncher.pi.Choice
 import com.ryderdavid.pilauncher.pi.Entry
 import com.ryderdavid.pilauncher.pi.Mac
 import com.ryderdavid.pilauncher.pi.Now
+import com.ryderdavid.pilauncher.tiles.CheckJob
 import com.ryderdavid.pilauncher.ui.Role
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -148,6 +149,8 @@ class Pushes : FirebaseMessagingService() {
     override fun onNewToken(token: String) { parts.scope.launch { parts.mac.pushAddress = token } }
     // The message holds nothing but "look". Android gives this about ten seconds.
     override fun onMessageReceived(message: RemoteMessage) {
+        // Pi has a draft of a tile to try. That is between the Mac and this phone, and nothing the owner is told about.
+        if ("draft" in message.data) return CheckJob.plan(this)
         if (!runBlocking { lookAfterPush(parts, message.originalPriority == RemoteMessage.PRIORITY_HIGH) }) LookAgain.plan(this)
     }
     companion object {

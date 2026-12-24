@@ -152,8 +152,9 @@ describe("jobs", () => {
   });
 
   test("Continue after the time limit", async () => {
+    // Long enough that Pi has asked the model once, also on a busy Mac.
     world.model.script({ text: "first part", tools: [propose([{ action: "list.add", args: { text: "x" } }])] }, { text: "never", delayMs: 60_000 });
-    const run = await world.run("ORIGINAL request", { minutes: 0.05 });
+    const run = await world.run("ORIGINAL request", { minutes: 0.15 });
     assert.equal(run.status, "timed_out");
     world.model.script("finished");
     const next = await world.call("POST", `/v1/runs/${run.id}/continue`);

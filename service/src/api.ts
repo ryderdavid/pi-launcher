@@ -2,6 +2,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { z } from "zod";
+import { ScriptInput } from "./scripts.ts";
 import { LEVELS } from "./actions/types.ts";
 import { Decision } from "./approvals.ts";
 import { RunInput } from "./chat/chats.ts";
@@ -16,6 +17,8 @@ import { HandsOff, Unreachable } from "./sources/mcp.ts";
 import { NO_MODEL } from "./local.ts";
 import { ServiceError, VERSION } from "./util.ts";
 import { NewWidget } from "./widgets.ts";
+import { CheckedInput } from "./checks.ts";
+import { NewMaking } from "./tiles.ts";
 
 const same = (a: string, b: string): boolean => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 export const bearer = (request: FastifyRequest): string => /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1] ?? "";
@@ -131,10 +134,14 @@ export function buildApi(service: Service): FastifyInstance {
       const { phone } = request;
       const off = () => gone.abort();
       if (phone) phones.gone.once(phone, off);
+      // An app in front of the owner hears of a draft here, without a push.
+      let draft = false;
+      service.checks.onDraft(phone || null, gone.signal, () => { draft = true; gone.abort(); });
       await feed.next(wait * 1000, gone.signal);
+      gone.abort();
       if (phone) phones.gone.off(phone, off);
       if (phone && !phones.rows().some((p) => p.id === phone)) throw new ServiceError(401, "unauthorized", "This phone is no longer paired.");
-      return feed.since(since, known);
+      return { ...feed.since(since, known), ...(draft ? { draft } : {}) };
     });
 
     // Live chat. A run starts with AG-UI's own input; following it is ours, because AG-UI can't rejoin a stream.
@@ -209,6 +216,48 @@ export function buildApi(service: Service): FastifyInstance {
       widgets.remove(request.params.id);
       return reply.code(204).send();
     });
+
+    // What the scripts on this Mac last said. A tile that is looked at asks, and that is what makes them run.
+    scope.get("/v1/scripts", () => service.scripts.list());
+    // They run as the owner, so only the Mac itself can put one in.
+    scope.put<Id>("/v1/scripts/:id", async (request, reply) => {
+      fromMac(request);
+      const { about, ...script } = check(z.strictObject({ every: z.number(), text: z.string(), about: z.string().trim().min(1).max(600) }), request.body);
+      service.scripts.stand(check(ScriptInput, { ...script, name: request.params.id }), about);
+      return reply.code(204).send();
+    });
+    scope.delete<Id>("/v1/scripts/:id", async (request, reply) => {
+      fromMac(request);
+      service.scripts.unstand(request.params.id);
+      service.tiles.settle();
+      return reply.code(204).send();
+    });
+    scope.get<{ Params: { id: string }; Querystring: { look?: string; now?: string } }>("/v1/scripts/:id", (request) => service.scripts.read(request.params.id, { look: request.query.look === "true", now: request.query.now === "true" }));
+
+    // Drafts of tiles for this phone to try. The line is held while there is none.
+    scope.get("/v1/tiles/checks", async (request: any, reply) => {
+      const { wait } = check(z.object({ wait: z.coerce.number().min(0).max(55).default(0) }), request.query);
+      const gone = new AbortController();
+      reply.raw.on("close", () => gone.abort());
+      return service.checks.next(request.phone || null, wait, gone.signal);
+    });
+    scope.post<Id>("/v1/tiles/checks/:id", { bodyLimit: 8_000_000 }, (request: any, reply) => {
+      if (!service.checks.answer(request.phone || null, request.params.id, check(CheckedInput, request.body))) throw new ServiceError(409, "older_draft", "There is a newer draft by now.");
+      return reply.code(204).send();
+    });
+
+    // Tiles by asking. A draft shows on the phone; only keeping one changes the page.
+    const { tiles } = service;
+    scope.get("/v1/tiles/makings", () => tiles.list());
+    scope.put<Id>("/v1/tiles/makings/:id", (request: any) => tiles.start(check(z.string().regex(/^[\w-]{8,64}$/), request.params.id), request.phone || null, check(NewMaking, request.body)));
+    scope.get<Id>("/v1/tiles/makings/:id", (request) => tiles.view(request.params.id));
+    scope.post<Id>("/v1/tiles/makings/:id/tell", (request, reply) => reply.code(202).send(once(service, request, () => tiles.tell(request.params.id, check(z.strictObject({ text: z.string().trim().min(1).max(4000).nullable() }), request.body).text))));
+    scope.post<Id>("/v1/tiles/makings/:id/script", (request, reply) => reply.code(202).send(tiles.answer(request.params.id, check(z.strictObject({ yes: z.boolean() }), request.body).yes)));
+    scope.post<Id>("/v1/tiles/makings/:id/keep", (request) => tiles.keep(request.params.id));
+    scope.delete<Id>("/v1/tiles/makings/:id", (request, reply) => (tiles.drop(request.params.id), reply.code(204).send()));
+    scope.get<Id>("/v1/tiles/:id", (request) => tiles.tile(request.params.id));
+    scope.post<{ Params: { id: string; n: string } }>("/v1/tiles/:id/versions/:n", (request) => tiles.back(request.params.id, check(z.coerce.number().int(), request.params.n)));
+    scope.delete<Id>("/v1/tiles/:id", (request) => tiles.remove(request.params.id) ?? {});
 
     scope.get("/v1/house/access", () => service.houseAccess());
     scope.get("/v1/house/evening", () => service.evenings.view());

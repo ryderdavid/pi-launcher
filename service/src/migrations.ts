@@ -160,4 +160,25 @@ CREATE TABLE trials (run_id TEXT NOT NULL REFERENCES runs(id), position INTEGER 
 -- How each connection and model did last.
 CREATE TABLE health (name TEXT PRIMARY KEY, ok_at INTEGER, bad_at INTEGER, why TEXT, expired INTEGER NOT NULL DEFAULT 0) STRICT, WITHOUT ROWID;
 `,
+  `
+-- Programs that feed tiles, under their name, with what each last printed. "every" is in seconds.
+-- "about" is what a standing script of the owner's tells. Others belong to tiles and have none.
+CREATE TABLE scripts (id TEXT PRIMARY KEY, about TEXT, every INTEGER NOT NULL, text TEXT NOT NULL, said TEXT, at INTEGER, problem TEXT, tried_at INTEGER, created_at INTEGER NOT NULL) STRICT;
+-- Drafts of tiles, and what the phone said when it tried each. "making" is the piece of work a draft belongs to; only its latest counts.
+CREATE TABLE drafts (
+  id TEXT PRIMARY KEY, making TEXT NOT NULL, n INTEGER NOT NULL, phone TEXT, size TEXT NOT NULL, text TEXT NOT NULL, scripts TEXT NOT NULL, asked_at INTEGER NOT NULL,
+  checked_at INTEGER, result TEXT, picture BLOB, line TEXT NOT NULL DEFAULT '', inputs TEXT NOT NULL DEFAULT '[]', servers TEXT NOT NULL DEFAULT '[]', UNIQUE (making, n)
+) STRICT;
+-- Tiles being made or changed. "allowed" are the scripts that may run and, as "server:name", who may get text from chats and notifications, "pending" a draft that waits for the owner's yes, "shown" the draft whose picture the run starts with.
+CREATE TABLE makings (
+  id TEXT PRIMARY KEY, phone TEXT, words TEXT NOT NULL, size TEXT NOT NULL, tile_id TEXT, status TEXT NOT NULL, run_id TEXT, tries INTEGER NOT NULL, web INTEGER NOT NULL, allowed TEXT NOT NULL,
+  pending TEXT, said TEXT, shown TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX makings_run ON makings(run_id);
+-- The owner's tiles and every version they kept, with their words and Pi's line about it.
+CREATE TABLE tiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, size TEXT NOT NULL, version INTEGER NOT NULL, created_at INTEGER NOT NULL, removed_at INTEGER) STRICT;
+CREATE TABLE tile_versions (
+  tile_id TEXT NOT NULL, n INTEGER NOT NULL, name TEXT NOT NULL, size TEXT NOT NULL, text TEXT NOT NULL, scripts TEXT NOT NULL, words TEXT NOT NULL, line TEXT, web INTEGER NOT NULL, servers TEXT NOT NULL DEFAULT '[]', at INTEGER NOT NULL, PRIMARY KEY (tile_id, n)
+) STRICT, WITHOUT ROWID;
+`,
 ];

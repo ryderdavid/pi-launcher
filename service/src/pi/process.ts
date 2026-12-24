@@ -9,6 +9,8 @@ import { type FromPi, type Go, type Open, PROPOSE, type ToolAnswer, type ToPi } 
 const send = (event: FromPi): void => void process.stdout.write(`${JSON.stringify(event)}\n`);
 const text = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+const png = (data: string) => ({ type: "image" as const, data, mimeType: "image/png" });
+
 /** The host that answered, as OpenRouter names it in its stream. Pi doesn't pass it on. */
 let answeredBy: string | null = null;
 /** The key of the run that is going on, and the service it belongs to. */
@@ -113,7 +115,7 @@ async function open(init: Open) {
       const answer = spec.name === PROPOSE ? await call("propose", { callId, args }, signal) : await call("tool", { callId, name: spec.name, args }, signal);
       if (answer.failed) throw new Error(answer.text);
       if (answer.asked) asked = true;
-      return { content: [{ type: "text", text: answer.text }], details: undefined, terminate: answer.asked === true };
+      return { content: [{ type: "text", text: answer.text }, ...(answer.picture ? [png(answer.picture)] : [])], details: undefined, terminate: answer.asked === true };
     },
   }));
 
@@ -208,12 +210,12 @@ async function open(init: Open) {
 
   return {
     session,
-    async go({ prompt, runKey: key }: Go) {
+    async go({ prompt, picture, runKey: key }: Go) {
       asked = false;
       lastError = null;
       runKey = key;
       try {
-        await session.prompt(prompt);
+        await session.prompt(prompt, picture ? { images: [png(picture)] } : {});
         await session.waitForIdle();
         const last = [...session.messages].reverse().find((m) => m.role === "assistant") as any;
         if (asked) send({ t: "end", outcome: "asked", error: null });

@@ -84,6 +84,12 @@ class FakeMac {
     /** What the phone is told about reaching the house, and the plans for the evening. */
     @Volatile var access: com.ryderdavid.pilauncher.pi.Access? = null
     @Volatile var evening = com.ryderdavid.pilauncher.pi.Evening()
+    /** Drafts of tiles that wait for this phone, what it said about them, and whether Pi is at work. */
+    val drafts = java.util.concurrent.CopyOnWriteArrayList<com.ryderdavid.pilauncher.tiles.Draft>()
+    val checked = java.util.concurrent.ConcurrentHashMap<String, com.ryderdavid.pilauncher.tiles.Checked>()
+    @Volatile var making = false
+    /** What each script says when it is asked, as the service would write it. */
+    val scripts = java.util.concurrent.ConcurrentHashMap<String, () -> String>()
     /** The texts of sources by number. One that isn't here is gone. */
     val sources = java.util.concurrent.ConcurrentHashMap<Int, String>()
     @Volatile private var closed = false
@@ -198,6 +204,14 @@ class FakeMac {
             path == "/v1/brief" -> brief?.let { json(wire.encodeToString(it)) } ?: refusal(500, "broken", "Not now.")
             path == "/v1/brief/look" -> json("""{"run":"r1"}""", 202)
             path == "/v1/chats" -> json(chatList)
+            path.startsWith("/v1/tiles/") && "/checks" !in path -> tile(request.method, path.split("/"))
+            path == "/v1/tiles/checks" -> json("""{"drafts":${wire.encodeToString(drafts.toList())},"more":$making}""")
+            path.startsWith("/v1/tiles/checks/") -> {
+                val id = path.substringAfterLast('/')
+                if (drafts.none { it.id == id }) refusal(409, "older_draft", "There is a newer draft by now.")
+                else { checked[id] = wire.decodeFromString(asked.last().second.toString()); drafts.removeIf { it.id == id }; MockResponse.Builder().code(204).build() }
+            }
+            path.startsWith("/v1/scripts/") -> scripts[path.substringAfterLast('/')]?.let { json(it()) } ?: refusal(404, "no_script", "There is no such script.")
             path == "/v1/house/access" -> access?.let { json(wire.encodeToString(it)) } ?: refusal(404, "no_house", "No house is connected on your Mac.")
             path == "/v1/house/evening" -> json(wire.encodeToString(evening))
             path == "/v1/widgets" -> json(wire.encodeToString(widgets.toList()))
@@ -214,6 +228,34 @@ class FakeMac {
             path.startsWith("/v1/levels/") -> json("{}")
             else -> json("{}")
         }
+    }
+    /** Tiles being made, and those that are kept with their versions. A test moves them on. */
+    val makings = java.util.concurrent.ConcurrentHashMap<String, com.ryderdavid.pilauncher.tiles.Making>()
+    val tiles = java.util.concurrent.ConcurrentHashMap<String, com.ryderdavid.pilauncher.tiles.KnownTile>()
+    private fun tile(method: String, path: List<String>): MockResponse {
+        fun gone() = refusal(404, "no_tile", "Your Mac doesn't know this tile.")
+        fun settled(tile: com.ryderdavid.pilauncher.tiles.KnownTile) = tile.let { tiles[it.id] = it; json("""{"tile":${wire.encodeToString(it)},"change":{"id":"chg-${it.version}","title":"Changed"}}""") }
+        if (path[3] != "makings") {
+            val it = tiles[path[3]] ?: return if (method == "DELETE") json("{}") else gone()
+            return when { method == "DELETE" -> { tiles.remove(it.id); json("{}") }; path.size > 4 -> settled(it.copy(version = path[5].toInt(), text = it.text.replace("v${it.version}", "v${path[5]}"))); else -> json(wire.encodeToString(it)) }
+        }
+        val id = path.getOrNull(4) ?: return json(wire.encodeToString(makings.values.filter { it.open }))
+        val body = if (method == "GET") JsonObject(emptyMap()) else asked.last().second
+        if (method == "PUT") makings.getOrPut(id) { com.ryderdavid.pilauncher.tiles.Making(id, body["words"]!!.jsonPrimitive.content, body["size"]!!.jsonPrimitive.content, (body["tile"] as? JsonObject)?.get("id")?.jsonPrimitive?.content) }
+        val it = makings[id] ?: return gone()
+        when (path.getOrNull(5)) {
+            "tell" -> makings[id] = it.copy(status = "working", step = "writing", words = (body["text"] as? JsonPrimitive)?.takeIf { t -> t.isString }?.content ?: it.words)
+            "script" -> makings[id] = it.copy(status = "working", scripts = emptyList())
+            "keep" -> {
+                val draft = it.draft ?: return refusal(409, "no_draft", "There is no draft that works yet.")
+                makings[id] = it.copy(status = "kept")
+                val was = it.tile?.let { t -> tiles[t] }
+                val n = (was?.versions?.maxOf { v -> v.n } ?: 0) + 1
+                return settled(com.ryderdavid.pilauncher.tiles.KnownTile(it.tile ?: "tile-1", draft.name, draft.size, draft.text, n, listOf(com.ryderdavid.pilauncher.tiles.Version(n, draft.name, it.words, draft.line, System.currentTimeMillis())) + was?.versions.orEmpty()))
+            }
+        }
+        if (method == "DELETE") { makings[id] = it.copy(status = "dropped"); return json("{}") }
+        return json(wire.encodeToString(makings.getValue(id)))
     }
     /** What Pi may do, and the rules around it. */
     val control = FakeControl()
@@ -320,8 +362,8 @@ private val ready by lazy {
 private val PIXEL = java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 
 /** Parts for a phone that is connected to [mac], unless [links] says otherwise. */
-fun fakeParts(context: Context, mac: FakeMac, apps: FakeApps = FakeApps(), links: FakeLinks = FakeLinks(Link(mac.url, "token-1", "phone-1", "proof-1")), fingerprint: FakeFingerprint = FakeFingerprint(), houseKey: FakeSecret = FakeSecret(), ear: FakeEar = FakeEar(), mouth: FakeMouth = FakeMouth(), telescope: com.ryderdavid.pilauncher.stand.Telescope = com.ryderdavid.pilauncher.stand.NoTelescope) =
-    ready.let { Parts(context, apps, mac.client, links, fingerprint, houseKey = houseKey, ear = ear, mouth = mouth, telescope = telescope) }
+fun fakeParts(context: Context, mac: FakeMac, apps: FakeApps = FakeApps(), links: FakeLinks = FakeLinks(Link(mac.url, "token-1", "phone-1", "proof-1")), fingerprint: FakeFingerprint = FakeFingerprint(), houseKey: FakeSecret = FakeSecret(), ear: FakeEar = FakeEar(), mouth: FakeMouth = FakeMouth(), telescope: com.ryderdavid.pilauncher.stand.Telescope = com.ryderdavid.pilauncher.stand.NoTelescope, whereabouts: com.ryderdavid.pilauncher.tiles.Whereabouts = FakeWhere(allowed = false), web: OkHttpClient = FakeWeb().client, stage: com.ryderdavid.pilauncher.tiles.Stage? = null, player: com.ryderdavid.pilauncher.shade.Player? = FakePlayer()) =
+    ready.let { Parts(context, apps, mac.client, links, fingerprint, houseKey = houseKey, ear = ear, mouth = mouth, telescope = telescope, whereabouts = whereabouts, web = web, stage = stage, player = player) }
 
 /** Lets the main thread and the network do their work until something is true. */
 fun until(what: String, ms: Long = 40_000, check: () -> Boolean) {

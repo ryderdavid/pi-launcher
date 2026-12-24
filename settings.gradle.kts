@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "pi-launcher"
-include(":app", ":fixture")
+include(":app", ":fixture", ":owl")

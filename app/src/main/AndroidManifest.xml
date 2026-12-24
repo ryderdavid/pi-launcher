@@ -8,6 +8,11 @@
     <!-- Asked for at the first tap on the microphone. Everything works without it. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- Asked for by the tile that needs it: the sky where the phone is, and a tap that calls someone. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
@@ -66,6 +71,11 @@
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>
         <service android:name=".alerts.LookAgain" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- For tiles about what plays, notifications and chats. It does nothing until the owner switches it on in Android's settings. -->
+        <service android:name=".shade.Listener" android:exported="false" android:label="@string/app_name" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+        <service android:name=".tiles.CheckJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".alerts.AnswerReceiver" android:exported="false" />
         <!-- Google counts nothing about this app. -->
         <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />

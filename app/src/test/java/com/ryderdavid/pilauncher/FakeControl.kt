@@ -46,7 +46,7 @@ class FakeControl {
     /** What a drafted ability looks like, given its request. */
     var onTeach: (Ability) -> Ability = { it }
     var zone: String? = null
-    private val backs = LinkedHashMap<String, () -> Unit>()
+    val backs = LinkedHashMap<String, () -> Unit>()
 
     private fun text(body: JsonObject, key: String) = body.getValue(key).jsonPrimitive.content
     private fun on(body: JsonObject, key: String = "on") = body.getValue(key).jsonPrimitive.boolean

@@ -58,8 +58,8 @@ export type RunView = {
 };
 
 /** Runs that can do one thing and nothing else. */
-const ONLY: Partial<Record<RunKind, { tools: string[]; actions: string[] }>> = { keep: { tools: [], actions: ["job.create"] }, change: { tools: [], actions: ["job.change"] }, grow: { tools: ["draft_ability"], actions: [] } };
-const SPECIAL: RunKind[] = ["keep", "change", "grow", "try"];
+const ONLY: Partial<Record<RunKind, { tools: string[]; actions: string[] }>> = { keep: { tools: [], actions: ["job.create"] }, change: { tools: [], actions: ["job.change"] }, grow: { tools: ["draft_ability"], actions: [] }, tile: { tools: ["try_tile", "tile_help"], actions: [] } };
+const SPECIAL: RunKind[] = ["keep", "change", "grow", "tile", "try"];
 
 const CAN_CONTINUE: RunStatus[] = ["timed_out", "turn_limit", "capped", "interrupted", "stopped", "failed"];
 
@@ -71,6 +71,8 @@ export class Runs {
   found: (runId: string, source: SourceView) => void = () => {};
   /** What the trial of a new ability may use. */
   usesOfTrial: (runId: string) => string[] = () => [];
+  /** What a run looks at first, as a PNG. */
+  pictureFor: (runId: string) => Uint8Array | null = () => null;
   /** Told how each model did. */
   report: (provider: string) => Report = () => () => {};
   /** Where Pi processes reach the service. Set once it is listening. */
@@ -225,7 +227,8 @@ export class Runs {
   #go(live: Live): void {
     const { proc, run } = live;
     if (proc.sessionFile) this.#core.db.update("conversations", run.conversation_id, { session_file: proc.sessionFile });
-    this.#send(proc.child, { t: "go", prompt: `${itIs(new Date(this.#core.now()), this.#core.config.timeZone)}\n\n${live.prompt}`, runKey: live.key, stay: run.lane === "talk" && proc.plain });
+    const picture = run.kind === "tile" ? this.pictureFor(run.id) : null;
+    this.#send(proc.child, { t: "go", prompt: `${itIs(new Date(this.#core.now()), this.#core.config.timeZone)}\n\n${live.prompt}`, ...(picture ? { picture: Buffer.from(picture).toString("base64") } : {}), runKey: live.key, stay: run.lane === "talk" && proc.plain });
   }
 
   /** How many times this work was passed from one role to another. */
@@ -422,7 +425,7 @@ export class Runs {
     const [status, reason]: [RunStatus, string | null] = live.stop
       ? [live.stop.status, live.stop.reason]
       : live.end?.outcome === "done" ? ["done", null]
-      : live.end?.outcome === "asked" ? [live.handover ? "done" : "waiting", null]
+      : live.end?.outcome === "asked" ? [live.handover || run.kind === "tile" ? "done" : "waiting", null]
       : live.end?.outcome === "aborted" ? ["stopped", "It was stopped."]
       : live.local === null ? ["failed", NO_MODEL]
       : ["failed", live.end?.error ?? `Pi stopped without an answer (code ${code}). ${live.proc.complaint.split("\n").find((l) => /Error/.test(l)) ?? ""}`.trim()];
@@ -488,6 +491,7 @@ export class Runs {
       const subject = tool.subject?.(parsed.data) ?? (address ? addresses(address)[0] : undefined);
       if (this.evidence.leftOut(live.run, subject)) return { text: "The owner doesn't count this one. Work without it, and don't look for it elsewhere.", failed: true };
       const got = await tool.run(parsed.data, { runId, role: live.role.name, signal: live.abort.signal, spend: (route, cost) => this.#spend(runId, route, cost) });
+      if (typeof got !== "string" && "say" in got) return { text: got.say, ...(got.picture ? { picture: Buffer.from(got.picture).toString("base64") } : {}), ...(got.stop ? { asked: true } : {}) };
       let text = got as string;
       if (typeof got !== "string") {
         const kept = this.evidence.keep(live.run, name, subject, got.found);

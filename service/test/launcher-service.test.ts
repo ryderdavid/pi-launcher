@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { chmodSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -15,6 +15,7 @@ describe("launcher-service", () => {
   const write = (name: string, body: object, mode: number) => {
     const file = join(world.sandbox.root, name);
     writeFileSync(file, JSON.stringify(body), { mode });
+    chmodSync(file, mode); // Whatever the shell's own mask is.
     return file;
   };
 

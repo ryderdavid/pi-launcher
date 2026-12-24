@@ -84,6 +84,8 @@ import com.ryderdavid.pilauncher.pi.Past
 import com.ryderdavid.pilauncher.pi.Reach
 import com.ryderdavid.pilauncher.pi.Thing
 import com.ryderdavid.pilauncher.pi.answerIn
+import com.ryderdavid.pilauncher.tiles.Claim
+import com.ryderdavid.pilauncher.tiles.LocalClaim
 import com.ryderdavid.pilauncher.ui.Glyph
 import com.ryderdavid.pilauncher.ui.Heading
 import com.ryderdavid.pilauncher.ui.Ink
@@ -105,7 +107,7 @@ class WidgetActions(
 )
 
 /** Runs [act] when a finger rests on it, whatever is inside. What is inside then doesn't take the touch as a tap. */
-private fun Modifier.held(act: () -> Unit) = composed {
+internal fun Modifier.held(claim: Claim, act: () -> Unit) = composed {
     val haptics = LocalHapticFeedback.current
     val now by rememberUpdatedState(act)
     pointerInput(Unit) {
@@ -120,6 +122,7 @@ private fun Modifier.held(act: () -> Unit) = composed {
                     }
                 }
             } catch (_: PointerEventTimeoutCancellationException) {
+                if (claim.taken) return@awaitEachGesture
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 now()
                 do { val event = awaitPointerEvent(PointerEventPass.Initial); event.changes.forEach { it.consume() } } while (event.changes.any { it.pressed })
@@ -129,7 +132,7 @@ private fun Modifier.held(act: () -> Unit) = composed {
 }
 
 /** What it is called, for the sheet and for a screen reader. */
-fun nameOf(widget: Widget, answer: KeptAnswer?): String = widget.app?.name ?: widget.thing?.name ?: answer?.title ?: widget.answer?.question ?: "Pi's answer"
+fun nameOf(widget: Widget, answer: KeptAnswer?): String = widget.app?.name ?: widget.thing?.name ?: widget.tile?.name ?: answer?.title ?: widget.answer?.question ?: "Pi's answer"
 
 /** Two small ones that follow each other share a row. */
 fun rowsOf(list: List<Widget>, across: Boolean): List<List<Widget>> {
@@ -139,7 +142,7 @@ fun rowsOf(list: List<Widget>, across: Boolean): List<List<Widget>> {
 }
 
 @Composable
-fun ColumnScope.WidgetBoard(list: List<Widget>, answers: Map<String, KeptAnswer>, house: HouseNow, time: Long, clock: (Long) -> String, act: WidgetActions, houseAct: HouseActions, /** Draws another app's widget. */ app: @Composable (Widget, Modifier) -> Unit, isGone: (Widget) -> Boolean) {
+fun ColumnScope.WidgetBoard(list: List<Widget>, answers: Map<String, KeptAnswer>, house: HouseNow, time: Long, clock: (Long) -> String, act: WidgetActions, houseAct: HouseActions, /** Draws another app's widget. */ app: @Composable (Widget, Modifier) -> Unit, isGone: (Widget) -> Boolean, /** Draws a tile. */ tile: @Composable (Widget, Modifier) -> Unit = { _, _ -> }) {
     val across = LocalDensity.current.fontScale <= 1.4f
     rowsOf(list, across).forEach { row ->
         key(row[0].key) {
@@ -147,10 +150,12 @@ fun ColumnScope.WidgetBoard(list: List<Widget>, answers: Map<String, KeptAnswer>
                 row.forEach { widget ->
                     key(widget.key) {
                         val name = nameOf(widget, answers[widget.key])
-                        Box(Modifier.weight(1f).then(if (across && widget.size == Size.Small) Modifier.fillMaxHeight() else Modifier).held { act.hold(widget) }.semantics { contentDescription = "Widget: $name"; customActions = listOf(CustomAccessibilityAction("Change this widget") { act.hold(widget); true }) }) {
+                        val claim = remember { Claim() }
+                        Box(Modifier.weight(1f).then(if (across && widget.size == Size.Small) Modifier.fillMaxHeight() else Modifier).held(claim) { act.hold(widget) }.then(if (widget.tile != null) Modifier else Modifier.semantics { contentDescription = "Widget: $name"; customActions = listOf(CustomAccessibilityAction("Change this widget") { act.hold(widget); true }) })) {
                             when {
                                 widget.app != null && isGone(widget) -> GonePlace("${widget.app.name} is no longer on this phone.", { act.choose(widget) }, { act.remove(widget) })
                                 widget.app != null -> app(widget, Modifier.fillMaxWidth().height(if (widget.size == Size.Large) 360.dp else 170.dp).clip(RoundedCornerShape(28.dp)))
+                                widget.tile != null -> CompositionLocalProvider(LocalClaim provides claim) { tile(widget, if (across && widget.size == Size.Small) Modifier.fillMaxHeight() else Modifier) }
                                 widget.thing != null -> ThingWidget(widget, widget.thing, house, clock, act, houseAct)
                                 else -> AnswerWidget(widget, answers[widget.key], name, time, act)
                             }
@@ -289,7 +294,7 @@ private fun AnswerWidget(widget: Widget, answer: KeptAnswer?, title: String, tim
             }
         }
         // A row of two can't hold a block, so the small one keeps to words.
-        val shown = when (widget.size) { Size.Small -> emptyList(); Size.Wide -> if (words.isEmpty()) blocks.take(1) else emptyList(); Size.Large -> blocks }
+        val shown = when (widget.size) { Size.Small -> emptyList(); Size.Wide -> if (words.isEmpty()) blocks.take(1) else emptyList(); Size.Large, Size.Page -> blocks }
         shown.forEachIndexed { i, block -> key(i) { AnswerBlock(block, sets[i] ?: BlockState(), BlockActions({ sets[i] = it }, act.say, text = act.text)) } }
         if (words.isNotEmpty()) { if (widget.size == Size.Large) Answer(words) else Text(plain(words), style = Type.body, maxLines = if (LocalDensity.current.fontScale > 1.4f) Int.MAX_VALUE else if (widget.size == Size.Small) 5 else 4, overflow = TextOverflow.Ellipsis) }
         else if (shown.isEmpty() && blocks.isNotEmpty()) Text(blocks.mapNotNull { shapeOf(it)?.name }.distinct().joinToString(", ").ifEmpty { "Make it larger to see it." }, style = Type.body)
@@ -313,15 +318,18 @@ internal fun <T> Picks(label: String, all: List<Pair<T, String>>, chosen: T, cho
     }
 }
 internal val SIZES = listOf(Size.Small to "Small", Size.Wide to "Wide", Size.Large to "Large")
+internal val TILE_SIZES = SIZES + (Size.Page to "Own page")
 
 @Immutable
-class ChangeActions(val size: (Size) -> Unit = {}, val move: (Int) -> Unit = {}, val remove: () -> Unit = {}, /** Null when there is nothing to work out again. */ val again: (() -> Unit)? = null, val setUp: (() -> Unit)? = null)
+class ChangeActions(val size: (Size) -> Unit = {}, /** It can have a page of its own. */ val page: Boolean = false, val move: (Int) -> Unit = {}, val remove: () -> Unit = {}, /** Null when there is nothing to work out again. */ val again: (() -> Unit)? = null, val setUp: (() -> Unit)? = null, /** For a tile. */ val ask: (() -> Unit)? = null, val versions: (() -> Unit)? = null)
 
 @Composable
 fun ChangeList(name: String, size: Size, first: Boolean, last: Boolean, act: ChangeActions) = Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
     Text(name, style = Type.heading, modifier = Modifier.padding(bottom = 14.dp).semantics { heading() })
-    Picks("Size", SIZES, size, act.size)
+    Picks("Size", if (act.page) TILE_SIZES else SIZES, size, act.size)
     Column(Modifier.padding(top = 8.dp)) {
+        act.ask?.let { TapRow("Change it by asking", it) }
+        act.versions?.let { TapRow("Earlier versions", it) }
         act.again?.let { TapRow("Look again now", it, end = null) }
         act.setUp?.let { TapRow("Its own settings", it) }
         if (!first) TapRow("Move up", { act.move(-1) }, end = { Glyph(Paths.up, 20.dp, Pi.colors.soft) })
