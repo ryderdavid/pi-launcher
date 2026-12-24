@@ -21,6 +21,6 @@ One page, replaced each time. The brief is `docs/BUILD.md`.
 - **The installed service started empty at 1.0.1**, with only the morning brief at 07:00. What the build left in it is kept in `backups/while-building` in its data folder.
 - **Spent on model calls:** about $3 of $25, plus about $0.12 for each real morning brief.
 - **1.2.0 adds connections** (24 December): MCP servers and APIs are added from the phone under Tools, with keys kept on the Mac. Pi and tiles can use them, and Pi can read the owner's standing scripts in a conversation. Signing in to servers in the browser was left out.
-- **1.1.0 is installed on the owner's Fold and as the service on the Mac** (23 December, at his request). His home app there is still another one. `dist/pi-launcher-1.1.0.apk` is the latest build.
+- **1.2.0 is installed on the owner's Fold and as the service on the Mac** (24 December, at his request). His home app there is still another one. `dist/pi-launcher-1.2.0.apk` is the latest build.
 - **1.1.0 adds tiles** (23 December): made and changed by asking, with typing, sliders, movement, music, notifications and chats. They remember what is put into them, and one can have a page of its own. The owner can add standing scripts with `pi-launcher scripts add`.
 - **Next:** the owner's own list: install on the Fold, then the first real mail, event, highlight and lamp. Beads with the label `owner`.
