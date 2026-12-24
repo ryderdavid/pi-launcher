@@ -13,14 +13,14 @@ About five minutes. The service on your Mac already runs. Everything here can be
 1. On the Mac, send the file to the phone. Tailscale is on both already:
 
    ```bash
-   tailscale file cp ~/Code/pi-launcher/dist/pi-launcher-1.0.2.apk <your phone's name in Tailscale>:
+   tailscale file cp ~/Code/pi-launcher/dist/pi-launcher-1.1.0.apk <your phone's name in Tailscale>:
    ```
 
    Or plug the phone in and use `adb -s <serial> install -r` with the same file.
 2. On the phone, open the file from the notification. Android asks once whether this source may install apps. Say yes, then Install. Google Play Protect may ask whether to **send the app to Google for a security check**, because it doesn't know it. That is your choice: the file holds no passwords or keys to your accounts, only this app's settings for notifications. It asked on the A35, and nothing was chosen there for you.
 3. Press the Home button and choose **Pi**, then **Always**.
 
-To be sure it is the right file, `shasum -a 256` on it must say `c693ab84a3baef400598932414831e4e2f81cec80d08fa424a6771654fcdc812`.
+To be sure it is the right file, `shasum -a 256` on it must say `8abe5ac84f7ee84bba5f64561c9441a23ef068bc4eb9a5f2ee6d6f4aad19cddd`.
 
 It works as a home screen from here on, with nothing connected.
 
