@@ -27,6 +27,8 @@ Claude Sonnet 5.6, low thinking, 23 December 2026, on the emulator with his real
 
 The first answer had every fact right and looked like a dashboard, 1,097 dp tall on a page of 708. The design came with the second round, from clear words about what to look at first. The guide now says more about how to use a page. The page was kept, opened from the row, tapped and swiped by touch.
 
+The owner's phone is a foldable, whose outer screen shows 495 dp of a page. A last round made a second layout for that, chosen by `tileHeight`: 2 drafts, 135 seconds, $0.37. Seen on the emulator in both shapes of that phone.
+
 Not seen: the page while the real telescope works, only with invented data in the same form; and the source that needs the owner's key.
 
 ## Risks

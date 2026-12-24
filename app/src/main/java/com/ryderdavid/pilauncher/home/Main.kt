@@ -151,7 +151,8 @@ fun TileSide(key: String, act: MainActions, strip: @Composable (Modifier) -> Uni
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).verticalScroll(scroll)) { content(room) }
         }
         strip(Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
-        if (!WindowInsets.isImeVisible) SearchBar(act, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp))
+        // On the open phone the other page has the bar.
+        if (tabs && !WindowInsets.isImeVisible) SearchBar(act, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp))
     }
 }
 

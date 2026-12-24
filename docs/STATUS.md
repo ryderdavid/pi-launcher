@@ -20,4 +20,5 @@ One page, replaced each time. The brief is `docs/BUILD.md`.
 - **The installed service has one fix since 1.0.2** (23 December): Pi can carry on after an approval or a pause. Claude had refused its own earlier thinking, because the time stood in the fixed instructions.
 - **The installed service started empty at 1.0.1**, with only the morning brief at 07:00. What the build left in it is kept in `backups/while-building` in its data folder.
 - **Spent on model calls:** about $3 of $25, plus about $0.12 for each real morning brief.
+- **1.1.0 adds tiles** (23 December): made and changed by asking, with typing, sliders, movement, music, notifications and chats. They remember what is put into them, and one can have a page of its own. The owner can add standing scripts with `pi-launcher scripts add`.
 - **Next:** the owner's own list: install on the Fold, then the first real mail, event, highlight and lamp. Beads with the label `owner`.
