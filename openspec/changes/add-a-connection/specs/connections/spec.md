@@ -25,6 +25,10 @@ The owner SHALL be able to add an MCP server or an API from the phone, and SHALL
 - **WHEN** nothing answers at the address
 - **THEN** the page says so, keeps what was typed, and offers to save it anyway
 
+#### Scenario: Server that wants a sign-in
+- **WHEN** a server can only be used after a sign-in in the browser
+- **THEN** the page says that Pi can't do that yet, and still takes a key
+
 #### Scenario: Plain http outside
 - **WHEN** the address is plain http and outside the home network and Tailscale
 - **THEN** it isn't added, and the page says why
@@ -43,17 +47,6 @@ A key SHALL be kept only on the Mac and SHALL be sent only to the address it was
 #### Scenario: Redirect to another host
 - **WHEN** a connection answers with a redirect to another host
 - **THEN** it isn't followed, and the key isn't sent there
-
-### Requirement: Sign-in in the browser
-The owner SHALL be able to connect an MCP server that needs a sign-in. The service SHALL renew it by itself.
-
-#### Scenario: Sign in
-- **WHEN** a server asks for a sign-in
-- **THEN** the phone's browser opens its page, and afterwards the app shows the server's tools
-
-#### Scenario: Sign-in that ran out
-- **WHEN** a sign-in can't be renewed
-- **THEN** the connection is named under Engine, with one button to sign in again
 
 ### Requirement: Pi uses an API within its ticks
 Pi SHALL be able to read from an API that the owner ticked for its role. What changes something SHALL be proposed first.

@@ -28,8 +28,8 @@ It can go as a bearer, in a header, in the address or in the body. The Mac tries
 
 No fingerprint for adding: a new connection does nothing until its tools are ticked, and what changes something still asks.
 
-### C4. Sign-in in the browser
-For MCP servers that ask for it: OAuth with PKCE as the MCP specification describes, with the service registering itself where the server allows that. The browser on the phone opens the sign-in page and comes back to the app, which hands the code to the Mac. Tokens are kept and renewed there. When renewing fails, Engine says so with one button.
+### C4. Sign-in in the browser: left out
+The owner decided on 24 December 2026 to skip it. A server that asks for it is recognised, and the page says that Pi can't sign in yet and still takes a key. If it is wanted later: OAuth with PKCE as the MCP specification describes, with tokens kept and renewed on the Mac.
 
 ### C5. What Pi can do with an API
 `read_api` reads, `api.call` changes. GET reads. POST reads only when the owner said so for this connection. Everything else is proposed and asks, like `tool.use`, and says "can't tell" when the line drops partway. Pi gives a path and values; the address and key are added by the service, so Pi can't aim it anywhere else.
@@ -65,7 +65,6 @@ A letter was lost while typing where the address field turned from one line into
 
 ## Risks
 
-- Sign-in differs from server to server. It is tried with two real ones the owner uses, and the page says plainly when a server can't be connected.
 - The owner can be wrong about an unmarked tool. Its name and description stand next to the choice, and Remove or Off ends it.
 - A server decides itself which of its tools "only read". A wrong mark could change something without a question. That is so today; the page shows the mark next to each tool before it is ticked.
 - A key typed on the phone passes through its keyboard. The Mac command stays as the other way.

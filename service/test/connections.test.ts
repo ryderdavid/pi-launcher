@@ -146,6 +146,15 @@ describe("connections", () => {
     assert.equal((await phone.raw("POST", "/v1/connections/look", { url: "fish" })).body.message, "That isn't a whole address. It starts with https://");
   });
 
+  test("Server that wants a sign-in", async () => {
+    pond.answer = (_came, response) => (response.writeHead(401, { "www-authenticate": 'Bearer resource_metadata="https://a.test/.well-known/oauth-protected-resource"' }).end(), true);
+    assert.equal((await look({ url: pond.url })).kind, "signin");
+    // With a key it is like any other.
+    assert.equal((await look({ url: pond.url, key: KEY })).kind, "refused");
+    pond.answer = undefined;
+    assert.equal((await look({ url: pond.url, key: KEY, place: HEADER })).kind, "api");
+  });
+
   test("Plain http outside", async () => {
     for (const url of ["http://api.example.com/v1", "http://8.8.8.8/x", "ftp://a.test", "https://me:pw@a.test"]) for (const path of ["look", "try"]) assert.equal((await phone.raw("POST", `/v1/connections/${path}`, { url, key: KEY })).status, 400, url);
     const { body } = await phone.raw("POST", "/v1/connections", { name: "Out", kind: "api", url: "http://api.example.com" });

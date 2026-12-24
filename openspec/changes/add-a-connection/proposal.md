@@ -8,7 +8,6 @@ The owner asked on 23 December 2026 whether MCP servers and APIs can be added. T
 
 - A page in the app, under Tools, to add, test, change and remove a connection: an MCP server or an API. The owner pastes an address, and the Mac finds out what it is.
 - Keys are typed on the phone or on the Mac, and kept only on the Mac.
-- Servers that need a sign-in in the browser can be connected.
 - Tiles can read from a connection, with the key staying on the Mac.
 - Pi can use APIs and the owner's standing scripts in a conversation, by the same ticks as everything else.
 
@@ -30,4 +29,4 @@ The owner asked on 23 December 2026 whether MCP servers and APIs can be added. T
 
 **What a model gets to see:** what a ticked connection answers, when Pi uses it or makes a tile about it. Never a key.
 
-**Out of scope:** MCP servers that run as a program on the Mac, a catalogue of servers, changing something through a connection by tapping a tile, prompts and resources of MCP servers, webhooks, and sharing connections with Pi Studio.
+**Out of scope:** signing in to servers in the browser (the owner skipped it on 24 December 2026), MCP servers that run as a program on the Mac, a catalogue of servers, changing something through a connection by tapping a tile, prompts and resources of MCP servers, webhooks, and sharing connections with Pi Studio.
