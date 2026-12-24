@@ -1,0 +1,49 @@
+# Design: Add a connection
+
+## Context
+
+- `connections.json` may hold `servers` (name, address, name of a key). They are read once at the start (`service.ts`). `Connected` lists their tools, gives Pi none until the owner ticks it, holds back one that changed, and has every tool that isn't marked as reading go through `tool.use`, which asks.
+- `Mcp` sends a key only as `Authorization: Bearer`. Astrospheric's MCP server (looked at on 23 December 2026) answers without a key and wants it in a header called `APIKey`. Its API wants it inside the body, and reads with POST.
+- `pi-launcher key` only knows the built-in services.
+- `Scripts` has standing ones with a sentence about each. Only tiles read them.
+- Roles, ticks and undo are in `Access` and `Changes`, and a connected server already is a row on Tools.
+
+## Decisions
+
+### C1. One list
+A table `connections`: name, kind (`mcp` or `api`), address, about, how the key goes along, and for an API how it is tested and whether its POST only reads. Servers from `connections.json` still work and are shown as set up on the Mac. A change counts at once, without a restart, because `Connected` gets its servers from the list instead of a fixed map.
+
+### C2. Paste an address
+The Mac says hello to it as to an MCP server. If it answers as one, the page shows its name and tools. If not, it is an API, and the owner says in a sentence what it is for. Nothing is saved before the test has shown something, unless the owner saves it anyway because it is off at the moment.
+
+### C3. Keys go to the Mac and stay there
+The phone sends a key once, over its private line, and keeps no copy. It goes into the keys file under the connection's own name. No route gives it back, no log or model sees it, and a Pi process doesn't get it. It is sent only to the address it was given for: another host, or a redirect, never gets it. A changed address asks for the key again.
+
+It can go as a bearer, in a header, in the address or in the body. The Mac tries the usual one first, and the page offers the others when it is refused.
+
+`https` anywhere, plain `http` only inside the home network or Tailscale.
+
+No fingerprint for adding: a new connection does nothing until its tools are ticked, and what changes something still asks.
+
+### C4. Sign-in in the browser
+For MCP servers that ask for it: OAuth with PKCE as the MCP specification describes, with the service registering itself where the server allows that. The browser on the phone opens the sign-in page and comes back to the app, which hands the code to the Mac. Tokens are kept and renewed there. When renewing fails, Engine says so with one button.
+
+### C5. What Pi can do with an API
+`read_api` reads, `api.call` changes. GET reads. POST reads only when the owner said so for this connection. Everything else is proposed and asks, like `tool.use`, and says "can't tell" when the line drops partway. Pi gives a path and values; the address and key are added by the service, so Pi can't aim it anywhere else.
+
+### C6. Standing scripts in a conversation
+`read_feed` gives Pi what a standing script last printed, running it first when it is due. Pictures are left out. They are one row on Tools, "From your Mac", and off for each role until ticked. Scout can't have them, like other things of the owner's own.
+
+### C7. Tiles read through the Mac
+`source x = pi.from("Name", "path or tool", {values}) every 1h json`. The service does the asking, keeps the last answer with its time, and asks again only while a tile is looked at. Only reading is possible, and only MCP tools the owner ticked. With the Mac away the tile shows what it had, with its age.
+
+What a connection answers counts as somebody else's words, as with chats: a new script after it waits for one tap, and a tile that would send it on to another server asks once.
+
+### C8. Removing
+Its ticks, answers and tiles' access end at once. Undo brings it back for as long as undo is offered, and after that the key is deleted. A tile that read from it says that it isn't connected.
+
+## Risks
+
+- Sign-in differs from server to server. It is tried with two real ones the owner uses, and the page says plainly when a server can't be connected.
+- A server decides itself which of its tools "only read". A wrong mark could change something without a question. That is so today; the page shows the mark next to each tool before it is ticked.
+- A key typed on the phone passes through its keyboard. The Mac command stays as the other way.
