@@ -617,7 +617,8 @@ class TilesTest {
     // ---- What the owner puts in ----
 
     private fun packing(v: Int, more: String = "") = "state items = [] persist\nstate open = false\nsays: \"Packing\"\nColumn { Text { text: \"v$v has \${len(items)}\" }\nfor i in items { Text { text: \"\${i.name}$more\" } }\nInput { placeholder: \"Add\"; clear: true; onSubmit: { items = items + [{name: value}]; open = true } } }"
-    private fun put(words: String) { rule.onAllNodes(hasSetTextAction()).onFirst().performScrollTo().performTextInput(words); rule.waitForIdle(); rule.onAllNodes(hasContentDescription("Send")).onFirst().performClick()
+    private fun put(words: String) { until("the field") { rule.waitForIdle(); rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(hasSetTextAction()).onFirst().performScrollTo().performTextInput(words); rule.waitForIdle(); rule.onAllNodes(hasContentDescription("Send")).onFirst().performClick()
         until("$words in the list") { rule.waitForIdle(); rule.onAllNodes(hasText(words) and hasSetTextAction().not()).fetchSemanticsNodes().isNotEmpty() } }
     /** The tiles as a new start of the app finds them. */
     private fun again() = com.ryderdavid.pilauncher.tiles.Tiles(app, java.io.File(app.noBackupFilesDir, "tiles"), app.parts.tiles.feeds)

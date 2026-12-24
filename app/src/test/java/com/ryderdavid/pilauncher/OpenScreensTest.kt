@@ -213,7 +213,8 @@ class OpenScreensTest {
         mac.put(offer())
         start(open = true)
         until("the day") { rule.onAllNodesWithContentDescription("Dentist, 10", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithContentDescription("Offered: Dentist moved", substring = true).assertExists()
+        // The offer comes on a line of its own, so it can be later than the day.
+        until("the offer in it") { rule.onAllNodesWithContentDescription("Offered: Dentist moved", substring = true).fetchSemanticsNodes().isNotEmpty() }
         see("Drag an offer here")
         drag("Move the dentist", 420f, letGo = false)
         rule.waitForIdle()
