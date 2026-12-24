@@ -18,4 +18,4 @@ Order between groups is on the Beads board. Approved by the owner on 23 December
 
 - [x] 3.1 The check and the guide. Tests: Trying sets nothing off, A still picture of a moving tile, every example compiles and every new part is named.
 - [x] 3.2 Somebody else's words. Tests: Messages, then a script; Messages into an address.
-- [ ] 3.3 With a real model, on the emulator and the A35: one request for each new part, on different subjects, asked as a person would. Record drafts, time and cost in `design.md`, and correct the guide.
+- [x] 3.3 With a real model, on the emulator: one request for each new part, on different subjects, asked as a person would. Record drafts, time and cost in `design.md`, and correct the guide. The owner decided on 23 December 2026 to skip the A35 here, so it was seen on the emulator only.

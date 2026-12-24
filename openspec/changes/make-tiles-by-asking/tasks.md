@@ -18,7 +18,7 @@ Order between groups is on the Beads board. Approved by the owner on 23 December
 ## 3. The check
 
 - [x] 3.1 Compile, try the odd states, note what looks wrong, and draw the pictures with real data on a hidden display. Tests: each kind of error and note from D5, What the picture shows, The owner wants it small, a display without a size is never made.
-- [ ] 3.2 Drafts to the phone and answers back. Tests: Answer for an older draft, Phone away. See it work on the A35 with the app closed.
+- [x] 3.2 Drafts to the phone and answers back. Tests: Answer for an older draft, Phone away. See it work with the app closed. The owner decided on 23 December 2026 to skip the A35 here, so it was seen on the emulator only.
 
 ## 4. Making one
 
@@ -29,7 +29,7 @@ Order between groups is on the Beads board. Approved by the owner on 23 December
 
 ## 5. The trial
 
-- [ ] 5.1 Make and change the sky tile by asking, on the emulator and the A35, with a real model. Correct the guide from the errors that came up.
+- [x] 5.1 Make and change the sky tile by asking, on the emulator, with a real model. Correct the guide from the errors that came up. The owner decided on 23 December 2026 to skip the A35 here, so it was seen on the emulator only.
 - [ ] 5.2 Ten things the owner really wants, with two or three models. Check: a table of what worked, drafts, time and cost in `design.md`. Requests and pictures stay outside the repository.
 - [ ] 5.3 The owner says which they would keep.
 

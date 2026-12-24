@@ -86,7 +86,7 @@ Claude Sonnet 5.6, low thinking, 23 December 2026, on the emulator with an inven
 | Last message of each person, with an answer | chats | 2 | 23 | $0.07 |
 | The same, asked on the phone's own page | chats | not noted | under 45 | $0.06 |
 
-The last one was kept and used by touch: the chat app got the answer, and the strip said what went to whom. Not seen yet: the same on the A35, which is locked.
+The last one was kept and used by touch: the chat app got the answer, and the strip said what went to whom. Not seen on a real phone: the owner decided to skip the A35 for this. A Samsung can hold back an app in the background more than the emulator does.
 
 What it showed:
 
