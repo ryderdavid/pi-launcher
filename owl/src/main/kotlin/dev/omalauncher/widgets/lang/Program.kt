@@ -229,7 +229,7 @@ sealed interface Global {
     ) : Global
 }
 
-enum class SourceKind { WEB, CLOCK, SKY, HOUSE, SCRIPT }
+enum class SourceKind { WEB, CLOCK, SKY, HOUSE, SCRIPT, MEDIA, NOTES, CHATS }
 
 class Program(
     val name: String,
@@ -244,6 +244,8 @@ class Program(
     val root: List<WNode>,
     val onTap: Action?,
     val nodeCount: Int,
+    /** Servers that would get text from the owner's chats or notifications. */
+    val leaks: List<String> = emptyList(),
 ) {
     val sources get() = globals.filterIsInstance<Global.Source>()
 }

@@ -75,7 +75,7 @@ internal val SIZES = setOf("small", "wide", "large")
 /** Set by where the tile stands. */
 internal val PLACE = setOf("tileWidth", "tileHeight", "tileSize")
 
-internal val PI_SOURCES = setOf("sky", "house", "script")
+internal val PI_SOURCES = setOf("sky", "house", "script", "media", "notifications", "chats")
 
 internal val TAP_PARAMS = listOf("x", "y")
 
@@ -90,6 +90,10 @@ internal class Deed(
 
 internal val HOUSE_WORDS = setOf("toggle", "on", "off", "dim", "heat", "open", "close", "run")
 
+internal val MEDIA_WORDS = setOf("toggle", "play", "pause", "next", "previous", "seek", "speed", "open")
+
+internal val NOTE_WORDS = setOf("open", "dismiss", "press")
+
 internal val DEEDS =
     mapOf(
         "open" to Deed(1..1, "open(\"Spotify\") opens an app, by its name or package"),
@@ -98,6 +102,9 @@ internal val DEEDS =
         "house" to Deed(1..3, "house(\"light.kitchen\"), house(\"light.kitchen\", \"off\") or house(\"light.kitchen\", \"dim\", 40)"),
         "job" to Deed(1..1, "job(\"Morning brief\") runs one of Pi's jobs"),
         "ask" to Deed(1..1, "ask(\"What's on tonight?\") asks Pi"),
+        "media" to Deed(1..2, "media(\"toggle\"), and also play, pause, next, previous, open, media(\"seek\", 90) or media(\"speed\", 1.5)"),
+        "notification" to Deed(2..3, "notification(\"open\", n.key), notification(\"dismiss\", n.key) or notification(\"press\", n.key, 0) for its first button"),
+        "reply" to Deed(2..2, "reply(chat.id, value) sends an answer in the chat's own app"),
         "refresh" to Deed(0..0, "refresh() reads every source again"),
     )
 

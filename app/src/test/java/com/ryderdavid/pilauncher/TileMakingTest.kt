@@ -118,6 +118,19 @@ class TileMakingTest {
         check("Canvas { height: 60; for i in range(60) { for j in range(60) { circle(i * 4 + sin(time + j), j, 1) } } }").has("This drawing moves", "steps for each frame")
     }
 
+    @Test fun `Trying sets nothing off`() {
+        val hands = FakeHands(); val player = parts.around.player as FakePlayer
+        player.now.value = com.ryderdavid.pilauncher.shade.Playing(true, "Night Drive", null, null, "Tunes", "p", null, 1.0, 2.0, true, 1.0)
+        org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.NotificationManager::class.java)).setNotificationListenerAccessGranted(parts.shade.component, true)
+        val raw = com.ryderdavid.pilauncher.shade.RawNotification("p", 0, "k", "Chat", "s", "Mom", "Dinner at 7?", null, false, System.currentTimeMillis(), listOf(com.ryderdavid.pilauncher.shade.RawLine("Dinner at 7?", System.currentTimeMillis(), "Mom", false)), false)
+        parts.shade.connected(hands, listOf(com.ryderdavid.pilauncher.shade.Note("k", "p", "Chat", "Mom", "Dinner at 7?", 1, canReply = true, raw = raw)))
+        val seen = check("source c = pi.chats\nsource m = pi.media\nsource n = pi.notifications\nonTap: media(\"toggle\")\nColumn { Text { text: \"\${c.chats[0].text} \${m.title} \${len(n.items)}\" }\nInput { placeholder: \"Answer\"; onSubmit: reply(c.chats[0].id, value) }\nButton { text: \"Clear\"; onTap: notification(\"dismiss\", n.items[0].key) } }")
+        assertEquals(emptyList<String>(), seen.errors + seen.notes)
+        assertTrue(seen.samples.getValue("c"), "Dinner at 7?" in seen.samples.getValue("c"))
+        assertTrue(hands.did.isEmpty() && player.did.isEmpty())
+        assertEquals("nothing is written down for a draft", 0, com.ryderdavid.pilauncher.shade.MessageStore(app).count())
+    }
+
     @Test fun `only wrong with nothing yet`() {
         web.pages["https://a.test"] = { "fine" }
         val seen = check("source n = http(\"https://a.test\")\nText { text: n.there ? n.data : \"wait\"; fontSize: n.there ? 15 : 8 }")

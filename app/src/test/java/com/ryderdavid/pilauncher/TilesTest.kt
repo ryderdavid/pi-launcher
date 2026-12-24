@@ -345,6 +345,14 @@ class TilesTest {
         assertEquals("empty once the tile says so", "", now()[SemanticsProperties.EditableText].text)
     }
 
+    @Test fun `quick taps are done in their order`() {
+        val did = CopyOnWriteArrayList<String>()
+        rule.setContent { InFrame(Frame("cover", 296, 600, false, 1f)) { Host(still("state n = 0\nColumn { Button { text: \"more\"; onTap: { n = n + 1; ask(n) } } }"), Size.Large) { acts -> val slow = did.isEmpty(); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Thread.sleep(if (slow) 120 else 1) }; acts.forEach { did += it.args[0].toString() }; true } } }
+        see("more"); repeat(5) { rule.onAllNodesWithText("more").onFirst().performClick() }
+        until("all five") { rule.waitForIdle(); did.size == 5 }
+        assertEquals(listOf("1", "2", "3", "4", "5"), did.toList())
+    }
+
     @Test fun `words that couldn't be sent stay in the field`() {
         rule.setContent { InFrame(Frame("cover", 296, 600, false, 1f)) { Host(still("state w = \"\"\nInput { text: w; clear: true; onChange: w = value; onSubmit: { ask(value); w = \"\" } }"), Size.Large) { false } } }
         until("the field") { rule.waitForIdle(); rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
@@ -366,7 +374,7 @@ class TilesTest {
     }
 
     /** Lets frames pass by hand, because something that moves is never idle. */
-    private fun frames(ms: Int) = repeat(ms / 16) { rule.mainClock.advanceTimeByFrame(); shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(3) }
+    private fun frames(ms: Int) = repeat(ms / 16) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); rule.mainClock.advanceTimeByFrame(); shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(3) }
     private class Counted(val live: LiveTile) { val moments = CopyOnWriteArrayList<Double>() }
     private var motion by mutableStateOf(true)
     /** A tile that may move or not, and the moments its drawing was worked out for. */

@@ -10,13 +10,14 @@ const Lines = z.array(z.string().max(4000)).max(60);
 export const CheckedInput = z.object({
   errors: Lines.default([]), notes: Lines.default([]), samples: z.record(z.string().max(200), z.string().max(8000)).default({}),
   /** A PNG in base64. */ picture: z.base64().max(6_000_000).nullish(), /** In dp. */ height: z.number().nullish(),
+  /** It wasn't tried: these would get text from the owner's chats or notifications. */ servers: z.array(z.string().max(300)).max(20).default([]),
 });
 /** What the phone found. The picture is apart from the words. */
-export type Checked = { errors: string[]; notes: string[]; samples: Record<string, string>; height: number | null; picture: Buffer | null };
-export type DraftInput = { making: string; /** The phone the owner asked on. Null for any. */ phone: string | null; size: string; text: string; scripts: Record<string, ScriptSaid>; /** What Pi says about it. */ line?: string; /** Its scripts, as they were handed in. */ inputs?: string };
-type Row = { id: string; making: string; n: number; phone: string | null; size: string; text: string; scripts: string; asked_at: number; checked_at: number | null; result: string | null; picture: Buffer | null };
+export type Checked = { errors: string[]; notes: string[]; samples: Record<string, string>; height: number | null; picture: Buffer | null; servers: string[] };
+export type DraftInput = { making: string; /** The phone the owner asked on. Null for any. */ phone: string | null; size: string; text: string; scripts: Record<string, ScriptSaid>; /** What Pi says about it. */ line?: string; /** Its scripts, as they were handed in. */ inputs?: string; /** Who may get text from chats and notifications. */ servers?: string[] };
+type Row = { id: string; making: string; n: number; phone: string | null; size: string; text: string; scripts: string; servers: string; asked_at: number; checked_at: number | null; result: string | null; picture: Buffer | null };
 /** What the phone gets to try. */
-export type DraftView = { id: string; size: string; text: string; scripts: Record<string, ScriptSaid> };
+export type DraftView = { id: string; size: string; text: string; scripts: Record<string, ScriptSaid>; servers: string[] };
 
 const PATIENCE = 60_000;
 
@@ -48,7 +49,7 @@ export class Checks {
       const last = db.get<{ n: number }>("SELECT max(n) AS n FROM drafts WHERE making=?", input.making)?.n ?? 0;
       // Pictures are large, and only the latest is ever looked at.
       db.run("UPDATE drafts SET picture=NULL WHERE making=?", input.making);
-      db.insert("drafts", { id, making: input.making, n: last + 1, phone: input.phone, size: input.size, text: input.text, scripts: JSON.stringify(input.scripts), line: input.line, inputs: input.inputs, asked_at: now() });
+      db.insert("drafts", { id, making: input.making, n: last + 1, phone: input.phone, size: input.size, text: input.text, scripts: JSON.stringify(input.scripts), line: input.line, inputs: input.inputs, servers: JSON.stringify(input.servers ?? []), asked_at: now() });
     });
     this.#waiting.add(id);
     const answered = new Promise<void>((done) => {
@@ -72,7 +73,7 @@ export class Checks {
   /** What this phone should try now. */
   outstanding(phone: string | null): DraftView[] {
     return this.#core.db.all<Row>("SELECT * FROM drafts d WHERE checked_at IS NULL AND (phone IS NULL OR phone=?1 OR ?1 IS NULL) AND n=(SELECT max(n) FROM drafts WHERE making=d.making) ORDER BY asked_at, rowid", phone)
-      .map(({ id, size, text, scripts }) => ({ id, size, text, scripts: JSON.parse(scripts) }));
+      .map(({ id, size, text, scripts, servers }) => ({ id, size, text, scripts: JSON.parse(scripts), servers: JSON.parse(servers) }));
   }
   /** Calls `tell` once when a draft for this phone comes, unless the signal ends first. */
   onDraft(phone: string | null, signal: AbortSignal, tell: () => void): void {
@@ -116,7 +117,7 @@ export class Checks {
   }
   result(id: string): Checked | null {
     const row = this.#core.db.get<Row>("SELECT * FROM drafts WHERE id=?", id);
-    return row?.result ? { ...JSON.parse(row.result), picture: row.picture ? Buffer.from(row.picture) : null } : null;
+    return row?.result ? { servers: [], ...JSON.parse(row.result), picture: row.picture ? Buffer.from(row.picture) : null } : null;
   }
   /** Nobody wants what this work made any more. */
   drop(making: string): void {

@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Changes, ChangeView } from "./changes.ts";
 import type { Checked, Checks } from "./checks.ts";
 import type { Core } from "./core.ts";
-import { changeTile, makeTile, tileBack, tileCarryOn, tileDifferent, tileNoScript } from "./prompts.ts";
+import { changeTile, makeTile, tileBack, tileCarryOn, tileDifferent, tileNoScript, tileNoServer } from "./prompts.ts";
 import type { Runs } from "./runs.ts";
 import { ScriptInput, type Scripts, type ScriptSaid } from "./scripts.ts";
 import type { House } from "./sources/house.ts";
@@ -33,20 +33,20 @@ export const TILE_HELP = { name: "tile_help", description: "Read one page about 
 const guide = (page: string): string => readFileSync(new URL(`../guide/${page}.md`, import.meta.url), "utf8");
 
 type Status = "working" | "waiting" | "script" | "ready" | "stuck" | "kept" | "dropped";
-type Pending = { text: string; line: string; size: string; scripts: ScriptInput[]; /** Those the owner has to see. */ show: string[] };
+type Pending = { text: string; line: string; size: string; scripts: ScriptInput[]; /** Those the owner has to see. */ show: string[]; /** Who would get text from the owner's chats or notifications. */ servers?: string[] };
 type Row = {
   id: string; phone: string | null; words: string; size: string; tile_id: string | null; status: Status; run_id: string | null; tries: number;
   /** Text from the open web was read. It stays read. */ web: number; allowed: string; pending: string | null; said: string | null; /** The draft whose picture the run starts with. */ shown: string | null; created_at: number; updated_at: number;
 };
 type DraftRow = { id: string; n: number; size: string; text: string; scripts: string; line: string; inputs: string; asked_at: number; checked_at: number | null; result: string | null };
-type VersionRow = { tile_id: string; n: number; name: string; size: string; text: string; scripts: string; words: string; line: string | null; web: number; at: number };
+type VersionRow = { tile_id: string; n: number; name: string; size: string; text: string; scripts: string; words: string; line: string | null; web: number; servers: string; at: number };
 type TileRow = { id: string; name: string; size: string; version: number; created_at: number; removed_at: number | null };
 
 export type MakingView = {
   id: string; words: string; size: string; tile: string | null; status: Status; /** What is going on while Pi works. */ step: "writing" | "trying" | "looking"; tries: number; said: string | null; line: string | null;
   /** The last one that worked. */ draft: { id: string; name: string; size: string; text: string; line: string; scripts: Record<string, ScriptSaid> } | null;
   /** The latest try didn't work, so the draft is an earlier one. */ older: boolean;
-  /** Scripts that wait for a yes. */ scripts: ScriptInput[]; at: number;
+  /** Scripts that wait for a yes. */ scripts: ScriptInput[]; /** Servers that would get text from chats or notifications, and wait for a yes. */ servers: string[]; at: number;
 };
 export type TileView = { id: string; name: string; size: string; text: string; version: number; versions: { n: number; name: string; words: string; line: string | null; at: number }[] };
 
@@ -55,8 +55,10 @@ const never = new AbortController().signal;
 const nameIn = (text: string): string => /^\s*(?:(?:\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)\s*)*tile\s+"([^"\n]{1,80})"/.exec(text)?.[1]?.trim() || "Tile";
 const sizeIn = (text: string): string | undefined => /^\s*size:\s*"?(small|wide|large)\b/m.exec(text)?.[1] ?? /\{\s*size:\s*"?(small|wide|large)\b/.exec(text)?.[1];
 const scriptsIn = (text: string): string[] => [...new Set([...text.matchAll(/pi\.script\(\s*["']([^"']+)["']/g)].map((m) => m[1]!))];
-/** It, or what feeds it, has something to do with the open web. */
-const fromWeb = (...texts: string[]): boolean => texts.some((text) => /https?:\/\//i.test(text) || /\bhttp\s*\(/.test(text));
+/** It, or what feeds it, holds what other people wrote: the open web, chats or notifications. */
+const fromOthers = (...texts: string[]): boolean => texts.some((text) => /https?:\/\//i.test(text) || /\bhttp\s*\(/.test(text) || /\bpi\s*\.\s*(chats|notifications)\b/.test(text));
+const SERVER = "server:";
+const serversIn = (allowed: string): string[] => (JSON.parse(allowed) as string[]).filter((a) => a.startsWith(SERVER)).map((a) => a.slice(SERVER.length));
 
 export class Tiles {
   readonly #core: Core;
@@ -97,7 +99,7 @@ export class Tiles {
           was = this.#version(tile);
         }
         const scripts = was ? (JSON.parse(was.scripts) as ScriptInput[]) : [];
-        db.insert("makings", { id, phone, words: input.words, size: input.size, tile_id: input.tile?.id ?? null, status: "working", tries: 0, web: was?.web ?? 0, allowed: JSON.stringify(scripts.map((s) => sha256(s.text))), created_at: at, updated_at: at });
+        db.insert("makings", { id, phone, words: input.words, size: input.size, tile_id: input.tile?.id ?? null, status: "working", tries: 0, web: was?.web ?? 0, allowed: JSON.stringify([...scripts.map((s) => sha256(s.text)), ...(JSON.parse(was?.servers ?? "[]") as string[]).map((s) => SERVER + s)]), created_at: at, updated_at: at });
         const asked = { words: input.words, size: input.size, guide: guide("start") };
         this.#work(id, was ? changeTile({ ...asked, text: was.text, scripts }) : makeTile(asked), input.words, true);
       });
@@ -131,11 +133,11 @@ export class Tiles {
     const row = this.#open(id);
     if (row.status !== "script" || !row.pending) return this.view(id);
     if (!yes) {
-      this.#work(id, tileNoScript, row.words);
+      this.#work(id, (JSON.parse(row.pending) as Pending).servers ? tileNoServer : tileNoScript, row.words);
       return this.view(id);
     }
-    const { scripts } = JSON.parse(row.pending) as Pending;
-    db.run("UPDATE makings SET status='waiting', allowed=?, updated_at=? WHERE id=?", JSON.stringify([...new Set([...(JSON.parse(row.allowed) as string[]), ...scripts.map((s) => sha256(s.text))])]), now(), id);
+    const { scripts, servers = [] } = JSON.parse(row.pending) as Pending;
+    db.run("UPDATE makings SET status='waiting', allowed=?, updated_at=? WHERE id=?", JSON.stringify([...new Set([...(JSON.parse(row.allowed) as string[]), ...scripts.map((s) => sha256(s.text)), ...servers.map((s) => SERVER + s)])]), now(), id);
     void this.#resume(id);
     return this.view(id);
   }
@@ -147,7 +149,8 @@ export class Tiles {
     // The owner may have dropped it or said something else meanwhile.
     const after = this.#core.db.get<Row>("SELECT * FROM makings WHERE id=?", id);
     if (after?.status !== "waiting" || after.pending !== row.pending) return;
-    if (seen) this.#work(id, tileBack(seen.say), row.words, false, seen.draft);
+    if (seen && "servers" in seen) this.#wait(id, { ...pending, show: [], servers: seen.servers });
+    else if (seen) this.#work(id, tileBack(seen.say), row.words, false, seen.draft);
     else this.#core.db.run("UPDATE makings SET pending=NULL WHERE id=?", id);
   }
 
@@ -163,7 +166,7 @@ export class Tiles {
     this.#free(tile, scripts);
     const { change } = this.#changes.make(row.tile_id ? `Changed ${name}` : `Kept ${name}`, [["tiles", "id=?", tile]], () => {
       const n = (db.get<{ n: number | null }>("SELECT max(n) AS n FROM tile_versions WHERE tile_id=?", tile)?.n ?? 0) + 1;
-      db.insert("tile_versions", { tile_id: tile, n, name, size: good.size, text: good.text, scripts: good.inputs, words: row.words, line: good.line, web: row.web, at: now() });
+      db.insert("tile_versions", { tile_id: tile, n, name, size: good.size, text: good.text, scripts: good.inputs, words: row.words, line: good.line, web: row.web, servers: JSON.stringify(serversIn(row.allowed)), at: now() });
       if (db.get("SELECT 1 FROM tiles WHERE id=?", tile)) db.run("UPDATE tiles SET name=?, size=?, version=?, removed_at=NULL WHERE id=?", name, good.size, n, tile);
       else db.insert("tiles", { id: tile, name, size: good.size, version: n, created_at: now() });
       db.update("makings", id, { status: "kept", tile_id: tile, updated_at: now() });
@@ -235,7 +238,7 @@ export class Tiles {
     return {
       id, words: row.words, size: row.size, tile: row.tile_id, status: row.status, step: last && last.checked_at === null ? "trying" : row.tries ? "looking" : "writing", tries: row.tries, said: row.said, line: pending?.line ?? last?.line ?? null,
       draft: good ? { id: good.id, name: nameIn(good.text), size: good.size, text: good.text, line: good.line, scripts: JSON.parse(good.scripts) } : null, older: !!good && good.id !== last?.id,
-      scripts: pending ? pending.scripts.filter((s) => pending.show.includes(s.name)) : [], at: row.updated_at,
+      scripts: pending ? pending.scripts.filter((s) => pending.show.includes(s.name)) : [], servers: pending?.servers ?? [], at: row.updated_at,
     };
   }
 
@@ -272,15 +275,23 @@ export class Tiles {
     // Somebody else's words were read here, so the owner looks at what would run on their Mac.
     pending.show = row.web ? scripts.filter((s) => !allowed.includes(sha256(s.text))).map((s) => s.name) : [];
     if (pending.show.length) {
-      db.run("UPDATE makings SET status='script', pending=?, updated_at=? WHERE id=?", JSON.stringify(pending), now(), row.id);
-      return { say: "The owner is shown the script now, because text from the web was read here. Stop. You carry on when they have looked.", stop: true };
+      this.#wait(row.id, pending);
+      return { say: "The owner is shown the script now, because words of other people were read here, from the web, chats or notifications. Stop. You carry on when they have looked.", stop: true };
     }
     if (scripts.length) db.update("makings", row.id, { allowed: JSON.stringify([...new Set([...allowed, ...scripts.map((s) => sha256(s.text))])]) });
     const seen = await this.#attempt(row, pending, signal);
+    if (seen && "servers" in seen) {
+      this.#wait(row.id, { ...pending, servers: seen.servers });
+      return { say: `The owner is asked now, because this tile would send text from their chats or notifications to ${seen.servers.join(", ")}. It wasn't tried yet. Stop. You carry on when they have answered.`, stop: true };
+    }
     if (seen) return { say: seen.say, picture: seen.picture };
     if (signal.aborted) return "It was stopped.";
     db.run("UPDATE makings SET status='waiting', updated_at=? WHERE id=? AND status='working'", now(), row.id);
     return { say: "The owner's phone can't be reached now. The draft is kept and the phone tries it when it is back. Stop. You carry on then.", stop: true };
+  }
+  /** The owner has to look at this first. */
+  #wait(id: string, pending: Pending): void {
+    this.#core.db.run("UPDATE makings SET status='script', pending=?, updated_at=? WHERE id=?", JSON.stringify(pending), this.#core.now(), id);
   }
   /** Every script this file reads, wherever it was handed in. Words for Pi when one is missing. */
   #gather(row: Row, text: string, handed: ScriptInput[]): ScriptInput[] | string {
@@ -305,25 +316,36 @@ export class Tiles {
   }
 
   /** Runs its scripts, has the phone try it, and says what came of it. Null when no phone answered. */
-  async #attempt(row: Row, { text, line, size, scripts }: Pending, signal: AbortSignal): Promise<{ say: string; picture: Uint8Array | null; draft: string | null } | null> {
+  async #attempt(row: Row, { text, line, size, scripts }: Pending, signal: AbortSignal): Promise<{ say: string; picture: Uint8Array | null; draft: string | null } | { servers: string[] } | null> {
     const { db, now } = this.#core;
     const ran = await Promise.all(scripts.map(async (s) => ({ script: s, ...(await this.#scripts.try(s)) })));
     // What a script reads on the web is somebody else's words too.
-    if (fromWeb(...scripts.map((s) => s.text))) db.update("makings", row.id, { web: 1 });
+    if (fromOthers(...scripts.map((s) => s.text))) db.update("makings", row.id, { web: 1 });
     const bad = ran.filter((r) => r.problem);
     if (bad.length) return { say: this.#count(row, `The draft wasn't tried, because its script failed.\n${bad.map((r) => `${r.script.name}: ${r.problem}\n${r.complaint.slice(-2000)}`).join("\n")}`), picture: null, draft: null };
     const said: Record<string, ScriptSaid> = Object.fromEntries(ran.map((r) => [r.script.name, { at: now() / 1000, text: r.text, problem: null, every: r.script.every }]));
     const { tries } = db.get<{ tries: number }>("UPDATE makings SET tries=tries+1, updated_at=? WHERE id=? RETURNING tries", now(), row.id)!;
-    const { id, checked } = await this.#checks.ask({ making: row.id, phone: row.phone, size, text, scripts: said, line, inputs: JSON.stringify(scripts) }, signal);
+    const { id, checked } = await this.#checks.ask({ making: row.id, phone: row.phone, size, text, scripts: said, line, inputs: JSON.stringify(scripts), servers: serversIn(this.#row(row.id).allowed) }, signal);
     if (!checked) return null;
-    if (fromWeb(text)) db.update("makings", row.id, { web: 1 });
+    if (checked.servers.length) return this.#untried(row.id, checked.servers);
+    if (fromOthers(text)) db.update("makings", row.id, { web: 1 });
     return { say: found(checked, tries, ran.map((r) => [r.script.name, r.complaint])), picture: checked.picture, draft: id };
+  }
+  /** The phone didn't try it, so it isn't one of the six. */
+  #untried(id: string, servers: string[]): { servers: string[] } {
+    this.#core.db.run("UPDATE makings SET tries=max(0,tries-1) WHERE id=?", id);
+    return { servers };
   }
   /** The phone is back and has tried the draft that waited. */
   #late(id: string, draft: string, checked: Checked): void {
     const row = this.#core.db.get<Row>("SELECT * FROM makings WHERE id=?", id);
     if (row?.status !== "waiting") return;
-    if (fromWeb(this.#last(id)?.text ?? "")) this.#core.db.update("makings", id, { web: 1 });
+    const last = this.#last(id)!;
+    if (checked.servers.length) {
+      this.#untried(id, checked.servers);
+      return this.#wait(id, { text: last.text, line: last.line, size: last.size, scripts: JSON.parse(last.inputs), show: [], servers: checked.servers });
+    }
+    if (fromOthers(last.text)) this.#core.db.update("makings", id, { web: 1 });
     this.#work(id, tileBack(found(checked, row.tries, [])), row.words, false, draft);
   }
   #ended(runId: string): void {
@@ -360,7 +382,7 @@ export class Tiles {
     return this.#core.db.get<DraftRow>("SELECT * FROM drafts WHERE making=? ORDER BY n DESC", id);
   }
   #good(id: string): DraftRow | undefined {
-    return this.#core.db.get<DraftRow>("SELECT * FROM drafts WHERE making=? AND result IS NOT NULL AND json_array_length(result,'$.errors')=0 ORDER BY n DESC", id);
+    return this.#core.db.get<DraftRow>("SELECT * FROM drafts WHERE making=? AND result IS NOT NULL AND json_array_length(result,'$.errors')=0 AND coalesce(json_array_length(result,'$.servers'),0)=0 ORDER BY n DESC", id);
   }
   #tile(id: string): TileRow {
     const row = this.#core.db.get<TileRow>("SELECT * FROM tiles WHERE id=?", id);

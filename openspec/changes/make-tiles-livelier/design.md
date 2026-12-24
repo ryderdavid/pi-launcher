@@ -26,7 +26,7 @@
 ### Assumed, and settled by the first tasks
 
 - Working out one drawing 30 times a second is cheap enough on the A35.
-- Android lets the owner give this access to an app that didn't come from the store, after "Allow restricted settings".
+- Android lets the owner give this access to an app that didn't come from the store, after "Allow restricted settings". Listening, answering and media control were seen on the emulator and the A35 with the access given over adb. The owner's own way through the settings is still to be seen.
 
 ## Decisions
 
@@ -64,7 +64,7 @@ Keeping begins when a tile that reads chats is kept, and what is kept is deleted
 ### E6. Somebody else's words
 Messages and notifications are written by others, like web pages. So a new or changed script waits for the owner's tap in a run that has read them.
 
-One more case breaks something real: a tile that puts text from chats or notifications into a web address sends them to that server each time it refreshes. The compiler can see this. The owner is asked once, with the server's name, before such a draft is tried. Everything else needs no question.
+One more case breaks something real: a tile that puts text from chats or notifications into a web address sends them to that server each time it refreshes. The compiler can see this, through lets, loops, components and states that a tap sets (`Leaks.kt`). The phone finds it before it asks any server, and the draft doesn't count as one of the six. The owner is asked once, with the server's name, before such a draft is tried. Everything else needs no question.
 
 ### E7. The check
 The phone tries drafts with these sources like any other. For pictures, movement is stopped at one moment. A note is given when a drawing moves all the time and is heavy, and when a field or slider has no words for a screen reader. Trying a draft never presses, sends or plays anything.

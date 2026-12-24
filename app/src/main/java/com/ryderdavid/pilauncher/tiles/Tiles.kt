@@ -61,11 +61,37 @@ class Tiles(private val context: Context, private val folder: File, val feeds: F
 /** Does at once what a tap in a tile asks. Where the rest of the app asks for a fingerprint it does here too, because it is the same code. */
 class Doer(
     private val scope: CoroutineScope, private val apps: Apps, private val house: House, private val refresh: () -> Unit,
-    private val link: (String) -> Unit, private val call: (String) -> Unit, private val job: (String) -> Unit, private val ask: (String) -> Unit, private val say: (String) -> Unit,
+    private val link: (String) -> Unit, private val call: (String) -> Unit, private val job: (String) -> Unit, private val ask: (String) -> Unit, private val around: Around, private val say: (String, String?, (() -> Unit)?) -> Unit,
 ) {
     /** False when something that was typed couldn't be sent. */
-    suspend fun perform(acts: List<Act>): Boolean { acts.forEach { one(it) }; return true }
-    private fun one(act: Act) {
+    suspend fun perform(acts: List<Act>): Boolean {
+        var sent = true
+        for (act in acts) if (act.name == "reply") sent = reply(act) && sent else one(act)
+        return sent
+    }
+    private fun say(words: String) = say(words, null, null)
+
+    /** Goes out at once, in the chat's own app. The strip says what went to whom, because it can't be taken back. */
+    private suspend fun reply(act: Act): Boolean {
+        val id = idOf(act.args.getOrNull(0)); val words = act.args.getOrNull(1)?.takeIf { it != dev.omalauncher.widgets.lang.Null }?.text().orEmpty().trim()
+        if (words.isEmpty()) return false
+        val hands = around.shade.connected.value
+        val chat = withContext(Dispatchers.Default) { around.chats.find(id) }
+        val note = around.shade.notes.value.firstOrNull { it.key == (chat?.note ?: id) }
+        val name = chat?.name ?: note?.title ?: note?.app
+        if (hands != null && note != null && note.canReply && withContext(Dispatchers.Default) { hands.reply(note.key, words) }) {
+            chat?.let { around.chats.sent(it, words) }
+            say("Sent to $name: \"${if (words.length > 80) words.take(80) + "…" else words}\"")
+            return true
+        }
+        val pkg = chat?.pkg ?: note?.pkg
+        val app = apps.all.value.firstOrNull { it.packageName == pkg }
+        say(if (!around.shade.allowed.value) "Pi may not see your notifications, so it can't answer from here." else "Nothing was sent: ${name ?: "this chat"} can only be answered while its notification shows.", app?.let { "Open ${it.name}" }, app?.let { a -> { apps.open(a); Unit } })
+        return false
+    }
+    private fun idOf(v: Value?): String = ((v as? dev.omalauncher.widgets.lang.Obj)?.fields?.let { it["id"] ?: it["key"] } ?: v)?.takeIf { it != dev.omalauncher.widgets.lang.Null }?.toString().orEmpty()
+
+    private suspend fun one(act: Act) {
         fun word(i: Int): String = act.args.getOrNull(i)?.takeIf { it != dev.omalauncher.widgets.lang.Null }?.text().orEmpty()
         when (act.name) {
             "open" -> {
@@ -74,6 +100,12 @@ class Doer(
                 if (app == null || !apps.open(app)) say("There is no app called ${word(0)} on this phone.")
             }
             "link" -> link(word(0)); "call" -> call(word(0)); "job" -> job(word(0)); "ask" -> ask(word(0)); "refresh" -> refresh()
+            "media" -> if (!around.player.act(word(0), act.args.getOrNull(1)?.num())) say(if (around.shade.allowed.value) "Nothing is playing." else "Pi may not see what plays yet.")
+            "notification" -> {
+                val key = idOf(act.args.getOrNull(1)); val hands = around.shade.connected.value
+                val done = hands != null && withContext(Dispatchers.Default) { when (word(0)) { "open" -> hands.open(key); "dismiss" -> hands.dismiss(key); "press" -> hands.press(key, act.args.getOrNull(2)?.num()?.toInt() ?: 0); else -> false } }
+                if (!done) say("This notification is gone.")
+            }
             "house" -> change(word(0), word(1).ifEmpty { "toggle" }, act.args.getOrNull(2))
         }
     }

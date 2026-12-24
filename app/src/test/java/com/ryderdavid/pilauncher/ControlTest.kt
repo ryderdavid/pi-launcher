@@ -149,8 +149,11 @@ class ControlTest {
         until("what may be free is free") { control.services[1].parts[1].set == "yes" }
         assertEquals("what always asks still does", "ask", control.services[1].parts[2].set)
         see("Fingerprint"); see("Always with your fingerprint")
+        see("Undo"); val first = app.parts.mac.now.value.notice
         tap("Look only")
         until("only looking is left") { control.services[1].parts.map { it.set } == listOf("yes", "off", "off") }
+        // The strip has to be the one about this change, not still the one before.
+        until("its own strip") { rule.waitForIdle(); app.parts.mac.now.value.notice.let { it != null && it !== first } }
         tap("Undo")
         until("all of it is taken back at once") { control.services[1].parts[1].set == "yes" }
     }

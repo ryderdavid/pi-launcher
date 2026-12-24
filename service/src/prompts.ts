@@ -103,6 +103,7 @@ export const changeTile = ({ words, size, guide, text, scripts }: TileAsked & { 
 export const tileDifferent = (words: string): string => `The owner looked, and wants it different. Their words:\n${words}\n\nHand in the whole file again with try_tile. You have six drafts again.`;
 export const tileCarryOn = "The owner lets you carry on. You have six drafts again. Start from what went wrong.";
 export const tileNoScript = "The owner looked at the script and doesn't want it to run. Find a way without it, or say in one sentence what can't be done.";
+export const tileNoServer = "The owner doesn't want text from their chats or notifications to go there. Find a way without it, or say in one sentence what can't be done.";
 export const tileBack = (found: string): string => `Your last draft has been tried now.\n\n${found}`;
 
 export const useSkill = (title: string): string => `Use the skill "${title}" now: read it with use_skill and follow it.`;

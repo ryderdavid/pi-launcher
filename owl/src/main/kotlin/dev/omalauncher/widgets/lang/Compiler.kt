@@ -10,6 +10,8 @@ class Compiler private constructor(
     companion object {
         const val MAX_NODES = 500
 
+        private val PHONE = mapOf("media" to SourceKind.MEDIA, "notifications" to SourceKind.NOTES, "chats" to SourceKind.CHATS)
+
         /** Of the language. It goes up when a tile written for it would not work in an older app. */
         const val VERSION = 1
 
@@ -120,6 +122,7 @@ class Compiler private constructor(
             root = rootNodes,
             onTap = handlers("a tile", body.handlers, root, emptySet())["onTap"],
             nodeCount = nodes,
+            leaks = Leaks(body).servers(),
         )
     }
 
@@ -168,6 +171,12 @@ class Compiler private constructor(
                 val which = (e as? Expr.Call)?.let { it.args.drop(1).singleOrNull()?.takeIf { _ -> it.named.isEmpty() } ?: fail("pi.house(\"light\") takes one kind of thing or one thing, like \"light.kitchen\"; pi.house is all of them", e.pos) }
                 Global.Source(d.name, SourceKind.HOUSE, which?.let { ex(it, root) }, 0.0)
             }
+            pi(e) in PHONE -> {
+                noJson()
+                noEvery("pi.${pi(e)} tells by itself when something changes; it takes no every")
+                if (e is Expr.Call) fail("it's pi.${e.name}, without anything in brackets", e.pos)
+                Global.Source(d.name, PHONE.getValue(pi(e)!!), null, 0.0)
+            }
             pi(e) == "script" -> {
                 noEvery("a script says itself how often it runs; pi.script(...) takes no every")
                 val name = ((e as? Expr.Call)?.args?.drop(1)?.singleOrNull() as? Expr.Lit)?.value as? Str ?: fail("pi.script(\"name\") takes the name of a script, as text", e.pos)
@@ -177,7 +186,7 @@ class Compiler private constructor(
                 val name = (e as? Expr.Call)?.name
                 NOT_HERE[name]?.let { fail("$name(...) isn't here: $it", e.pos) }
                 ((e as? Expr.Member)?.e ?: (e as? Expr.Call)?.args?.firstOrNull())?.let { if (it is Expr.Name && it.name == "pi") fail("pi has ${PI_SOURCES.joinToString()}", e.pos) }
-                fail("a source is http(\"https://...\"), clock, pi.sky, pi.house, pi.house(\"light.kitchen\") or pi.script(\"name\")", e.pos)
+                fail("a source is http(\"https://...\"), clock, pi.sky, pi.house, pi.house(\"light.kitchen\"), pi.media, pi.notifications, pi.chats or pi.script(\"name\")", e.pos)
             }
         }
     }
@@ -485,6 +494,16 @@ class Compiler private constructor(
                     val word = (args.getOrNull(1)?.const as? Str)?.v
                     if (word != null && word !in HOUSE_WORDS) fail("house takes ${HOUSE_WORDS.joinToString()}", call.args[1].pos)
                     if (word != null && (word == "dim" || word == "heat") != (args.size == 3)) fail("dim and heat take a number, and nothing else does: house(\"light.kitchen\", \"dim\", 40)", call.pos)
+                }
+                if (call.name == "media") {
+                    val word = (args[0].const as? Str)?.v
+                    if (word != null && word !in MEDIA_WORDS) fail("media takes ${MEDIA_WORDS.joinToString()}", call.args[0].pos)
+                    if (word != null && (word == "seek" || word == "speed") != (args.size == 2)) fail("seek takes seconds and speed a number, and nothing else does: media(\"seek\", 90)", call.pos)
+                }
+                if (call.name == "notification") {
+                    val word = (args[0].const as? Str)?.v
+                    if (word != null && word !in NOTE_WORDS) fail("notification takes ${NOTE_WORDS.joinToString()}" + (if (word == "reply") "; to answer it's reply(n.key, value)" else ""), call.args[0].pos)
+                    if (word != null && (word == "press") != (args.size == 3)) fail("press takes the number of the button, from 0, and nothing else does: notification(\"press\", n.key, 0)", call.pos)
                 }
                 if (call.name == "link") (args[0].const as? Str)?.v?.let { if (!it.contains(':')) fail("link takes a whole address, like https://...", call.args[0].pos) };
                 { env -> env.host.act(call.name, args.map { it(env) }) }

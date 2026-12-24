@@ -60,9 +60,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
 /** A tile that Pi wrote and nobody has seen yet. */
-@Serializable data class Draft(val id: String, val size: String = "wide", val text: String, /** What its scripts printed when the Mac tried them. */ val scripts: Map<String, ScriptSaid> = emptyMap())
-/** What came of trying one. With errors it doesn't work. Notes are for Pi to weigh against what the owner asked for. */
-@Serializable data class Checked(val errors: List<String> = emptyList(), val notes: List<String> = emptyList(), val samples: Map<String, String> = emptyMap(), /** A PNG, in base64. */ val picture: String? = null, /** In dp. */ val height: Int? = null)
+@Serializable data class Draft(val id: String, val size: String = "wide", val text: String, /** What its scripts printed when the Mac tried them. */ val scripts: Map<String, ScriptSaid> = emptyMap(), /** Servers the owner has said yes to. */ val servers: List<String> = emptyList())
+/** What came of trying one. With [servers] it wasn't tried: they would get text from the owner's chats or notifications, and the owner is asked first. With errors it doesn't work. Notes are for Pi to weigh against what the owner asked for. */
+@Serializable data class Checked(val errors: List<String> = emptyList(), val notes: List<String> = emptyList(), val samples: Map<String, String> = emptyMap(), /** A PNG, in base64. */ val picture: String? = null, /** In dp. */ val height: Int? = null, val servers: List<String> = emptyList())
 
 /** How tiles look on this phone now. */
 class Looks(val wide: Int, val dark: Boolean, val fontScale: Float)
@@ -72,6 +72,8 @@ class Checker(private val stage: Stage, private val feeds: Feeds, private val po
     suspend fun check(draft: Draft): Checked {
         val trial = withContext(pool) { Trial(draft.text) }
         val program = trial.program ?: return Checked(trial.errors)
+        val asks = program.leaks.filter { it !in draft.servers }
+        if (asks.isNotEmpty()) return Checked(servers = asks)
         val looks = looks()
         val size = Size.entries.firstOrNull { it.name.equals(draft.size, true) } ?: Size.Wide
         val wide = if (size == Size.Small) (looks.wide - 10) / 2 else looks.wide
@@ -87,7 +89,7 @@ class Checker(private val stage: Stage, private val feeds: Feeds, private val po
         val live = LiveTile(draft.text, { source, asks, headers -> if (source.kind == SourceKind.SCRIPT && asks in draft.scripts) flowOf(feeds.said(draft.scripts.getValue(asks!!), source.json)) else feeds.follow(source, asks, headers) }, pool, program = program)
         val work = launch { live.follow(flowOf(place)) }
         fun settled(v: Value?) = (v as? Obj)?.fields?.let { it["time"] != null || it["there"] == TRUE || it["allowed"] == FALSE || (it["error"] ?: Null) != Null } == true
-        withTimeoutOrNull(patience) { live.heard.first { heard -> heard.size == program.sources.size && heard.values.all(::settled) } }
+        withTimeoutOrNull(patience) { live.heard.first { heard -> heard.size == program.sources.size && heard.all { (source, v) -> source.kind in AT_ONCE || settled(v) } } }
         work.cancel()
         live.heard.value
     }
@@ -151,6 +153,9 @@ class Checker(private val stage: Stage, private val feeds: Feeds, private val po
         if (result?.first == null) trial.notes += "It couldn't be drawn this time, so nobody has looked at it."
         return result?.first to height
     }
+
+    /** What is on the phone itself answers at once, also when there is nothing. */
+    private val AT_ONCE = setOf(SourceKind.MEDIA, SourceKind.NOTES, SourceKind.CHATS)
 
     private companion object { const val SCALE = 1.5f; const val GAP = 12; const val TALLEST = 1000; const val NOTES = 14 }
 }

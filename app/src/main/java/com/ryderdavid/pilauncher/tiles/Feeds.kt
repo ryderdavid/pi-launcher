@@ -9,6 +9,13 @@ import com.ryderdavid.pilauncher.pi.HouseNow
 import com.ryderdavid.pilauncher.pi.Mac
 import com.ryderdavid.pilauncher.pi.Reach
 import com.ryderdavid.pilauncher.pi.Thing
+import com.ryderdavid.pilauncher.shade.Chat
+import com.ryderdavid.pilauncher.shade.ChatKeeper
+import com.ryderdavid.pilauncher.shade.Message
+import com.ryderdavid.pilauncher.shade.Note
+import com.ryderdavid.pilauncher.shade.Player
+import com.ryderdavid.pilauncher.shade.Playing
+import com.ryderdavid.pilauncher.shade.Shade
 import dev.omalauncher.widgets.lang.Global
 import dev.omalauncher.widgets.lang.Json
 import dev.omalauncher.widgets.lang.Lst
@@ -65,7 +72,10 @@ interface Whereabouts {
  *
  * A flow does its work only while somebody collects it, which is while the tile is on screen.
  */
-class Feeds(private val folder: File, private val house: StateFlow<HouseNow>, private val mac: Mac, private val whereabouts: Whereabouts, http: OkHttpClient = OkHttpClient(), private val american: () -> Boolean = { java.util.Locale.getDefault().country in setOf("US", "LR", "MM") }, private val io: CoroutineDispatcher = Dispatchers.IO, private val time: () -> Long = System::currentTimeMillis) {
+/** What is on the phone itself. */
+class Around(val shade: Shade, val chats: ChatKeeper, val player: Player)
+
+class Feeds(private val folder: File, private val house: StateFlow<HouseNow>, private val mac: Mac, private val whereabouts: Whereabouts, private val around: Around, http: OkHttpClient = OkHttpClient(), private val american: () -> Boolean = { java.util.Locale.getDefault().country in setOf("US", "LR", "MM") }, private val io: CoroutineDispatcher = Dispatchers.IO, private val time: () -> Long = System::currentTimeMillis) {
     private val http = http.newBuilder().connectTimeout(10, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).build()
     private val again = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     @Volatile private var since = 0L
@@ -78,6 +88,9 @@ class Feeds(private val folder: File, private val house: StateFlow<HouseNow>, pr
         SourceKind.SKY -> sky(source.every)
         SourceKind.HOUSE -> combine(house, clock(60.0)) { now, clock -> houseOf(now, asks, (clock as Obj).fields["time"]!!) }
         SourceKind.SCRIPT -> script(asks.orEmpty(), source.json)
+        SourceKind.MEDIA -> combine(around.shade.allowed, around.player.now) { allowed, now -> playingOf(allowed, now) }
+        SourceKind.NOTES -> combine(around.shade.allowed, around.shade.connected, around.shade.notes) { allowed, hands, notes -> notesOf(allowed, hands != null, notes) }
+        SourceKind.CHATS -> combine(around.shade.allowed, around.shade.notes, around.chats.changes) { allowed, notes, _ -> chatsOf(allowed, if (allowed) around.chats.list(notes) else emptyList()) }
     }.flowOn(io)
 
     private fun shape(at: Double?, allowed: Boolean = true, problem: String? = null, more: Map<String, Value> = emptyMap()): Value = Obj(mapOf("allowed" to bool(allowed), "there" to bool(at != null), "at" to (at?.let(::Num) ?: Null), "error" to (problem?.let(::Str) ?: Null)) + more)
@@ -202,6 +215,24 @@ class Feeds(private val folder: File, private val house: StateFlow<HouseNow>, pr
 
     /** What a script printed, as a tile reads it. */
     fun said(script: ScriptSaid, json: Boolean): Value = shape(script.at.takeIf { script.text != null }, true, script.problem, mapOf("data" to (script.text?.let { data(it, json) } ?: Null)))
+    // ---- What is on the phone ----
+
+    private fun s(v: String?): Value = v?.let(::Str) ?: Null
+    private fun n(v: Double?): Value = v?.let(::Num) ?: Null
+    private fun seconds(ms: Long): Value = Num(Math.floor(ms / 1000.0))
+    private fun nowSeconds() = Math.floor(time() / 1000.0)
+
+    private fun playingOf(allowed: Boolean, p: Playing?): Value = shape(if (allowed && p != null) nowSeconds() else null, allowed, more = mapOf(
+        "playing" to bool(p?.playing == true), "title" to s(p?.title), "artist" to s(p?.artist), "album" to s(p?.album), "app" to s(p?.app), "art" to s(p?.art), "position" to n(p?.position), "length" to n(p?.length), "canSeek" to bool(p?.canSeek == true), "speed" to n(p?.speed)))
+    /** With the access there is always an answer, also when that is an empty list. */
+    private fun notesOf(allowed: Boolean, connected: Boolean, notes: List<Note>): Value = shape(if (allowed && connected) nowSeconds() else null, allowed, more = mapOf("items" to Lst(notes.take(50).map { note ->
+        Obj(mapOf("key" to Str(note.key), "app" to Str(note.app), "title" to s(note.title), "text" to s(note.text), "hidden" to bool(note.hidden), "at" to seconds(note.at), "canClear" to bool(note.canClear), "canReply" to bool(note.canReply), "buttons" to Lst(note.buttons.map(::Str))))
+    })))
+    private fun chatsOf(allowed: Boolean, chats: List<Chat>): Value = shape(if (allowed && chats.isNotEmpty()) chats[0].messages.last().time / 1000.0 else null, allowed, more = mapOf("chats" to Lst(chats.map { chat ->
+        fun message(m: Message) = mapOf("from" to s(m.sender.ifEmpty { null }), "text" to Str(m.text), "at" to seconds(m.time), "mine" to bool(m.outgoing))
+        Obj(mapOf("id" to Str(chat.id), "name" to Str(chat.name), "app" to Str(chat.app), "group" to bool(chat.group), "showing" to bool(chat.note != null), "canReply" to bool(chat.canReply), "messages" to Lst(chat.messages.map { Obj(message(it)) })) + message(chat.messages.last()))
+    })))
+
     private fun script(name: String, json: Boolean): Flow<Value> = flow {
         val key = "script:$name"
         fun tell(kept: Kept?, problem: String?) = shape(kept?.at, true, problem, mapOf("data" to (kept?.let { data(it.text, json) } ?: Null)))
@@ -219,7 +250,7 @@ class Feeds(private val folder: File, private val house: StateFlow<HouseNow>, pr
     // ---- Pictures ----
 
     private val pictures = object : LruCache<String, ImageBitmap>(24_000_000) { override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 }
-    suspend fun picture(url: String): ImageBitmap? = pictures[url] ?: kotlinx.coroutines.withContext(io) {
+    suspend fun picture(url: String): ImageBitmap? = if (url.startsWith("media:")) around.player.art(url) else pictures[url] ?: kotlinx.coroutines.withContext(io) {
         runCatching {
             http.newCall(Request.Builder().url(url).build()).execute().use { said ->
                 if (!said.isSuccessful || said.body.source().request(MOST * 4 + 1)) return@runCatching null

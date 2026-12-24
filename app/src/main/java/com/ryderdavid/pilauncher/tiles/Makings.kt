@@ -35,7 +35,7 @@ import java.util.UUID
 @Immutable @Serializable
 data class Making(
     val id: String, val words: String, val size: String = "wide", /** The one it changes. */ val tile: String? = null, val status: String = "working", val step: String = "writing", val tries: Int = 0, /** Pi's last words. */ val said: String? = null, val line: String? = null,
-    val draft: MadeDraft? = null, /** The latest try failed, so [draft] is an earlier one. */ val older: Boolean = false, val scripts: List<ShownScript> = emptyList(), val at: Long = 0,
+    val draft: MadeDraft? = null, /** The latest try failed, so [draft] is an earlier one. */ val older: Boolean = false, val scripts: List<ShownScript> = emptyList(), /** These would get text from the owner's chats or notifications. */ val servers: List<String> = emptyList(), val at: Long = 0,
 ) {
     val busy get() = status == "working" || status == "waiting"
     val open get() = status != "kept" && status != "dropped"

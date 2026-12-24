@@ -36,6 +36,11 @@ import com.ryderdavid.pilauncher.pi.Secret
 import com.ryderdavid.pilauncher.pi.Store
 import com.ryderdavid.pilauncher.safe.CrashGuard
 import com.ryderdavid.pilauncher.safe.SafeActivity
+import com.ryderdavid.pilauncher.shade.ChatKeeper
+import com.ryderdavid.pilauncher.shade.PhonePlayer
+import com.ryderdavid.pilauncher.shade.Player
+import com.ryderdavid.pilauncher.shade.Shade
+import com.ryderdavid.pilauncher.tiles.Around
 import com.ryderdavid.pilauncher.tiles.Checker
 import com.ryderdavid.pilauncher.tiles.Checks
 import com.ryderdavid.pilauncher.tiles.Feeds
@@ -92,7 +97,7 @@ class PiApp : Application() {
     }
 }
 
-class Parts(context: Context, apps: Apps? = null, client: Client = Client(), links: Links? = null, fingerprint: Fingerprint? = null, io: CoroutineDispatcher = Dispatchers.IO, houseKey: Secret? = null, ear: Ear? = null, mouth: Mouth? = null, val telescope: Telescope = NoTelescope, whereabouts: Whereabouts? = null, web: okhttp3.OkHttpClient = okhttp3.OkHttpClient(), stage: Stage? = null) {
+class Parts(context: Context, apps: Apps? = null, client: Client = Client(), links: Links? = null, fingerprint: Fingerprint? = null, io: CoroutineDispatcher = Dispatchers.IO, houseKey: Secret? = null, ear: Ear? = null, mouth: Mouth? = null, val telescope: Telescope = NoTelescope, whereabouts: Whereabouts? = null, web: okhttp3.OkHttpClient = okhttp3.OkHttpClient(), stage: Stage? = null, player: Player? = null) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val apps: Apps = apps ?: PhoneApps(context, scope).also { it.start() }
     val habits = Habits(context.getSharedPreferences("habits", Context.MODE_PRIVATE))
@@ -106,7 +111,13 @@ class Parts(context: Context, apps: Apps? = null, client: Client = Client(), lin
     /** The emulator has no Tailscale of its own and uses the Mac's, so only the trial app goes without. */
     private val vpn = { BuildConfig.DEBUG || network?.getNetworkCapabilities(network.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
     val house = House(scope, store, mac, houseKey ?: KeystoreSecret(context.getSharedPreferences("link", Context.MODE_PRIVATE), "house"), prints, way = SafeWay(vpn), io = io)
-    val tiles = Tiles(context, File(context.noBackupFilesDir, "tiles"), Feeds(File(context.noBackupFilesDir, "feeds"), house.now, mac, whereabouts ?: PhoneWhereabouts(context), web, io = io))
+    val shade = Shade(context)
+    private val chatsWanted = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
+    /** Chats and players on this phone, for tiles. */
+    val around = Around(shade, ChatKeeper(context, scope, shade, chatsWanted, io), player ?: PhonePlayer(context, shade))
+    val tiles = Tiles(context, File(context.noBackupFilesDir, "tiles"), Feeds(File(context.noBackupFilesDir, "feeds"), house.now, mac, whereabouts ?: PhoneWhereabouts(context), around, web, io = io))
+    // Chats are kept only while a kept tile shows them.
+    init { scope.launch { tiles.all.collect { all -> chatsWanted.value = all.values.any { SHOWS_CHATS.containsMatchIn(it.text) } } } }
     /** Tries Pi's drafts of tiles on this phone. */
     val checks = Checks(scope, mac, Checker(stage ?: HiddenStage(context), tiles.feeds) {
         val now = context.resources.configuration
@@ -126,6 +137,8 @@ class Parts(context: Context, apps: Apps? = null, client: Client = Client(), lin
     /** The conversation without hands. */
     val talking = Talking(scope, mac, chats, listener, mouth ?: PhoneMouth(context)) { mayListen(context) }
     val alerts = Alerts(context, mac).also { alerts -> mac.onChange = alerts::follow }
+
+    private companion object { val SHOWS_CHATS = Regex("""\bpi\s*\.\s*chats\b""") }
 
     fun healthyAfter(guard: CrashGuard) = scope.launch { delay(CrashGuard.HEALTHY); guard.healthy() }
 }

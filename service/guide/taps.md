@@ -8,6 +8,9 @@
 - `house("light.desk")` turns a thing over. `house("light.desk", "on")`, and also off, toggle, `"dim", 40`, `"heat", 68`, open, close, run (a scene). Unlocking and opening doors still ask for a fingerprint.
 - `job("Morning brief")`: runs one of Pi's jobs
 - `ask("What's on tonight?")`: asks Pi, and opens the answer
+- `media("toggle")`, and also play, pause, next, previous, open (its app), `media("seek", seconds)`, `media("speed", 1.5)`
+- `notification("open", n.key)`, `notification("dismiss", n.key)`, `notification("press", n.key, 0)` for its first button
+- `reply(chat.id, value)`: sends an answer in the chat's own app, at once. It only works while canReply is true; otherwise nothing is sent, the words stay in the field, and the owner is offered the app. With a notification it is `reply(n.key, value)`. Always make clear who gets it.
 - `refresh()`: reads everything again
 
 ```tile
@@ -18,5 +21,25 @@ tile "Desk" {
   onTap: house("light.desk")
   Text { text: "Desk"; style: heading }
   Text { text: desk.thing.on == null ? "–" : desk.thing.on ? "On" : "Off"; style: muted }
+}
+```
+
+```tile
+tile "Latest chat" {
+  size: wide
+  source c = pi.chats
+  source now = clock
+  let chat = c.chats[0]
+  says: chat == null ? "No chats yet" : "${chat.name}: ${chat.text}"
+  if chat == null {
+    Text { text: "No chats yet"; style: muted }
+  } else {
+    Column {
+      gap: 8
+      Row { Text { text: chat.name; style: label; weight: 1; maxLines: 1 }; Text { text: fmtAgo(chat.at, now.time); style: muted } }
+      Text { text: chat.mine ? "You: ${chat.text}" : chat.text; maxLines: 3 }
+      if chat.canReply { Input { placeholder: "Answer ${chat.name}"; clear: true; onSubmit: reply(chat.id, value) } }
+    }
+  }
 }
 ```

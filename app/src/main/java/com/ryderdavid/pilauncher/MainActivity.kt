@@ -239,6 +239,7 @@ class MainActivity : ComponentActivity() {
         parts.mac.follow()
         parts.house.follow()
         parts.checks.follow()
+        parts.shade.look()
         parts.widgets.listen()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
     }
@@ -490,9 +491,13 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val doer = remember(parts) {
         Doer(parts.scope, parts.apps, parts.house, parts.tiles.feeds::refresh, { if (addressIn(it) != null) openPage(it) else outside(Uri.parse(it)) },
             { number -> if (context.checkSelfPermission(Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED) dial(number, true) else { calling = number; calls.launch(Manifest.permission.CALL_PHONE) } },
-            parts.control::runNamed, { askDesk(it) }, { mac.notice(Notice(it)) })
+            parts.control::runNamed, { askDesk(it) }, parts.around) { words, button, run -> mac.notice(Notice(words, button, run = run)) }
     }
-    val allow = { kind: dev.omalauncher.widgets.lang.SourceKind -> if (kind == dev.omalauncher.widgets.lang.SourceKind.SKY) where.launch(Manifest.permission.ACCESS_COARSE_LOCATION) else go(CONNECT) }
+    val allow = { kind: dev.omalauncher.widgets.lang.SourceKind -> when (kind) {
+        dev.omalauncher.widgets.lang.SourceKind.SKY -> where.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        dev.omalauncher.widgets.lang.SourceKind.MEDIA, dev.omalauncher.widgets.lang.SourceKind.NOTES, dev.omalauncher.widgets.lang.SourceKind.CHATS -> notificationAccess(context, parts.shade) { mac.notice(it) }
+        else -> go(CONNECT)
+    } }
     val tiles by parts.tiles.all.collectAsStateWithLifecycle()
     val aTile: @Composable (KeptTile, Size, Modifier, (() -> Unit)?) -> Unit = { tile, size, modifier, change -> TileHost(tile.name, remember(tile) { parts.tiles.live(tile) }, size, modifier, parts.tiles.feeds::picture, clockOf, doer::perform, allow, change) }
     val makings by parts.makings.all.collectAsStateWithLifecycle()
@@ -943,3 +948,23 @@ private fun firstDock(packages: android.content.pm.PackageManager, apps: List<Ap
 
 /** Calls, or opens the dialler with the number when this app may not call by itself. */
 private fun outsideCall(context: android.content.Context, number: String, may: Boolean): Boolean = runCatching { context.startActivity(Intent(if (may) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+
+/**
+ * Opens Android's switch for seeing notifications. For an app that was installed by hand Android can keep that switch grey until the owner
+ * allows "restricted settings" on the app's own page, and offers that only after they have tried. So the second time leads there.
+ */
+private fun notificationAccess(context: android.content.Context, shade: com.ryderdavid.pilauncher.shade.Shade, say: (Notice) -> Unit) {
+    val ops = context.getSystemService(android.app.AppOpsManager::class.java)
+    val barred = runCatching { ops.unsafeCheckOpRawNoThrow("android:access_restricted_settings", android.os.Process.myUid(), context.packageName) }.getOrDefault(android.app.AppOpsManager.MODE_ALLOWED).let { it != android.app.AppOpsManager.MODE_ALLOWED && it != android.app.AppOpsManager.MODE_DEFAULT }
+    val saved = context.getSharedPreferences("shade", android.content.Context.MODE_PRIVATE)
+    if (barred && saved.getBoolean("tried", false)) {
+        say(Notice("Tap the three dots there, then \"Allow restricted settings\". After that the switch works.", lasts = 20_000))
+        runCatching { context.startActivity(appSettings(context)) }
+        saved.edit().putBoolean("tried", false).apply()
+        return
+    }
+    saved.edit().putBoolean("tried", true).apply()
+    val own = Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, shade.component.flattenToString()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    // Some phones have only the list of all apps.
+    runCatching { context.startActivity(own) }.onFailure { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+}

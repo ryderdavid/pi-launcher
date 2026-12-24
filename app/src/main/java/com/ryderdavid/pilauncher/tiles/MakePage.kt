@@ -52,6 +52,7 @@ class MakeActions(val tell: (String?) -> Unit = {}, val keep: () -> Unit = {}, v
 fun sayOf(it: Making, away: Boolean): String = when {
     it.status == "unsent" -> it.said ?: "Your Mac can't be reached. Your words are kept here."
     away && it.busy -> "Your Mac can't be reached. Nothing is lost."
+    it.status == "script" && it.servers.isNotEmpty() -> "This tile would send on what people write to you"
     it.status == "script" -> "Pi wants to run a script on your Mac"
     it.status == "waiting" -> "Your phone tries it next"
     it.status == "ready" -> it.said ?: "It works. Keep it?"
@@ -81,8 +82,13 @@ fun MakePage(it: Making, name: String?, away: Boolean, act: MakeActions, notice:
     }) {
         Text(it.words, style = Type.body, modifier = Modifier.align(Alignment.End).padding(start = 40.dp).clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).background(Pi.colors.tile).padding(horizontal = 15.dp, vertical = 11.dp))
         if (it.scripts.isNotEmpty()) it.scripts.forEach { script -> ScriptCard(script) }.also { _ ->
-            Text("Pi read text from the web for this tile, so look at what would run. It runs as you, on your Mac, while the tile is on screen.", style = Type.body)
+            Text("Pi read what other people wrote for this tile, so look at what would run. It runs as you, on your Mac, while the tile is on screen.", style = Type.body)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { PiButton("Run it", { act.script(true) }, look = Look.Decide); PiButton("Don't run it", { act.script(false) }, look = Look.Outline) }
+        }
+        if (it.servers.isNotEmpty()) {
+            Text("Each time it refreshes, it would send text from your chats or notifications to:", style = Type.body)
+            it.servers.forEach { name -> Text(name, style = Type.row, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Pi.colors.tile).padding(14.dp)) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { PiButton("Send it there", { act.script(true) }, look = Look.Decide); PiButton("Don't send it", { act.script(false) }, look = Look.Outline) }
         }
         val good = it.draft
         if (good != null) {
@@ -91,7 +97,7 @@ fun MakePage(it: Making, name: String?, away: Boolean, act: MakeActions, notice:
             }
             if (it.older) Text("The latest draft doesn't work, so this is the one before.", style = Type.note, color = Pi.colors.soft)
             else if (good.line.isNotEmpty()) Text(good.line, style = Type.note, color = Pi.colors.soft)
-        } else if (it.scripts.isEmpty()) Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Pi.colors.tile).heightIn(min = 170.dp).padding(18.dp), Alignment.Center) {
+        } else if (it.scripts.isEmpty() && it.servers.isEmpty()) Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Pi.colors.tile).heightIn(min = 170.dp).padding(18.dp), Alignment.Center) {
             Text(if (it.busy) "The first draft that works shows here, with your own data. You can leave: the work goes on." else if (it.status == "unsent") "Nothing was sent yet." else "There is nothing to show yet.", style = Type.body, color = Pi.colors.soft)
         }
     }

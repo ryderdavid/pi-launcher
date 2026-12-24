@@ -10,7 +10,7 @@ A tile can show anything the owner's Mac can find out. Hand in a small script wi
 - Use what a Mac has: zsh, python3 with its standard library, sqlite3, git, curl. Don't install anything.
 - A script you handed in stays with the tile. Hand it in again only when it changes.
 - When you don't know where something is on this Mac, let the first draft's script look and print what it finds.
-- After a page or feed from the web was read, the owner is shown a new or changed script before it runs. That is a pause, not a mistake.
+- After words of other people were read, from the web, chats or notifications, the owner is shown a new or changed script before it runs. That is a pause, not a mistake.
 
 Prefer `http` when the data is on the web, because it also works with the Mac off.
 

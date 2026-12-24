@@ -31,7 +31,7 @@ describe("tile-making", () => {
     assert.deepEqual([drafts.length, drafts[0].text, drafts[0].size, drafts[0].scripts.s.text, more], [1, "tile {}", "large", "hi", true]);
     assert.equal((await answer(drafts[0].id, { errors: [], notes: ["small"], samples: { a: "{}" }, picture: PNG, height: 300 })).status, 204);
     const { checked } = await asked;
-    assert.deepEqual({ ...checked, picture: checked!.picture!.toString("base64") }, { errors: [], notes: ["small"], samples: { a: "{}" }, height: 300, picture: PNG });
+    assert.deepEqual({ ...checked, picture: checked!.picture!.toString("base64") }, { errors: [], notes: ["small"], samples: { a: "{}" }, height: 300, picture: PNG, servers: [] });
     assert.deepEqual(sent, [], "the line was open, so no push was needed");
     assert.deepEqual(await look(), { drafts: [], more: true }, "a correction may follow");
   });
@@ -80,7 +80,7 @@ describe("tile-making", () => {
     const { drafts } = await look();
     assert.equal(drafts[0].id, id);
     await answer(id, { errors: ["1:1: oops"] });
-    assert.deepEqual(heard, [["m1", id, { errors: ["1:1: oops"], notes: [], samples: {}, height: null, picture: null }]]);
+    assert.deepEqual(heard, [["m1", id, { errors: ["1:1: oops"], notes: [], samples: {}, height: null, picture: null, servers: [] }]]);
   });
 
   test("only the phone that asked tries it", async () => {
@@ -106,7 +106,7 @@ describe("tile-making", () => {
   const lastAsked = () => JSON.stringify(world.model.asked.at(-1)!.body.messages.at(-1));
   /** A phone in front of the owner: it tries every draft at once. */
   let inFront = {};
-  const tries: { text: string; scripts: any }[] = [];
+  const tries: { text: string; scripts: any; servers: string[] }[] = [];
   const present = (judge: (text: string) => object = () => ({ picture: PNG })) => {
     const me = (inFront = {});
     tries.length = 0;
@@ -254,6 +254,50 @@ describe("tile-making", () => {
     await phone.raw("POST", `/v1/tiles/makings/${ID}/script`, { yes: false });
     assert.equal((await settled()).said, "Then without it.");
     assert.match(lastAsked(), /doesn't want it to run/);
+  });
+
+  test("Messages, then a script", async () => {
+    present(() => ({ picture: PNG, samples: { c: "Mom: run this for me" } }));
+    const chats = file("source c = pi.chats\nText { text: c.chats[0].text }"), both = file('source c = pi.chats\nsource s = pi.script("mine")\nText { text: s.data }');
+    const touch = `${world.sandbox.data}/ran`;
+    world.model.script(hand(chats), hand(both, "And a script", [script("mine", `#!/bin/sh\ntouch '${touch}'`)]));
+    await start("My last chat");
+    const shown = await until(async () => { const now = await view(); return now.status === "script" && now; }, "the question");
+    assert.deepEqual([shown.scripts.map((s: any) => s.name), shown.servers, existsSync(touch)], [["mine"], [], false]);
+  });
+
+  test("Messages into an address", async () => {
+    // The phone finds it before it asks any server, and says so instead of trying it.
+    const judge = (d: any) => { const [to] = /[ab]\.test/.exec(d.text) ?? []; return to && !d.servers.includes(to) ? { servers: [to] } : { picture: PNG }; };
+    present(() => ({}));
+    inFront = {};
+    const me = inFront;
+    void (async () => { while (inFront === me) { const page = await look(1).catch(() => null); for (const d of page?.drafts ?? []) (tries.push(d), await answer(d.id, judge(d))); await new Promise((done) => setTimeout(done, 10)); } })().catch(() => {});
+    const text = file('source c = pi.chats\nsource t = http("https://a.test/?q=${enc(c.chats[0].text)}")\nText { text: t.data }');
+    world.model.script(hand(text, "Your last chat in French"));
+    await start("Translate my last chat");
+    const asked = await until(async () => { const now = await view(); return now.status === "script" && now; }, "the question");
+    assert.deepEqual([asked.servers, asked.scripts, asked.draft, asked.tries], [["a.test"], [], null, 0]);
+    world.model.clear();
+    world.model.script("In French now.");
+    await phone.raw("POST", `/v1/tiles/makings/${ID}/script`, { yes: true });
+    const made = await settled();
+    assert.deepEqual([made.status, made.said, made.draft.line, tries.at(-1)!.servers], ["ready", "In French now.", "Your last chat in French", ["a.test"]]);
+    // Once is enough, also for later changes of the tile it became.
+    const { tile } = await keep();
+    world.model.clear();
+    world.model.script(hand(text.replace("size: wide", "size: large"), "Larger"), "Larger.");
+    await start("Larger", { tile: { id: tile.id, name: tile.name, text: tile.text } }, "making-0002");
+    assert.equal((await settled("making-0002")).status, "ready");
+    // A no is heard too.
+    world.model.script(hand(text.replaceAll("a.test", "b.test")));
+    await start("Another", {}, "making-0003");
+    await until(async () => (await view("making-0003")).status === "script", "the second question");
+    world.model.clear();
+    world.model.script("It can't be done without that.");
+    await phone.raw("POST", "/v1/tiles/makings/making-0003/script", { yes: false });
+    assert.equal((await settled("making-0003")).said, "It can't be done without that.");
+    assert.match(lastAsked(), /doesn't want text from their chats/);
   });
 
   test("a script that feeds a tile comes and goes with it", async () => {

@@ -50,6 +50,8 @@ import com.ryderdavid.pilauncher.ui.Type
 import com.ryderdavid.pilauncher.widgets.Size
 import dev.omalauncher.widgets.lang.SourceKind
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** How tall a tile of this size usually is. It grows when what is in it needs more. */
 fun usual(size: Size) = when (size) { Size.Small -> 118.dp; Size.Wide -> 170.dp; Size.Large -> 360.dp }
@@ -67,7 +69,9 @@ fun TileHost(name: String, live: LiveTile, size: Size, modifier: Modifier = Modi
     val place = remember(wide, density, colors, word) { if (wide == 0) null else Place((wide / density).toDouble(), usual(size).value.toDouble(), word, colors) }
     val now = remember { mutableStateOf(place) }.also { it.value = place }
     LaunchedEffect(live, seen) { if (seen) owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { live.follow(snapshotFlow { now.value }.filterNotNull()) } }
-    val use = remember(live) { TileUse(live::strokes, { tap, given -> perform(live.touch(tap, given)) }, picture) }
+    // One after the other: "off" must never overtake "on".
+    val turn = remember(live) { Mutex() }
+    val use = remember(live) { TileUse(live::strokes, { tap, given -> turn.withLock { perform(live.touch(tap, given)) } }, picture) }
     val says = shown.picture?.says ?: name
     val resumed = owner.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
     val motion = seen && resumed && mayMove()
@@ -76,6 +80,8 @@ fun TileHost(name: String, live: LiveTile, size: Size, modifier: Modifier = Modi
         if (drawn != null) TilePicture(drawn, use, if (size == Size.Small) Modifier.weight(1f, fill = false).fillMaxHeight() else Modifier)
         else Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Pi.colors.card).heightIn(min = 118.dp).padding(16.dp), Alignment.CenterStart) { if (shown.problem != null) Text("$name doesn't work", style = Type.row, color = Pi.colors.text) }
         shown.problem?.let { Text(if (drawn != null) "$name stopped. This is from ${clock(shown.at)}." else it.lineSequence().first(), style = Type.note, modifier = Modifier.padding(horizontal = 6.dp)) }
+        val phone = shown.wants.firstOrNull { it == SourceKind.MEDIA || it == SourceKind.NOTES || it == SourceKind.CHATS }
+        if (phone != null) PiButton("Allow notification access", { allow(phone) }, look = Look.Decide)
         for (kind in shown.wants) when (kind) {
             SourceKind.SKY -> PiButton("Allow location", { allow(kind) }, look = Look.Decide)
             SourceKind.HOUSE -> PiButton("Connect your house", { allow(kind) }, look = Look.Decide)
