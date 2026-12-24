@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { createSandbox } from "./sandbox.ts";
 import { Phone } from "./phone.ts";
 import { ToolServer } from "./tool-server.ts";
-import { propose, World } from "./world.ts";
+import { HOUR, propose, World } from "./world.ts";
 
 const KEY = "pond-pond-pond-pond";
 type Came = { method: string; path: string; headers: IncomingMessage["headers"]; body: any };
@@ -288,7 +288,7 @@ describe("connections", () => {
     world.model.script({ tools: [{ name: "find_tools", args: {} }] }, { tools: [{ name: "read_api", args: { api: "Pond", path: "/fish?limit=2" } }] }, "Two fish.");
     const run = await world.run("What swims?");
     assert.equal(run.status, "done");
-    assert.match(JSON.stringify(world.model.asked[0]!.body), /look there first with find_tools.*- Pond: What swims in the pond/, "it knows before it looks");
+    assert.match(JSON.stringify(world.model.asked[0]!.body), /look there first, with the tool in brackets.*- Pond \(find_tools\): What swims in the pond/, "it knows before it looks");
     assert.match(world.model.seen(), /api \\*"Pond\\*" \(read_api\)/);
     assert.match(world.model.seen(), /What swims in the pond/);
     assert.match(world.model.seen(), /Small perch/);
@@ -305,6 +305,48 @@ describe("connections", () => {
     assert.doesNotMatch(JSON.stringify(world.model.asked.at(-1)!.body), /What swims/);
     assert.deepEqual(pond.came, []);
     assert.equal((await phone.raw("PUT", "/v1/access/api:Pond/roles/scout", { on: true })).status, 403);
+  });
+
+  test("Ask about a feed", async () => {
+    const until = 1_800_000_000;
+    const say = (text: string) => ({ every: 60, about: "What the pond's own camera sees", text: `#!/bin/sh\n${text}` });
+    await world.call("PUT", "/v1/scripts/pond-camera", say(`echo '{"carp": 7, "until": ${until}, "picture": "data:image/png;base64,${"A".repeat(3000)}"}'`));
+    // Off for everybody until the owner ticks it, and never for the one who reads the web.
+    const row = async () => (await ask("GET", "/v1/access")).find((s: any) => s.id === "mac");
+    assert.deepEqual([(await row()).says, (await row()).title, (await row()).roles.map((r: any) => r.on)], ["1 script of your own", "From your Mac", [false, false, false]]);
+    assert.equal((await phone.raw("PUT", "/v1/access/mac/roles/scout", { on: true })).status, 403);
+    world.model.script("No idea.");
+    await world.run("How many carp?");
+    assert.doesNotMatch(JSON.stringify(world.model.asked[0]!.body), /read_feed|pond-camera/);
+    const { change } = await ask("PUT", "/v1/access/mac/roles/desk", { on: true });
+    const read = { tools: [{ name: "read_feed", args: { name: "pond-camera" } }] };
+    world.model.clear();
+    world.model.script(read, "Seven.");
+    await world.run("How many carp?");
+    assert.match(JSON.stringify(world.model.asked.at(-1)!.body), /- pond-camera \(read_feed\): What the pond's own camera sees/);
+    const heard = world.model.seen();
+    assert.match(heard, /This is from just now/);
+    assert.match(heard, /carp[^0-9]+7/);
+    assert.match(heard, /1800000000 \(Fri,? 15 Jan 2027,? 08:00\)/, "a time it can say");
+    assert.match(heard, /\(a picture, for tiles\)/);
+    assert.doesNotMatch(heard, /AAAAAAAA/);
+    // When it can't be read, the last answer comes with its age.
+    await world.call("PUT", "/v1/scripts/pond-camera", say(`f=${world.sandbox.data}/once; [ -e $f ] && { echo "The camera is off" >&2; exit 1; }; touch $f; echo '{"carp": 7}'`));
+    await world.raw("GET", "/v1/scripts/pond-camera?look=true");
+    world.pass(3 * HOUR);
+    world.model.clear();
+    world.model.script(read, "Seven, three hours ago.");
+    await world.run("And now?");
+    assert.match(world.model.seen(), /This is from 3 hours ago\. It can't be read now \(The camera is off\)/);
+    // One script alone can be off, and the whole tick can be taken back.
+    await ask("PUT", "/v1/access/mac/parts/pond-camera", { set: "off" });
+    assert.equal((await row()).says, "Nothing is on");
+    world.model.clear();
+    world.model.script(read, "No.");
+    await world.run("x");
+    assert.doesNotMatch(JSON.stringify(world.model.asked.at(-1)!.body), /carp|own camera/);
+    await ask("POST", `/v1/changes/${change.id}/undo`);
+    assert.ok((await row()).roles.every((r: any) => !r.on));
   });
 
   test("Change through an API", async () => {

@@ -172,7 +172,7 @@ class ToolsActions(val open: (Service) -> Unit = {}, val give: (Service, String,
 fun Modifier.openable(shown: Boolean, open: () -> Unit) =
     if (shown) clip(RoundedCornerShape(16.dp)).background(Pi.colors.tile).semantics { selected = true } else clickable(role = SemanticRole.Button, onClick = open)
 
-private fun iconOf(id: String) = when (id) { "mail" -> Paths.mail; "calendar" -> Paths.calendar; "house" -> Paths.bulb; "web" -> Paths.globe; "lists" -> Paths.queue; "jobs" -> Paths.clock; else -> Paths.plug }
+private fun iconOf(id: String) = when (id) { "mail" -> Paths.mail; "calendar" -> Paths.calendar; "house" -> Paths.bulb; "web" -> Paths.globe; "lists" -> Paths.queue; "jobs" -> Paths.clock; "mac" -> Paths.desk; else -> Paths.plug }
 
 @Composable
 fun ToolsPage(services: List<Service>?, away: Boolean, go: (Side) -> Unit, act: ToolsActions, bottom: (@Composable () -> Unit)? = null, close: () -> Unit) = HubPage("Tools", Side.Tools, go, close, head = { if (act.add != null && LocalDensity.current.fontScale <= 1.3f) PiButton("Add a connection", act.add, look = Look.Tile, icon = Paths.plus) }, bottom = bottom) {

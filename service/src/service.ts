@@ -40,7 +40,7 @@ import { Connected } from "./connected.ts";
 import { Connections } from "./connections.ts";
 import { route } from "./chat/routing.ts";
 import { Checks } from "./checks.ts";
-import { Scripts } from "./scripts.ts";
+import { feedTool, Scripts } from "./scripts.ts";
 import { TILE_HELP, Tiles, TRY_TILE } from "./tiles.ts";
 import { Widgets } from "./widgets.ts";
 import { Evenings } from "./evening.ts";
@@ -141,7 +141,7 @@ export class Service {
     const missing = [...NEED_HOUSE, ...NEED_FASTMAIL, ...NEED_SEARCH].filter((name) => !here(name));
     const roles = (options.roles ?? ROLES).map((role) => ({ ...role, tools: role.tools.filter(always), actions: role.actions.filter(always), about: adviceWithout(role.about, missing) }));
     this.core = {
-      config, keys: options.keys ?? {}, models: new Models(config.models, localModels?.work), local: localModels ? new Local(localModels) : undefined, actions: new Actions([...(options.actions ?? [outboxAppend, listAdd]), ...mailActions(fastmail), ...calendarActions(fastmail, config), houseAction(this.house, { lights: homeAssistant?.lights ?? [], heat: homeAssistant?.heat }), this.connected.action(), apis.action(), jobCreate(() => this.jobs, config, roles.map((role) => role.name)), jobChange(() => this.jobs, () => this.changes, config)]), tools: new Tools([...(options.tools ?? [readPage]), ...search, ...mailTools(fastmail, now, config), ...houseTools(this.house), ...this.connected.tools(), apis.tool(), seeJobs(() => this.jobs), this.skills.tool(), { ...DRAFT, run: (args, context) => this.grow.tool().run(args, context) }, ...[TRY_TILE, TILE_HELP].map((made, i) => ({ ...made, run: (args: any, context: any) => this.tiles.tools()[i]!.run(args, context) }) as Tool), showOnNow((role, news) => this.feed.tell(role, news)), showBlocks((run, blocks) => this.chats.show(run, blocks), (block) => this.brief.fill(block)), showWhy(() => this.runs.evidence, () => this.core, (run, why) => this.chats.why(run, why))]),
+      config, keys: options.keys ?? {}, models: new Models(config.models, localModels?.work), local: localModels ? new Local(localModels) : undefined, actions: new Actions([...(options.actions ?? [outboxAppend, listAdd]), ...mailActions(fastmail), ...calendarActions(fastmail, config), houseAction(this.house, { lights: homeAssistant?.lights ?? [], heat: homeAssistant?.heat }), this.connected.action(), apis.action(), jobCreate(() => this.jobs, config, roles.map((role) => role.name)), jobChange(() => this.jobs, () => this.changes, config)]), tools: new Tools([...(options.tools ?? [readPage]), ...search, ...mailTools(fastmail, now, config), ...houseTools(this.house), ...this.connected.tools(), apis.tool(), feedTool(() => this.scripts), seeJobs(() => this.jobs), this.skills.tool(), { ...DRAFT, run: (args, context) => this.grow.tool().run(args, context) }, ...[TRY_TILE, TILE_HELP].map((made, i) => ({ ...made, run: (args: any, context: any) => this.tiles.tools()[i]!.run(args, context) }) as Tool), showOnNow((role, news) => this.feed.tell(role, news)), showBlocks((run, blocks) => this.chats.show(run, blocks), (block) => this.brief.fill(block)), showWhy(() => this.runs.evidence, () => this.core, (run, why) => this.chats.why(run, why))]),
       roles: new Roles(roles), log: options.log ?? createLog(), bus: newBus(), now, checkProof: options.checkProof ?? ((proof, about) => this.phones.checkProof(proof, about)),
       db: new Db(join(config.dataDir, "launcher.db")),
     };
@@ -159,7 +159,7 @@ export class Service {
     this.changes = new Changes(this.core);
     this.jobs = new Jobs(this.core, this.runs, this.changes);
     this.jobs.canStart = (schedule) => (schedule.kind === "mail" && !fastmail.connected ? "Mail isn't connected on your Mac, so a mail can't start this." : schedule.kind === "sun" && !settings(this.core).home ? "Pi doesn't know where home is, so it can't tell sunset. Connect Home Assistant on your Mac first." : undefined);
-    this.access = new Access(this.core, this.changes, this.connected, this.skills, here, this.connections, apis);
+    this.access = new Access(this.core, this.changes, this.connected, this.skills, here, this.connections, apis, () => this.scripts);
     if (!options.actions) assertAllListed(this.core.actions);
     this.core.roles.now = (role) => this.access.role(role);
     this.core.models.backup = () => settings(this.core).backup;
@@ -168,6 +168,7 @@ export class Service {
     this.core.config.timeZone = settings(this.core).timeZone ?? this.#zone;
     this.widgets = new Widgets(this.core, this.jobs, this.runs);
     this.scripts = new Scripts(this.core, options.scriptMs);
+    this.scripts.may = (role, name) => this.access.mayFeed(role, name);
     this.checks = new Checks(this.core, options.checkMs);
     this.tiles = new Tiles({ core: this.core, runs: this.runs, changes: this.changes, checks: this.checks, scripts: this.scripts, house: this.house });
     this.widgets.route = (question) => route(question, (name) => this.awake(name));

@@ -12,7 +12,7 @@ export const NEED_FASTMAIL = ["search_mail", "read_mail", ...CALENDAR, "mail.sen
 export const NEED_HOUSE = ["look_at_house", "house.do"];
 /** Left out until another MCP server is connected. */
 export const NEED_SERVERS = ["find_tools", "read_with_tool", "tool.use", "read_api", "api.call"];
-const SERVERS = ["find_tools", "read_with_tool", "read_api"];
+const SERVERS = ["find_tools", "read_with_tool", "read_api", "read_feed"];
 
 export const ROLES: Role[] = [
   {

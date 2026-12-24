@@ -8,6 +8,7 @@ import type { Connected } from "./connected.ts";
 import type { Connections, ConnectionView } from "./connections.ts";
 import type { Core } from "./core.ts";
 import { adviceWithout, type Role } from "./roles.ts";
+import type { Scripts } from "./scripts.ts";
 import type { Skills } from "./skills.ts";
 import { ServiceError, short } from "./util.ts";
 
@@ -22,13 +23,15 @@ export const SERVICES: Service[] = [
 ];
 const SERVER_TOOLS = ["find_tools", "read_with_tool"], SERVER_ACTION = "tool.use", API_TOOL = "read_api", API_ACTION = "api.call";
 const LINKED = [...SERVER_TOOLS, SERVER_ACTION, API_TOOL, API_ACTION];
+/** The owner's standing scripts, as one row. */
+const MAC = "mac", FEED_TOOL = "read_feed";
 const isLinked = (id: string): boolean => /^(server|api):/.test(id);
 /** The two things an API can be used for. */
 const USES = { read: ["Read from it", "What it knows. It changes nothing"], change: ["Change something with it", "You see what goes there, and decide each time"] } as const;
 /** The role that opens web pages anyone may have written. */
 const OUTSIDE = "scout";
 const TITLES: Record<string, [title: string, detail: string]> = {
-  search_mail: ["Search mail", "Subjects, people and first lines"], read_mail: ["Read mail", "Whole conversations"], read_calendar: ["Read your calendar", "What is planned, and with whom"], find_times: ["Find free times", "Only when you are free"], find_contact: ["Look up people", "Names, addresses and numbers"],
+  read_feed: ["Read your own scripts", "What they last said, and how old that is"], search_mail: ["Search mail", "Subjects, people and first lines"], read_mail: ["Read mail", "Whole conversations"], read_calendar: ["Read your calendar", "What is planned, and with whom"], find_times: ["Find free times", "Only when you are free"], find_contact: ["Look up people", "Names, addresses and numbers"],
   look_at_house: ["See the house", "Lights, locks, sensors and heating"], search_web: ["Search the web", "A small cost for each search"], read_page: ["Open web pages", "Only reads them"], see_jobs: ["See what is always on", "Names and times"],
 };
 const DETAIL: Record<string, string> = {
@@ -52,11 +55,13 @@ export class Access {
   readonly #skills: Skills;
   readonly #connections: Connections;
   readonly #apis: Apis;
+  readonly #scripts: () => Scripts;
   /** Whether what a tool or action needs is connected. */
   readonly #here: (name: string) => boolean;
   /** What is wrong with a connection now, if anything. */
   problem: (service: string) => string | null = () => null;
-  constructor(core: Core, changes: Changes, connected: Connected, skills: Skills, here: (name: string) => boolean, connections: Connections, apis: Apis) {
+  constructor(core: Core, changes: Changes, connected: Connected, skills: Skills, here: (name: string) => boolean, connections: Connections, apis: Apis, scripts: () => Scripts) {
+    this.#scripts = scripts;
     this.#connections = connections;
     apis.may = (role, name, part) => this.#has(role, `api:${name}`) && this.#set("*", `api:${name}/${part}`) === true;
     connected.also = (role, find) => apis.found(role, find);
@@ -70,7 +75,11 @@ export class Access {
   }
 
   #services(): Service[] {
-    return [...SERVICES, ...this.#connected.names().map((name) => ({ id: `server:${name}`, title: name, tools: [], actions: [], own: true })), ...this.#connections.apis().map(({ name }) => ({ id: `api:${name}`, title: name, tools: [], actions: [], own: true }))];
+    return [...SERVICES, ...this.#connected.names().map((name) => ({ id: `server:${name}`, title: name, tools: [], actions: [], own: true })), ...this.#connections.apis().map(({ name }) => ({ id: `api:${name}`, title: name, tools: [], actions: [], own: true })), ...(this.#scripts().standing().length ? [{ id: MAC, title: "From your Mac", tools: [FEED_TOOL], actions: [], own: true }] : [])];
+  }
+  /** Whether a role may read this standing script. */
+  mayFeed(role: string, name: string): boolean {
+    return this.#has(role, MAC) && this.#set("*", `${MAC}/${name}`) !== false;
   }
   #service(id: string): Service {
     const service = this.#services().find((s) => s.id === id);
@@ -94,7 +103,7 @@ export class Access {
     if (set !== undefined) return set;
     const made = this.#core.roles.made(role);
     if (!made) return false;
-    if (id.startsWith("api:")) return false;
+    if (id.startsWith("api:") || id === MAC) return false;
     if (id.startsWith("server:")) return made.actions.includes(SERVER_ACTION);
     return [...service.tools, ...service.actions].some((name) => made.tools.includes(name) || made.actions.includes(name));
   }
@@ -118,14 +127,16 @@ export class Access {
     }
     const servers = this.#connected.names().some((name) => this.#has(made.name, `server:${name}`));
     const apis = this.#connections.apis().map((row) => row.name), reads = apis.some((name) => this.#apis.may(made.name, name, "read")), changes = apis.some((name) => this.#apis.may(made.name, name, "change"));
-    const has: Record<string, boolean> = { find_tools: servers || reads || changes, read_with_tool: servers, [SERVER_ACTION]: servers, [API_TOOL]: reads, [API_ACTION]: changes };
+    const feeds = this.#scripts().standing().filter((s) => this.mayFeed(made.name, s.name));
+    const has: Record<string, boolean> = { find_tools: servers || reads || changes, read_with_tool: servers, [SERVER_ACTION]: servers, [FEED_TOOL]: feeds.length > 0, [API_TOOL]: reads, [API_ACTION]: changes };
     const keep = (name: string) => !off.has(name) && (has[name] ?? true);
     tools = tools.filter(keep);
     actions = actions.filter(keep);
     const lost = [...made.tools, ...made.actions].filter((name) => !tools.includes(name) && !actions.includes(name));
     const linked = [
-      ...this.#connected.names().filter((name) => this.#has(made.name, `server:${name}`)).map((name) => [name, this.#connected.known(name).filter((t) => t.state === "on").map((t) => t.title)] as const).filter(([, on]) => on.length).map(([name, on]) => `- ${name}: ${short(on.join(", "), 300)}`),
-      ...this.#connections.apis().filter((row) => ["read", "change"].some((use) => this.#apis.may(made.name, row.name, use as "read"))).map((row) => `- ${row.name}: ${short(row.about, 300)}`),
+      ...this.#connected.names().filter((name) => this.#has(made.name, `server:${name}`)).map((name) => [name, this.#connected.known(name).filter((t) => t.state === "on").map((t) => t.title)] as const).filter(([, on]) => on.length).map(([name, on]) => `- ${name} (find_tools): ${short(on.join(", "), 300)}`),
+      ...this.#connections.apis().filter((row) => ["read", "change"].some((use) => this.#apis.may(made.name, row.name, use as "read"))).map((row) => `- ${row.name} (find_tools): ${short(row.about, 300)}`),
+      ...feeds.map((s) => `- ${s.name} (${FEED_TOOL}): ${short(s.about, 300)}`),
     ];
     const role = { ...made, linked, tools, actions, about: lost.length ? adviceWithout(made.about, lost) : made.about, handsTo: (made.handsTo ?? []).filter((name) => !this.#off(name)) };
     return this.#skills.addTo(role);
@@ -136,6 +147,7 @@ export class Access {
 
   /** Every tool and action there is, and which service it belongs to. For Grow and the checks at the start. */
   serviceOf(name: string): Service | undefined {
+    if (name === FEED_TOOL) return { id: MAC, title: "From your Mac", tools: [FEED_TOOL], actions: [], own: true };
     return SERVICES.find((s) => s.tools.includes(name) || s.actions.includes(name)) ?? (LINKED.includes(name) ? { id: "servers", title: "Connected tools", tools: [...SERVER_TOOLS, API_TOOL], actions: [SERVER_ACTION, API_ACTION], own: true } : undefined);
   }
   titleOf(name: string): string {
@@ -157,7 +169,7 @@ export class Access {
     const parts = this.parts(service.id), problem = this.problem(service.id);
     const asks = parts.filter((p) => p.group !== "look" && p.set === "ask"), acts = parts.filter((p) => p.group !== "look" && p.set !== "off");
     const on = parts.filter((p) => p.set !== "off"), linked = `${service.id.startsWith("api:") ? "" : `${on.length} of ${parts.length} tools, `}${asks.length ? "asks first" : "look only"}`;
-    const says = connected && !problem && isLinked(service.id) ? (on.length ? linked.replace(/^./, (c) => c.toUpperCase()) : "Nothing is on yet") : !connected ? "Not connected on your Mac" : (problem ?? (!acts.length ? "Look only" : asks.length ? `Asks to ${asks[0]!.title[0]?.toLowerCase() ?? ""}${asks[0]!.title.slice(1)}${asks.length > 1 ? ", and more" : ""}` : "Doesn't ask"));
+    const says = service.id === MAC ? (on.length ? `${on.length === parts.length ? "" : `${on.length} of `}${parts.length} ${parts.length === 1 ? "script" : "scripts"} of your own` : "Nothing is on") : connected && !problem && isLinked(service.id) ? (on.length ? linked.replace(/^./, (c) => c.toUpperCase()) : "Nothing is on yet") : !connected ? "Not connected on your Mac" : (problem ?? (!acts.length ? "Look only" : asks.length ? `Asks to ${asks[0]!.title[0]?.toLowerCase() ?? ""}${asks[0]!.title.slice(1)}${asks.length > 1 ? ", and more" : ""}` : "Doesn't ask"));
     return {
       id: service.id, title: service.title, connected, problem: connected ? problem : null, says, preset: this.#preset(parts, isLinked(service.id)),
       roles: this.#core.roles.all().map((role) => ({ role: role.name, title: role.title, on: connected && this.#has(role.name, service.id), locked: this.#locked(role.name, service) })),
@@ -176,6 +188,8 @@ export class Access {
         set: tool.state !== "on" ? "off" : tool.reads ? "yes" : "ask", can: tool.silent ? ["yes", "ask", "off"] : tool.reads ? ["yes", "off"] : ["ask", "off"],
         fixed: tool.reads || tool.silent ? null : "Pi can't undo it, so it always asks", fingerprint: false,
       }));
+    if (id === MAC)
+      return this.#scripts().standing().map((s) => ({ name: s.name, title: s.name.replaceAll("-", " ").replace(/^./, (c) => c.toUpperCase()), detail: short(s.about, 100), group: "look", set: this.#set("*", `${MAC}/${s.name}`) === false ? "off" : "yes", can: ["yes", "off"], fixed: null, fingerprint: false }));
     if (id.startsWith("api:"))
       return (["read", "change"] as const).map((name) => {
         const on = this.#set("*", `${id}/${name}`) === true, looks = name === "read";
@@ -256,6 +270,7 @@ export class Access {
   #touches(service: Service): Parameters<Changes["make"]>[1] {
     if (service.id.startsWith("server:")) return [["connected_tools", "server=?", service.title], ["access", "name=?", service.id]];
     if (service.id.startsWith("api:")) return [["access", "name IN (?,?,?)", service.id, `${service.id}/read`, `${service.id}/change`]];
+    if (service.id === MAC) return [["access", "role='*' AND name LIKE 'mac/%'"]];
     const names = [...service.tools, ...service.actions], marks = names.map(() => "?").join();
     return [["access", `role='*' AND name IN (${marks})`, ...names], ["levels", `action IN (${marks})`, ...names]];
   }
@@ -267,7 +282,7 @@ export class Access {
       if (tool.state !== "gone") this.#connected.set(service.title, tool.tool, to !== "off", tool.shape);
       return;
     }
-    if (service.id.startsWith("api:")) return this.#put("*", `${service.id}/${part.name}`, to !== "off");
+    if (service.id === MAC || service.id.startsWith("api:")) return this.#put("*", `${service.id}/${part.name}`, to !== "off");
     if (to === "off") return this.#put("*", part.name, false);
     db.run("DELETE FROM access WHERE role='*' AND name=?", part.name);
     const action = actions.get(part.name);

@@ -14,7 +14,7 @@ Approved by the owner on 23 December 2026, all steps in this order.
 
 ## 4. Pi in a conversation
 - [x] 4.1 `read_api`, `api.call` and their rows on Tools. Pi is told what is connected. Tests: Read from an API, Change through an API, Aim elsewhere.
-- [ ] 4.2 `read_feed`, and "From your Mac" on Tools. Test: Ask about a feed.
+- [x] 4.2 `read_feed`, and "From your Mac" on Tools. Test: Ask about a feed.
 
 ## 5. Tiles
 - [ ] 5.1 `pi.from`, the check and the guide. Tests: A tile from a connection, A connection that is gone, A tile that would change something, Make a tile from a connection, A connection's answer into an address.
