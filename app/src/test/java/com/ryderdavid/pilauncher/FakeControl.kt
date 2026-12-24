@@ -72,6 +72,7 @@ class FakeControl {
             "jobs" -> jobs(method, id, p.getOrNull(2), body)
             "roles" -> if (method == "GET") 200 to wire.encodeToString(roles) else { val was = roles; roles = roles.map { if (it.name == id) it.copy(on = on(body)) else it }; changed(roles.first { it.name == id }, "$id is ${if (on(body)) "on" else "off"}") { roles = was } }
             "access" -> access(method, id, p, body)
+            "connections" -> links(method, id, p.getOrNull(2), body)
             "skills" -> skills(method, id, p.getOrNull(2), body)
             "engine" -> if (p.getOrNull(1) == "backup") { val was = engine; engine = engine.copy(backup = on(body)); changed<String>(null, "Another model steps in") { engine = was } } else 200 to (engineSays ?: wire.encodeToString(engine))
             "abilities" -> abilities(method, id, p.getOrNull(2), body)
@@ -106,6 +107,38 @@ class FakeControl {
             }
         }
         return changed(now(), "Changed ${now().title}") { services = was }
+    }
+    /** What the Mac finds at each address, and which key each takes. */
+    var there = mapOf("https://sky.test/mcp" to sampleServer, "https://parks.test/v1" to sampleApi)
+    var rightKey: String? = null
+    private fun links(method: String, id: String, what: String?, body: JsonObject): Pair<Int, String> {
+        fun str(key: String) = body[key]?.jsonPrimitive?.content
+        val key = str("key"); val place = body["place"]?.let { wire.decodeFromString<com.ryderdavid.pilauncher.pi.KeyPlace>(it.toString()) }
+        val right = rightKey == null || key == rightKey && (place?.where ?: "bearer") == "header"
+        val was = services
+        return when {
+            id == "look" -> 200 to wire.encodeToString(there[str("url")]?.let { if (right) it else it.copy(kind = if (key == null) "locked" else "refused", tools = emptyList(), problem = "Parks doesn't accept this key".takeIf { key != null }) } ?: com.ryderdavid.pilauncher.pi.SeenThere("away", name = "Shed", problem = "Nothing answers there."))
+            id == "try" -> 200 to wire.encodeToString(com.ryderdavid.pilauncher.pi.TriedApi(true, status = 200, says = "6 in “data”. The first: “Closed on Friday”", text = "{}"))
+            id.isEmpty() -> {
+                val name = str("name")!!; val mcp = str("kind") == "mcp"; val looks = (body["looks"] as? JsonObject)?.keys.orEmpty()
+                val seen = there[str("url")]
+                val parts = if (!mcp) listOf(ToolPart("read", "Read from it", "What it knows", "look", "off", listOf("yes", "off")), ToolPart("change", "Change something with it", "", "hard", "off", listOf("ask", "off")))
+                    else seen?.tools.orEmpty().map { t -> val reads = t.reads == true || t.tool in looks; ToolPart(t.tool, t.title, t.about, if (reads) "look" else "hard", "off", if (t.reads == null) listOf("yes", "ask", "off") else if (reads) listOf("yes", "off") else listOf("ask", "off"), silent = t.reads == null) }
+                val made = Service((if (mcp) "server:" else "api:") + name, name, true, null, "Nothing is on yet", "off", held(false, false, false), parts, com.ryderdavid.pilauncher.pi.Linked("x", name, str("kind")!!, str("url")!!, java.net.URI(str("url")!!).host ?: "", str("about").orEmpty(), key != null, place ?: com.ryderdavid.pilauncher.pi.KeyPlace(), okAt = System.currentTimeMillis()))
+                services = services + made
+                changed(made, "Connected $name") { services = was }
+            }
+            else -> {
+                val now = services.first { it.connection?.name == id }
+                when {
+                    method == "DELETE" -> { services = services - now; changed<String>(null, "Removed $id") { services = was } }
+                    what == "test" -> 200 to wire.encodeToString(now)
+                    what == "looks" -> { service(now.id) { s -> s.copy(parts = s.parts.map { if (it.silent) it.copy(group = "look") else it }) }; changed(services.first { it.id == now.id }, "$id only looks things up") { services = was } }
+                    key != null && !right -> no(409, "refused", "$id doesn't accept this key. Nothing was changed.")
+                    else -> { service(now.id) { s -> s.copy(connection = s.connection!!.copy(problem = null, hasKey = true)) }; changed(services.first { it.id == now.id }, "Changed $id") { services = was } }
+                }
+            }
+        }
     }
     private fun skills(method: String, id: String, what: String?, body: JsonObject): Pair<Int, String> {
         val was = skills
@@ -148,7 +181,18 @@ val sampleRoles = listOf(
     RoleOf("scout", "Scout", "Watches prices, news and your reading. Can look, can't act.", true, 1),
     RoleOf("keeper", "Keeper", "House and parcels. Asks before it unlocks anything.", false, 1),
 )
-private fun held(desk: Boolean, scout: Boolean, keeper: Boolean, own: Boolean = true) = listOf(Holder("desk", "Desk", desk), Holder("scout", "Scout", scout, if (own) "Scout reads pages that anyone may have written, so it never gets what is yours." else null), Holder("keeper", "Keeper", keeper))
+internal fun held(desk: Boolean, scout: Boolean, keeper: Boolean, own: Boolean = true) = listOf(Holder("desk", "Desk", desk), Holder("scout", "Scout", scout, if (own) "Scout reads pages that anyone may have written, so it never gets what is yours." else null), Holder("keeper", "Keeper", keeper))
+/** Its first two tools don't say what they do, as with some real ones. */
+val sampleServer = com.ryderdavid.pilauncher.pi.SeenThere("mcp", "Sky Public API", "Sky", place = com.ryderdavid.pilauncher.pi.KeyPlace("header", "APIKey"), tools = listOf(
+    com.ryderdavid.pilauncher.pi.FoundTool("forecast", "Forecast", "Clouds, seeing, temperature, wind and smoke", null, "s1"), com.ryderdavid.pilauncher.pi.FoundTool("moon", "Moon", "Light, phase, distance and where it stands", null, "s2"), com.ryderdavid.pilauncher.pi.FoundTool("alert_add", "Add an alert", "Mails you when it clears", false, "s3"),
+))
+val sampleApi = com.ryderdavid.pilauncher.pi.SeenThere("api", name = "Parks")
+val sampleLinked = Service("server:Notes", "Notes", true, null, "3 of 5 tools, asks first", "ask", held(true, false, false), listOf(
+    ToolPart("search", "Search", "Pages, databases and people", "look", "yes", listOf("yes", "off")), ToolPart("read", "Read a page", "Its text and what is in its tables", "look", "yes", listOf("yes", "off")),
+    ToolPart("create", "Create pages", "With a title and text", "hard", "ask", listOf("ask", "off"), "Pi can't undo it, so it always asks"), ToolPart("move", "Move pages", "To another place", "hard", "off", listOf("ask", "off"), "Pi can't undo it, so it always asks"),
+    ToolPart("sync", "Sync", "Brings everything up to date", "hard", "off", listOf("yes", "ask", "off"), null, silent = true),
+), com.ryderdavid.pilauncher.pi.Linked("server:Notes", "Notes", "mcp", "https://mcp.notes.test/mcp", "mcp.notes.test", hasKey = true, okAt = 1))
+
 val sampleServices = listOf(
     Service("mail", "Mail", true, null, "Asks to send mail and archive", "ask", held(true, false, false), listOf(
         ToolPart("search_mail", "Search mail", "Sender, subject and date", "look", "yes", listOf("yes", "off")),

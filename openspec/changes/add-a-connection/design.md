@@ -34,6 +34,12 @@ For MCP servers that ask for it: OAuth with PKCE as the MCP specification descri
 ### C5. What Pi can do with an API
 `read_api` reads, `api.call` changes. GET reads. POST reads only when the owner said so for this connection. Everything else is proposed and asks, like `tool.use`, and says "can't tell" when the line drops partway. Pi gives a path and values; the address and key are added by the service, so Pi can't aim it anywhere else.
 
+### C5b. Pi knows what is connected
+Seen with a real model: asked whether a park is open, Desk passed the question to Scout, which searched the web, although a connection knew it. It has to call `find_tools` to learn what there is, and had no reason to. So each role is told in one line what is connected for it: an API's sentence, a server's ticked tools. The same question was then answered from the connection.
+
+### C5c. Nothing is on for nobody
+A new connection is on for no role. The first time something of it is switched on, Desk gets it, in the same change, because otherwise it would do nothing. The owner sees the tick.
+
 ### C6. Standing scripts in a conversation
 `read_feed` gives Pi what a standing script last printed, running it first when it is due. Pictures are left out. They are one row on Tools, "From your Mac", and off for each role until ticked. Scout can't have them, like other things of the owner's own.
 
@@ -44,6 +50,10 @@ What a connection answers counts as somebody else's words, as with chats: a new 
 
 ### C8. Removing
 Its ticks, answers and tiles' access end at once. Undo brings it back for as long as undo is offered, and after that the key is deleted. A tile that read from it says that it isn't connected.
+
+## Tried on the emulator
+
+23 December 2026, by touch at the size of the owner's phone, with real services. Astrospheric's MCP server without a key: 8 tools, the header `APIKey` suggested, used by Pi at once, and Pi said that the key is missing. The national parks API with a wrong key, then its public test key in a header of its own: added, asked by Pi, removed and undone. A letter was lost while typing where the address field turned from one line into several, and a wrong address counted as an API. Both are corrected.
 
 ## Risks
 

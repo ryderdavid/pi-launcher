@@ -144,6 +144,7 @@ import com.ryderdavid.pilauncher.now.EntryPage
 import com.ryderdavid.pilauncher.control.ALWAYS
 import com.ryderdavid.pilauncher.control.Controls
 import com.ryderdavid.pilauncher.control.JOB
+import com.ryderdavid.pilauncher.control.LINK
 import com.ryderdavid.pilauncher.control.ROLES
 import com.ryderdavid.pilauncher.control.TOOL
 import com.ryderdavid.pilauncher.control.TOOLS
@@ -594,7 +595,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
         val swap = { to: String -> path = path.dropLast(1) + to }
         Controls(parts, at, now, minute.time, clockOf, Ways(if (beside) swap else ({ go(it) }), swap, back, { go(SETTINGS) }, { go(ADD) }, { path = listOf(MAIN, CHAT + it) }, act.open, { outside(Uri.parse(it)) }), place.takeIf { beside }) { modifier ->
             // Next to Now, Now shows it. Two of these pages side by side have to show it themselves.
-            if (!posture.open || !beside && (place.startsWith(TOOL) || place.startsWith(JOB))) strip(modifier)
+            if (!posture.open || !beside && (place.startsWith(TOOL) || place.startsWith(LINK) || place.startsWith(JOB))) strip(modifier)
         }
     }
 
@@ -612,7 +613,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
         place.startsWith(PAGE) && web != null -> { { chatOfPage(place).let { id -> if (id != null) chat(id, true) else PageStart(draft(PAGE), askPage) } } }
         place.startsWith(READ) -> { { margin(readAt!!, true) } }
         place.startsWith(JOB) -> { { control(ALWAYS, true) } }
-        place.startsWith(TOOL) -> { { control(TOOLS, true) } }
+        place.startsWith(TOOL) || place.startsWith(LINK) -> { { control(TOOLS, true) } }
         place.startsWith(MARGIN) -> { { reading(readAt!!) } }
         place.startsWith(CHAT) && overPage -> { { WebSide(web, { path = path.filterNot { it.startsWith(PAGE) } }, { outside(Uri.parse(web.url)) }) } }
         place.startsWith(CHAT) -> { { source(chatAt!!, true) } }
@@ -664,7 +665,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
             at.startsWith(PAGE) -> chatOfPage(at)?.let { CHAT + it } ?: START
             at.startsWith(READ) -> MARGIN + at.removePrefix(READ)
             at.startsWith(JOB) -> ALWAYS
-            at.startsWith(TOOL) -> TOOLS
+            at.startsWith(TOOL) || at.startsWith(LINK) -> TOOLS
             at.startsWith(MARGIN) -> READ + at.removePrefix(MARGIN)
             at.startsWith(CHAT) && page != null -> PAGE
             at.startsWith(CHAT) -> SOURCE + at.removePrefix(CHAT)

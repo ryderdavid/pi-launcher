@@ -313,7 +313,7 @@ describe("control", () => {
 
   test("Trust a connected server", async () => {
     const board = keep(await new ToolServer().start());
-    board.tools.push({ name: "post_note", title: "Post a note", description: "Puts a note up.", inputSchema: { type: "object" } });
+    board.tools.push({ name: "post_note", title: "Post a note", description: "Puts a note up.", inputSchema: { type: "object" }, annotations: { readOnlyHint: false } });
     const world = keep(await World.create({ servers: { Board: { url: board.url } } }));
     await world.call("GET", "/v1/access");
     const { result } = await world.call("PUT", "/v1/access/server:Board", { preset: "trust" });

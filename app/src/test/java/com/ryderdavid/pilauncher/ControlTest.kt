@@ -1,5 +1,8 @@
 package com.ryderdavid.pilauncher
 
+import java.io.File
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.performTextClearance
 import android.content.Intent
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsOff
@@ -139,6 +142,61 @@ class ControlTest {
         flip("Scout: Mail")
         see("it never gets what is yours")
         assertEquals(before, mac.asked.size)
+    }
+
+    private fun field(label: String) = rule.onAllNodes(hasContentDescription(label) and hasSetTextAction()).onFirst()
+    private fun type(label: String, words: String) { field(label).also { runCatching { it.performScrollTo() } }.performTextInput(words); rule.waitForIdle() }
+
+    @Test fun `Add from Tools`() {
+        start(); tap("Tools"); see("Add a connection"); tap("Add a connection"); see("Good to have ready")
+        // Letter by letter, as a keyboard does it, over the length of one line.
+        val long = "https://sky.test/mcp?for=somebody-with-a-very-long-address-indeed"; long.forEach { field("Address").performTextInput(it.toString()) }; field("Address").assertTextContains(long); field("Address").performTextClearance()
+        type("Address", "https://sky.test/mcp"); tap("Look")
+        see("Sky Public API"); see("An MCP server with 3 tools"); see("doesn't say if some of its tools change anything"); see("Changes things")
+        assertTrue("looking keeps nothing", control.services.none { it.connection != null })
+        type("Key, if it needs one", "my-secret-key"); see("Sent in a header called APIKey")
+        tap("They only look things up"); see("You said so")
+        tap("Add it")
+        // Its own page opens, with nothing on, and Back leads to Tools.
+        see("Who may use it"); see("Nothing is on yet"); see("Connected Sky")
+        val sent = asked("POST /v1/connections").single()
+        assertTrue(sent, listOf("\"key\":\"my-secret-key\"", "\"in\":\"header\"", "\"forecast\":\"s1\"", "\"moon\":\"s2\"").all { it in sent } && "alert_add" !in sent)
+        tap("Look only"); until("reading is on") { control.services.last().parts.map { it.set } == listOf("yes", "yes", "off") }
+        flip("Desk: Sky"); until("Desk has it") { control.services.last().roles[0].on }
+        tap("Back"); see("Each role gets only what you tick"); see("Sky")
+        assertFalse("the key isn't left on the phone", File(app.applicationInfo.dataDir).walk().filter { it.isFile }.any { "my-secret-key" in it.readText(Charsets.ISO_8859_1) })
+        // Remove, and take that back.
+        tap("Sky"); see("Remove"); tap("Remove"); until("it is gone") { control.services.none { it.title == "Sky" } }
+        see("Removed Sky"); tap("Undo"); until("it is back") { control.services.any { it.title == "Sky" } }
+    }
+
+    @Test fun `add an API whose key goes somewhere else`() {
+        control.rightKey = "park-key"
+        start(); tap("Tools"); tap("Add a connection"); type("Address", "https://parks.test/v1"); tap("Look")
+        see("It wants a key first"); type("Key", "park-key"); tap("Try the key")
+        see("Parks doesn't accept this key"); see("Where does the key go?")
+        tap("In a header of its own"); see("What the header is called"); tap("Try again")
+        see("So it's an API"); type("What is it for?", "Alerts of the parks"); type("Try it with", "/alerts?parkCode=whsa"); tap("Try it")
+        see("It works"); see("Closed on Friday"); tap("Add it")
+        see("Who may use it"); see("Change something with it"); assertEquals("api:Parks", control.services.last().id)
+    }
+
+    @Test fun `nothing answers, and it is saved anyway`() {
+        start(); tap("Tools"); tap("Add a connection"); type("Address", "http://shed.local/mcp"); tap("Look")
+        see("Nothing answers there."); field("Address").assertTextContains("http://shed.local/mcp"); tap("Save it anyway"); see("Who may use it")
+        assertTrue(asked("POST /v1/connections").single().contains("\"kind\":\"mcp\""))
+    }
+
+    @Test fun `Change a key`() {
+        control.rightKey = "new-key"
+        control.services = control.services + sampleLinked.copy(connection = sampleLinked.connection!!.copy(problem = "Notes no longer accepts the key on the Mac."))
+        control.engine = control.engine.copy(connections = listOf(com.ryderdavid.pilauncher.pi.Connection("server:Notes", "Notes", "expired", "Notes no longer accepts the key on the Mac.", null, com.ryderdavid.pilauncher.pi.Fix("Put in a new key", open = "server:Notes"))))
+        // From Engine, where it is named, straight to where it is put right.
+        start(); tap("Engine"); see("no longer accepts the key"); tap("Put in a new key"); see("Who may use it"); tap("Put in a new key"); see("The old one stays until the new one works")
+        type("A new key", "wrong"); tap("Save"); see("doesn't accept this key. Nothing was changed."); see("Where does the key go?")
+        assertTrue(control.services.last().connection!!.problem != null)
+        field("A new key").performTextClearance(); type("A new key", "new-key"); tap("In a header of its own"); tap("Save")
+        see("Who may use it"); until("it works again") { control.services.last().connection!!.problem == null }
     }
 
     @Test fun `Set every tool at once`() {

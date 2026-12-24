@@ -35,7 +35,9 @@ import { Reading, type Web } from "./reading.ts";
 import { Fastmail } from "./sources/fastmail.ts";
 import { House } from "./sources/house.ts";
 import { Mcp } from "./sources/mcp.ts";
+import { Apis } from "./apis.ts";
 import { Connected } from "./connected.ts";
+import { Connections } from "./connections.ts";
 import { route } from "./chat/routing.ts";
 import { Checks } from "./checks.ts";
 import { Scripts } from "./scripts.ts";
@@ -98,6 +100,7 @@ export class Service {
   /** The owner's tiles, and those being made. */
   readonly tiles: Tiles;
   readonly changes: Changes;
+  readonly connections: Connections;
   readonly access: Access;
   readonly skills: Skills;
   readonly grow: Grow;
@@ -128,13 +131,17 @@ export class Service {
     const search = config.search && searchKey ? [searchWeb(config.search.url, searchKey, config.search.model)] : [];
     const { homeAssistant, localModels } = config;
     this.house = new House(homeAssistant?.url, options.keys?.homeassistant, this.handsOff, undefined, health.on("house"));
-    this.connected = new Connected(() => this.core, new Map(Object.entries(config.servers).map(([name, { url, key }]) => [name, new Mcp(name, url, key ? options.keys?.[key] : undefined, this.handsOff, undefined, health.on(`server:${name}`))])));
+    this.connections = new Connections({ core: () => this.core, changes: () => this.changes, handsOff: this.handsOff, report: (id) => health.on(id) });
+    this.connected = new Connected(() => this.core, this.connections);
+    const apis = new Apis(this.connections, this.handsOff, (id) => health.on(id));
     this.skills = new Skills(() => this.core, () => this.changes, () => this.jobs, () => this.runs);
-    const here = (name: string) => (this.house.connected || !NEED_HOUSE.includes(name)) && (this.connected.any || !NEED_SERVERS.includes(name)) && (fastmail.connected || !NEED_FASTMAIL.includes(name)) && (search.length > 0 || !NEED_SEARCH.includes(name));
-    const missing = [...NEED_HOUSE, ...NEED_SERVERS, ...NEED_FASTMAIL, ...NEED_SEARCH].filter((name) => !here(name));
-    const roles = (options.roles ?? ROLES).map((role) => ({ ...role, tools: role.tools.filter(here), actions: role.actions.filter(here), about: adviceWithout(role.about, missing) }));
+    const here = (name: string) => (this.house.connected || !NEED_HOUSE.includes(name)) && (!NEED_SERVERS.includes(name) || this.connections.any) && (fastmail.connected || !NEED_FASTMAIL.includes(name)) && (search.length > 0 || !NEED_SEARCH.includes(name));
+    // Connections come and go, so Access takes those away each time instead.
+    const always = (name: string) => NEED_SERVERS.includes(name) || here(name);
+    const missing = [...NEED_HOUSE, ...NEED_FASTMAIL, ...NEED_SEARCH].filter((name) => !here(name));
+    const roles = (options.roles ?? ROLES).map((role) => ({ ...role, tools: role.tools.filter(always), actions: role.actions.filter(always), about: adviceWithout(role.about, missing) }));
     this.core = {
-      config, keys: options.keys ?? {}, models: new Models(config.models, localModels?.work), local: localModels ? new Local(localModels) : undefined, actions: new Actions([...(options.actions ?? [outboxAppend, listAdd]), ...mailActions(fastmail), ...calendarActions(fastmail, config), houseAction(this.house, { lights: homeAssistant?.lights ?? [], heat: homeAssistant?.heat }), this.connected.action(), jobCreate(() => this.jobs, config, roles.map((role) => role.name)), jobChange(() => this.jobs, () => this.changes, config)]), tools: new Tools([...(options.tools ?? [readPage]), ...search, ...mailTools(fastmail, now, config), ...houseTools(this.house), ...this.connected.tools(), seeJobs(() => this.jobs), this.skills.tool(), { ...DRAFT, run: (args, context) => this.grow.tool().run(args, context) }, ...[TRY_TILE, TILE_HELP].map((made, i) => ({ ...made, run: (args: any, context: any) => this.tiles.tools()[i]!.run(args, context) }) as Tool), showOnNow((role, news) => this.feed.tell(role, news)), showBlocks((run, blocks) => this.chats.show(run, blocks), (block) => this.brief.fill(block)), showWhy(() => this.runs.evidence, () => this.core, (run, why) => this.chats.why(run, why))]),
+      config, keys: options.keys ?? {}, models: new Models(config.models, localModels?.work), local: localModels ? new Local(localModels) : undefined, actions: new Actions([...(options.actions ?? [outboxAppend, listAdd]), ...mailActions(fastmail), ...calendarActions(fastmail, config), houseAction(this.house, { lights: homeAssistant?.lights ?? [], heat: homeAssistant?.heat }), this.connected.action(), apis.action(), jobCreate(() => this.jobs, config, roles.map((role) => role.name)), jobChange(() => this.jobs, () => this.changes, config)]), tools: new Tools([...(options.tools ?? [readPage]), ...search, ...mailTools(fastmail, now, config), ...houseTools(this.house), ...this.connected.tools(), apis.tool(), seeJobs(() => this.jobs), this.skills.tool(), { ...DRAFT, run: (args, context) => this.grow.tool().run(args, context) }, ...[TRY_TILE, TILE_HELP].map((made, i) => ({ ...made, run: (args: any, context: any) => this.tiles.tools()[i]!.run(args, context) }) as Tool), showOnNow((role, news) => this.feed.tell(role, news)), showBlocks((run, blocks) => this.chats.show(run, blocks), (block) => this.brief.fill(block)), showWhy(() => this.runs.evidence, () => this.core, (run, why) => this.chats.why(run, why))]),
       roles: new Roles(roles), log: options.log ?? createLog(), bus: newBus(), now, checkProof: options.checkProof ?? ((proof, about) => this.phones.checkProof(proof, about)),
       db: new Db(join(config.dataDir, "launcher.db")),
     };
@@ -152,7 +159,7 @@ export class Service {
     this.changes = new Changes(this.core);
     this.jobs = new Jobs(this.core, this.runs, this.changes);
     this.jobs.canStart = (schedule) => (schedule.kind === "mail" && !fastmail.connected ? "Mail isn't connected on your Mac, so a mail can't start this." : schedule.kind === "sun" && !settings(this.core).home ? "Pi doesn't know where home is, so it can't tell sunset. Connect Home Assistant on your Mac first." : undefined);
-    this.access = new Access(this.core, this.changes, this.connected, this.skills, here);
+    this.access = new Access(this.core, this.changes, this.connected, this.skills, here, this.connections, apis);
     if (!options.actions) assertAllListed(this.core.actions);
     this.core.roles.now = (role) => this.access.role(role);
     this.core.models.backup = () => settings(this.core).backup;
@@ -167,12 +174,12 @@ export class Service {
     this.grow = new Grow({ core: this.core, access: this.access, changes: this.changes, jobs: this.jobs, runs: this.runs, skills: this.skills, widgets: this.widgets });
     this.runs.usesOfTrial = (run) => this.grow.usesOfTrial(run);
     this.runs.report = (provider) => (problem) => health.on(`model:${provider}`)(problem === null ? null : problem === "key" ? `${nameOfKey(provider)} no longer accepts the key on the Mac.` : `${nameOfKey(provider)} didn't answer the last time.`, problem === "key");
-    const lines: Line[] = [
+    const lines = (): Line[] => [
       ...(mailMcp ? [{ id: "mail", title: "Mail and calendar", key: "fastmail", page: "https://app.fastmail.com/settings/security", check: () => mailMcp.tools() }] : []),
       ...(this.house.connected ? [{ id: "house", title: "Home Assistant", key: "homeassistant", page: homeAssistant!.phoneUrl ? `${homeAssistant!.phoneUrl.replace(/\/$/, "")}/profile/security` : null, check: () => this.house.states() }] : []),
-      ...this.connected.names().map((name) => ({ id: `server:${name}`, title: name, key: config.servers[name]!.key ?? null, page: null, check: () => this.connected.look(name) })),
+      ...this.connections.list().map(({ id, name, kind }) => ({ id, title: name, key: this.connections.row(name).key, page: null, check: () => (kind === "mcp" ? this.connected.look(name) : this.connections.check(name)) })),
     ];
-    this.engine = new Engine({ core: this.core, runs: this.runs, changes: this.changes, health, lines, handsOff: this.handsOff });
+    this.engine = new Engine({ core: this.core, runs: this.runs, changes: this.changes, health, lines, ofKey: (key) => this.connections.ofKey(key), handsOff: this.handsOff });
     this.access.problem = (service) => this.engine.problem(service === "calendar" ? "mail" : service);
     this.evenings = new Evenings(this.core, this.house, this.jobs);
     this.phones = new Phones(this.core);
@@ -203,7 +210,7 @@ export class Service {
       for (const id of jobs) this.core.bus.emit("change", { kind: "job", id });
     }
     if (tables.has("tiles")) this.tiles.settle();
-    if (["access", "levels", "skills", "connected_tools", "meta"].some((table) => tables.has(table))) this.runs.renew();
+    if (["access", "levels", "skills", "connected_tools", "connections", "meta"].some((table) => tables.has(table))) this.runs.renew();
     if (tables.has("meta")) queueMicrotask(() => this.runs.pump());
   }
   /** Times of day are meant where the phone is. */
@@ -260,6 +267,7 @@ export class Service {
     this.feed.tick();
     this.reading.tick();
     this.connected.tick();
+    this.connections.tick();
     if (this.core.now() - this.#tidied > 3_600_000) {
       this.#tidied = this.core.now();
       this.runs.tidy();

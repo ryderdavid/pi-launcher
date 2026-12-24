@@ -14,6 +14,7 @@ import { JobChange } from "./jobs.ts";
 import { tellJob } from "./prompts.ts";
 import { changeSettings, isQuiet, Plain, settings, Zone } from "./settings.ts";
 import { HandsOff, Unreachable } from "./sources/mcp.ts";
+import { ChangedConnection, Look, NewConnection, Try } from "./connections.ts";
 import { NO_MODEL } from "./local.ts";
 import { ServiceError, VERSION } from "./util.ts";
 import { NewWidget } from "./widgets.ts";
@@ -262,6 +263,33 @@ export function buildApi(service: Service): FastifyInstance {
     scope.get("/v1/house/access", () => service.houseAccess());
     scope.get("/v1/house/evening", () => service.evenings.view());
 
+    // MCP servers and APIs. A key comes in here and never goes out again.
+    const { connections, access } = service;
+    type Name = { Params: { name: string } };
+    scope.get("/v1/connections", () => connections.list());
+    scope.post("/v1/connections/look", (request) => connections.look(check(Look, request.body)));
+    scope.post("/v1/connections/try", (request) => connections.try(check(Try, request.body)));
+    scope.post("/v1/connections", async (request) => {
+      const input = check(NewConnection, request.body);
+      const made = once(service, request, () => connections.add(input));
+      const { name, kind } = made.result;
+      if (kind === "mcp") {
+        // One that is away is kept, and its tools come when it answers.
+        await service.connected.look(name).then(() => (service.connected.say(name, true, input.looks), service.connected.met(name)), () => {});
+      } else await connections.check(name);
+      return { result: access.view(made.result.id), change: made.change };
+    });
+    scope.patch<Name>("/v1/connections/:name", async (request) => {
+      const { change } = await connections.change(request.params.name, check(ChangedConnection, request.body));
+      const { id, kind, name } = connections.view(request.params.name);
+      if (kind === "mcp") await service.connected.look(name).catch(() => {});
+      return { result: access.view(id), change };
+    });
+    scope.delete<Name>("/v1/connections/:name", (request) => connections.remove(request.params.name));
+    scope.post<Name>("/v1/connections/:name/test", async (request) => access.view((await connections.check(request.params.name)).id));
+    /** For all tools whose server doesn't say what they do. */
+    scope.put<Name>("/v1/connections/:name/looks", (request) => access.say(connections.view(request.params.name).id, check(z.strictObject({ on: z.boolean() }), request.body).on));
+
     // Tools of connected servers. The owner allows each one, by the shape they looked at.
     scope.get("/v1/tools", () => service.connected.view());
     scope.put<{ Params: { server: string; tool: string } }>("/v1/tools/:server/:tool", (request) => {
@@ -321,7 +349,7 @@ export function buildApi(service: Service): FastifyInstance {
     });
 
     // Who may use what.
-    const { access, skills, grow, engine } = service;
+    const { skills, grow, engine } = service;
     scope.get("/v1/access", async () => (await service.connected.view(), access.list()));
     scope.get<Id>("/v1/access/:id", (request) => access.view(request.params.id));
     scope.put<Id>("/v1/access/:id", (request) => access.preset(request.params.id, check(z.strictObject({ preset: z.enum(PRESETS) }), request.body).preset));
