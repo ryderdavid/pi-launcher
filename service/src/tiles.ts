@@ -7,11 +7,12 @@ import type { Checked, Checks } from "./checks.ts";
 import type { Core } from "./core.ts";
 import { changeTile, makeTile, tileBack, tileCarryOn, tileDifferent, tileNoScript, tileNoServer } from "./prompts.ts";
 import type { Runs } from "./runs.ts";
+import type { Readings } from "./readings.ts";
 import { ScriptInput, type Scripts, type ScriptSaid } from "./scripts.ts";
 import type { House } from "./sources/house.ts";
 import type { RunRow } from "./store.ts";
 import { type Seen, tool, type Tool } from "./tools/types.ts";
-import { newId, ServiceError, sha256 } from "./util.ts";
+import { newId, ServiceError, sha256, short } from "./util.ts";
 
 const SIZES = ["small", "wide", "large", "page"] as const;
 const Name = z.string().trim().min(1).max(80);
@@ -26,7 +27,7 @@ const Draft = z.strictObject({
   changed: z.string().trim().min(1).max(240).describe("One short line for the owner: what this draft shows, or what is different from the last"),
   scripts: z.array(ScriptInput).max(5).default([]).describe("Only scripts that are new or changed"),
 });
-const PAGES = ["parts", "data", "drawing", "functions", "taps", "scripts"] as const;
+const PAGES = ["parts", "data", "drawing", "functions", "taps", "scripts", "connections"] as const;
 const Help = z.strictObject({ page: z.enum(PAGES) });
 /** What a script prints, cut short, so Pi sees the shape of it. */
 function shape(said: string): string {
@@ -39,7 +40,7 @@ function shape(said: string): string {
 }
 
 export const TRY_TILE = { name: "try_tile", description: "Hand in a draft of the tile. The owner's phone tries it with their own data. You get the mistakes, or a picture of it.", schema: Draft, label: () => "Try a draft on the phone" };
-export const TILE_HELP = { name: "tile_help", description: "Read one page about tiles: parts (what a tile is made of), data (what it can read), drawing (on a Canvas), functions, taps (what a touch can do), scripts (on the owner's Mac).", schema: Help, label: ({ page }: z.infer<typeof Help>) => `Read about ${page}` };
+export const TILE_HELP = { name: "tile_help", description: "Read one page about tiles: parts (what a tile is made of), data (what it can read), drawing (on a Canvas), functions, taps (what a touch can do), scripts (on the owner's Mac), connections (APIs and MCP servers the owner connected).", schema: Help, label: ({ page }: z.infer<typeof Help>) => `Read about ${page}` };
 const guide = (page: string): string => readFileSync(new URL(`../guide/${page}.md`, import.meta.url), "utf8");
 
 type Status = "working" | "waiting" | "script" | "ready" | "stuck" | "kept" | "dropped";
@@ -65,8 +66,10 @@ const never = new AbortController().signal;
 const nameIn = (text: string): string => /^\s*(?:(?:\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)\s*)*tile\s+"([^"\n]{1,80})"/.exec(text)?.[1]?.trim() || "Tile";
 const sizeIn = (text: string): string | undefined => /^\s*size:\s*"?(small|wide|large)\b/m.exec(text)?.[1] ?? /\{\s*size:\s*"?(small|wide|large)\b/.exec(text)?.[1];
 const scriptsIn = (text: string): string[] => [...new Set([...text.matchAll(/pi\.script\(\s*["']([^"']+)["']/g)].map((m) => m[1]!))];
-/** It, or what feeds it, holds what other people wrote: the open web, chats or notifications. */
-const fromOthers = (...texts: string[]): boolean => texts.some((text) => /https?:\/\//i.test(text) || /\bhttp\s*\(/.test(text) || /\bpi\s*\.\s*(chats|notifications)\b/.test(text));
+/** What it reads from connections. The second is null when it is worked out only on the phone. */
+const connectionsIn = (text: string): { name: string; what: string | null }[] => [...text.matchAll(/\bpi\s*\.\s*from\(\s*(["'])(.*?)\1(?:\s*,\s*(["'])((?:(?!\3|\$\{).)*)\3\s*[,)])?/g)].map((m) => ({ name: m[2]!, what: m[4] ?? null }));
+/** It, or what feeds it, holds what other people wrote: the open web, chats, notifications or connections. */
+const fromOthers = (...texts: string[]): boolean => texts.some((text) => /https?:\/\//i.test(text) || /\bhttp\s*\(/.test(text) || /\bpi\s*\.\s*(chats|notifications|from)\b/.test(text));
 const SERVER = "server:";
 const serversIn = (allowed: string): string[] => (JSON.parse(allowed) as string[]).filter((a) => a.startsWith(SERVER)).map((a) => a.slice(SERVER.length));
 
@@ -76,8 +79,10 @@ export class Tiles {
   readonly #changes: Changes;
   readonly #checks: Checks;
   readonly #scripts: Scripts;
+  readonly #readings: Readings;
   readonly #house: House;
-  constructor(parts: { core: Core; runs: Runs; changes: Changes; checks: Checks; scripts: Scripts; house: House }) {
+  constructor(parts: { core: Core; runs: Runs; changes: Changes; checks: Checks; scripts: Scripts; house: House; readings: Readings }) {
+    this.#readings = parts.readings;
     this.#core = parts.core;
     this.#runs = parts.runs;
     this.#changes = parts.changes;
@@ -110,7 +115,7 @@ export class Tiles {
         }
         const scripts = was ? (JSON.parse(was.scripts) as ScriptInput[]) : [];
         db.insert("makings", { id, phone, words: input.words, size: input.size, tile_id: input.tile?.id ?? null, status: "working", tries: 0, web: was?.web ?? 0, allowed: JSON.stringify([...scripts.map((s) => sha256(s.text)), ...(JSON.parse(was?.servers ?? "[]") as string[]).map((s) => SERVER + s)]), created_at: at, updated_at: at });
-        const asked = { words: input.words, size: input.size, guide: guide("start"), standing: this.#scripts.standing() };
+        const asked = { words: input.words, size: input.size, guide: guide("start"), standing: this.#scripts.standing(), connected: this.#readings.all() };
         this.#work(id, was ? changeTile({ ...asked, text: was.text, scripts }) : makeTile(asked), input.words, true);
       });
     return this.view(id);
@@ -267,6 +272,10 @@ export class Tiles {
       return things.length ? `The things in the owner's house:\n${things.slice(0, 400).map((t) => `${t.id}: ${t.name}${t.room ? `, ${rooms.find((r) => r.id === t.room)?.name ?? ""}` : ""}`).join("\n")}` : "The house can't be reached now, so its things aren't listed here.";
     }
     if (page === "taps") return `Pi's jobs: ${this.#core.db.all<{ title: string }>("SELECT title FROM jobs WHERE deleted_at IS NULL").map((job) => job.title).join(", ") || "none yet"}.`;
+    if (page === "connections") {
+      const all = this.#readings.all();
+      return all.length ? `What the owner has connected and a tile may read:\n${all.map((c) => c.kind === "api" ? `\n"${c.name}", an API: ${c.about}${c.probe ? `\nThis path works: ${c.probe}` : ""}` : `\n"${c.name}", an MCP server. Its tools:\n${c.tools.map((t) => `- ${t.tool}: ${short(t.about, 600)}\n  values: ${JSON.stringify(t.inputs).slice(0, 2500)}`).join("\n")}`).join("\n")}` : "Nothing that a tile may read is connected. The owner adds connections under Settings, Tools.";
+    }
     if (page === "scripts") {
       const all = [...new Map(this.#kept().flatMap((v) => (JSON.parse(v.scripts) as ScriptInput[]).map((s) => [s.name, v.name] as const))).entries()];
       const standing = this.#scripts.standing();
@@ -289,13 +298,13 @@ export class Tiles {
     pending.show = row.web ? scripts.filter((s) => !allowed.includes(sha256(s.text))).map((s) => s.name) : [];
     if (pending.show.length) {
       this.#wait(row.id, pending);
-      return { say: "The owner is shown the script now, because words of other people were read here, from the web, chats or notifications. Stop. You carry on when they have looked.", stop: true };
+      return { say: "The owner is shown the script now, because words of other people were read here, from the web, chats, notifications or connections. Stop. You carry on when they have looked.", stop: true };
     }
     if (scripts.length) db.update("makings", row.id, { allowed: JSON.stringify([...new Set([...allowed, ...scripts.map((s) => sha256(s.text))])]) });
     const seen = await this.#attempt(row, pending, signal);
     if (seen && "servers" in seen) {
       this.#wait(row.id, { ...pending, servers: seen.servers });
-      return { say: `The owner is asked now, because this tile would send text from their chats or notifications to ${seen.servers.join(", ")}. It wasn't tried yet. Stop. You carry on when they have answered.`, stop: true };
+      return { say: `The owner is asked now, because this tile would send text from their chats, notifications or connections to ${seen.servers.join(", ")}. It wasn't tried yet. Stop. You carry on when they have answered.`, stop: true };
     }
     if (seen) return { say: seen.say, picture: seen.picture };
     if (signal.aborted) return "It was stopped.";
@@ -315,6 +324,10 @@ export class Tiles {
     if (row.tile_id) add(this.#version(row.tile_id).scripts);
     for (const { inputs } of db.all<{ inputs: string }>("SELECT inputs FROM drafts WHERE making=? ORDER BY n", row.id)) add(inputs);
     for (const s of handed) known.set(s.name, s);
+    for (const { name, what } of connectionsIn(text)) {
+      const wrong = this.#readings.wrong(name, what);
+      if (wrong) return `The draft wasn't tried. ${wrong.why} The page connections of tile_help lists what a tile may read.`;
+    }
     const names = scriptsIn(text), own = new Set(this.#scripts.standing().map((s) => s.name)), missing = names.find((name) => !known.has(name) && !own.has(name));
     const mine = handed.find((s) => own.has(s.name));
     if (mine) return `The draft wasn't tried. ${mine.name} is a standing script of the owner. Read it as it is, or give yours another name.`;

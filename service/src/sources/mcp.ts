@@ -78,9 +78,10 @@ export class Mcp {
       if (writes && error.code === -32603) throw this.#unsure();
       throw new Error(`${this.#name} said no: ${error.message.slice(0, 300)}`);
     }
-    const text = result?.content?.find((part: any) => part.type === "text")?.text ?? "";
+    const text = (result?.content ?? []).filter((part: any) => part.type === "text").map((part: any) => part.text).join("\n");
     if (result?.isError) throw new Error(`${this.#name} said no: ${text.slice(0, 300)}`);
-    const found = result?.structuredContent ?? parse(text);
+    // Many tools answer in plain words.
+    const found = result?.structuredContent ?? parse(text) ?? (text || undefined);
     // Lists come wrapped in one place and bare in the other.
     return found && Array.isArray(found.items) && Object.keys(found).length === 1 ? found.items : found;
   }

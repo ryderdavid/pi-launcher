@@ -14,6 +14,7 @@ import { JobChange } from "./jobs.ts";
 import { tellJob } from "./prompts.ts";
 import { changeSettings, isQuiet, Plain, settings, Zone } from "./settings.ts";
 import { HandsOff, Unreachable } from "./sources/mcp.ts";
+import { Asked } from "./readings.ts";
 import { ChangedConnection, Look, NewConnection, Try } from "./connections.ts";
 import { NO_MODEL } from "./local.ts";
 import { ServiceError, VERSION } from "./util.ts";
@@ -287,6 +288,8 @@ export function buildApi(service: Service): FastifyInstance {
     });
     scope.delete<Name>("/v1/connections/:name", (request) => connections.remove(request.params.name));
     scope.post<Name>("/v1/connections/:name/test", async (request) => access.view((await connections.check(request.params.name)).id));
+    // For a tile that is looked at. It only reads.
+    scope.post<Name>("/v1/connections/:name/read", (request) => service.readings.read(request.params.name, check(Asked, request.body)));
     /** For all tools whose server doesn't say what they do. */
     scope.put<Name>("/v1/connections/:name/looks", (request) => access.say(connections.view(request.params.name).id, check(z.strictObject({ on: z.boolean() }), request.body).on));
 

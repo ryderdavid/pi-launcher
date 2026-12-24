@@ -17,7 +17,7 @@ Approved by the owner on 23 December 2026, all steps in this order.
 - [x] 4.2 `read_feed`, and "From your Mac" on Tools. Test: Ask about a feed.
 
 ## 5. Tiles
-- [ ] 5.1 `pi.from`, the check and the guide. Tests: A tile from a connection, A connection that is gone, A tile that would change something, Make a tile from a connection, A connection's answer into an address.
+- [x] 5.1 `pi.from`, the check and the guide. Tests: A tile from a connection, A connection that is gone, A tile that would change something, Make a tile from a connection, A connection's answer into an address.
 
 ## 6. Sign-in in the browser
 - [ ] 6.1 OAuth for MCP servers. Tests: Sign in, Sign-in that ran out. Tried with two servers the owner uses.

@@ -48,12 +48,20 @@ A new connection is on for no role. The first time something of it is switched o
 
 What a connection answers counts as somebody else's words, as with chats: a new script after it waits for one tap, and a tile that would send it on to another server asks once.
 
+What counts as handing on: an answer put into the address of another server, or into another connection. Not: going back to the same connection, such as with an id from its list, and opening a picture whose address the answer gave whole. Whoever wrote that address knew nothing else of the owner's when they did, and asking at every picture would teach the owner to say yes without reading.
+
+A tile may read what is switched on, whichever role has it: roles are about Pi, and a tile is the owner's. The service keeps the last answer to each question in memory, so several tiles and phones share it and a service that counts its calls is asked once in its time.
+
 ### C8. Removing
 Its ticks, answers and tiles' access end at once. Undo brings it back for as long as undo is offered, and after that the key is deleted. A tile that read from it says that it isn't connected.
 
 ## Tried on the emulator
 
-23 December 2026, by touch at the size of the owner's phone, with real services. Astrospheric's MCP server without a key: 8 tools, the header `APIKey` suggested, used by Pi at once, and Pi said that the key is missing. The national parks API with a wrong key, then its public test key in a header of its own: added, asked by Pi, removed and undone. A letter was lost while typing where the address field turned from one line into several, and a wrong address counted as an API. Both are corrected.
+23 December 2026, by touch at the size of the owner's phone, with real services. Astrospheric's MCP server without a key: 8 tools, the header `APIKey` suggested, used by Pi at once, and Pi said that the key is missing. The national parks API with a wrong key, then its public test key in a header of its own: added, asked by Pi, removed and undone. Asked for "Zion today: a photo, whether it is open, and what is closed", Claude Sonnet 5.6 made the tile from the connection in 2 drafts, 23 seconds and $0.07. Kept, then the connection removed: the tile kept its last answer, and the launcher said under it that something isn't connected. After undo it was as before.
+
+Desk answered "Is my scope imaging?" from a standing script with real data. An answer about the moon was a day off, which was a fault of that script, now corrected. MCP tools that answer in plain words lost their answer on the way to Pi; that is corrected too.
+
+A letter was lost while typing where the address field turned from one line into several, and a wrong address counted as an API. Both are corrected.
 
 ## Risks
 

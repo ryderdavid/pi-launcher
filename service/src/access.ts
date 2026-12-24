@@ -77,6 +77,10 @@ export class Access {
   #services(): Service[] {
     return [...SERVICES, ...this.#connected.names().map((name) => ({ id: `server:${name}`, title: name, tools: [], actions: [], own: true })), ...this.#connections.apis().map(({ name }) => ({ id: `api:${name}`, title: name, tools: [], actions: [], own: true })), ...(this.#scripts().standing().length ? [{ id: MAC, title: "From your Mac", tools: [FEED_TOOL], actions: [], own: true }] : [])];
   }
+  /** Whether the owner switched reading on for this API. */
+  reads(api: string): boolean {
+    return this.#set("*", `api:${api}/read`) === true;
+  }
   /** Whether a role may read this standing script. */
   mayFeed(role: string, name: string): boolean {
     return this.#has(role, MAC) && this.#set("*", `${MAC}/${name}`) !== false;

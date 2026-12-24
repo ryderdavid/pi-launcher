@@ -505,6 +505,7 @@ private fun Home(parts: Parts, homePresses: Int, asked: String?, went: () -> Uni
     val allow = { kind: dev.omalauncher.widgets.lang.SourceKind -> when (kind) {
         dev.omalauncher.widgets.lang.SourceKind.SKY -> where.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
         dev.omalauncher.widgets.lang.SourceKind.MEDIA, dev.omalauncher.widgets.lang.SourceKind.NOTES, dev.omalauncher.widgets.lang.SourceKind.CHATS -> notificationAccess(context, parts.shade) { mac.notice(it) }
+        dev.omalauncher.widgets.lang.SourceKind.FROM -> go(TOOLS)
         else -> go(CONNECT)
     } }
     val tiles by parts.tiles.all.collectAsStateWithLifecycle()

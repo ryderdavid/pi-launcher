@@ -184,7 +184,7 @@ fun NewLinkPage(act: LinkActions, notice: @Composable () -> Unit = {}, close: ()
                 Soft("It answers, but it isn't an MCP server. So it's an API, and Pi needs a sentence from you.", Modifier.padding(horizontal = 4.dp))
                 WriteBox("Name", name, { name = it })
                 WriteBox("What is it for?", about, { about = it }, hint = "Such as: alerts and opening hours of national parks, by their four-letter code", long = true)
-                KeyPart(key, { key = it; tried = null }, place, { place = it; tried = null }, places, { places = true }, tried?.problem.takeIf { refused })
+                KeyPart(key, { key = it; tried = null }, place, { place = it; tried = null; if (it.where == "body") posts = true }, places, { places = true }, tried?.problem.takeIf { refused })
                 Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
                         WriteBox("Try it with", path, { path = it; tried = null }, Modifier.weight(1f), hint = "/items?limit=5", keyboard = ADDRESS)

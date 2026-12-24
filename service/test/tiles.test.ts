@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, test } from "node:test";
+import { ToolServer } from "./tool-server.ts";
 import { until, World } from "./world.ts";
 
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -100,5 +101,18 @@ describe("tiles", () => {
     assert.equal((await world.call("GET", "/v1/scripts/one")).text, "new\n");
     scripts.remove("one");
     assert.equal(existsSync(join(world.sandbox.data, "scripts", "one")), false);
+  });
+
+  test("A tile that would change something", async () => {
+    const board = await new ToolServer().start();
+    board.tools = [{ name: "post_note", title: "Post a note", description: "Puts a note up.", annotations: { readOnlyHint: false } }];
+    try {
+      await world.call("POST", "/v1/connections", { name: "Board", kind: "mcp", url: board.url });
+      await world.call("PUT", "/v1/access/server:Board/parts/post_note", { set: "ask" });
+      const { status, body } = await world.raw("POST", "/v1/connections/Board/read", { what: "post_note", values: { text: "hi" } });
+      assert.deepEqual([status, body.message, board.calls], [403, "Post a note changes something, and a tile only reads.", []]);
+    } finally {
+      await board.stop();
+    }
   });
 });

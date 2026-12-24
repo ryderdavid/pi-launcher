@@ -149,7 +149,7 @@ class Compiler private constructor(
         }
 
         fun noJson() {
-            if (d.json) fail("json goes with http(...) and pi.script(...)", d.pos)
+            if (d.json) fail("json goes with http(...), pi.script(...) and pi.from(...)", d.pos)
         }
         return when {
             e is Expr.Call && e.name == "http" -> {
@@ -182,11 +182,23 @@ class Compiler private constructor(
                 val name = ((e as? Expr.Call)?.args?.drop(1)?.singleOrNull() as? Expr.Lit)?.value as? Str ?: fail("pi.script(\"name\") takes the name of a script, as text", e.pos)
                 Global.Source(d.name, SourceKind.SCRIPT, Ev.of(name), 0.0, d.json)
             }
+            pi(e) == "from" -> {
+                val given = (e as? Expr.Call)?.takeIf { it.named.isEmpty() }?.args?.drop(1).orEmpty()
+                val name = (given.firstOrNull() as? Expr.Lit)?.value as? Str
+                if (name == null || given.size !in 2..3) fail("pi.from(\"Name\", \"path or tool\", {values}) takes the name of a connection as text, then what to ask it", e.pos)
+                val what = whole { ex(given[1], root) }; val values = given.getOrNull(2)?.let { if (it !is Expr.MapLit) fail("the values are written {name: value}", it.pos); ex(it, root) }
+                Global.Source(d.name, SourceKind.FROM, Ev(null) { env ->
+                    val asked = what(env); val with = values?.invoke(env) as? Obj
+                    // Half a question isn't asked.
+                    if (asked == Null || with?.fields?.values?.any { it == Null } == true) Null
+                    else Str(Json.write(Obj(mapOf("name" to name, "what" to Str(asked.text()), "values" to (with ?: Obj(emptyMap())))))!!)
+                }, (every ?: 900.0).coerceAtLeast(60.0), d.json)
+            }
             else -> {
                 val name = (e as? Expr.Call)?.name
                 NOT_HERE[name]?.let { fail("$name(...) isn't here: $it", e.pos) }
                 ((e as? Expr.Member)?.e ?: (e as? Expr.Call)?.args?.firstOrNull())?.let { if (it is Expr.Name && it.name == "pi") fail("pi has ${PI_SOURCES.joinToString()}", e.pos) }
-                fail("a source is http(\"https://...\"), clock, pi.sky, pi.house, pi.house(\"light.kitchen\"), pi.media, pi.notifications, pi.chats or pi.script(\"name\")", e.pos)
+                fail("a source is http(\"https://...\"), clock, pi.sky, pi.house, pi.house(\"light.kitchen\"), pi.media, pi.notifications, pi.chats, pi.script(\"name\") or pi.from(\"Name\", \"path\")", e.pos)
             }
         }
     }

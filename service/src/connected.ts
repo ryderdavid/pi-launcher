@@ -111,6 +111,13 @@ export class Connected {
     return { row, mcp };
   }
 
+  /** For a tile: a ticked tool that only reads. */
+  async readNow(server: string, name: string, args: object): Promise<unknown> {
+    const { row, mcp } = await this.#ready(server, name);
+    if (!onlyReads(row)) throw new Error(`${row.title} changes something, and a tile only reads.`);
+    return mcp.read(name, args);
+  }
+
   readonly tools = (): Tool[] => [
     tool({
       name: "find_tools", description: "See which tools of the owner's connected services you may use, with their inputs. Those that only read are used with read_with_tool. The others are proposed with tool.use, and the owner sees them first.",

@@ -1,5 +1,10 @@
 package com.ryderdavid.pilauncher.tiles
 
+import com.ryderdavid.pilauncher.pi.wire
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
@@ -88,6 +93,7 @@ class Feeds(private val folder: File, private val house: StateFlow<HouseNow>, pr
         SourceKind.SKY -> sky(source.every)
         SourceKind.HOUSE -> combine(house, clock(60.0)) { now, clock -> houseOf(now, asks, (clock as Obj).fields["time"]!!) }
         SourceKind.SCRIPT -> script(asks.orEmpty(), source.json)
+        SourceKind.FROM -> if (asks == null) flowOf(shape(at = null)) else from(asks, source.every, source.json)
         SourceKind.MEDIA -> combine(around.shade.allowed, around.player.now) { allowed, now -> playingOf(allowed, now) }
         SourceKind.NOTES -> combine(around.shade.allowed, around.shade.connected, around.shade.notes) { allowed, hands, notes -> notesOf(allowed, hands != null, notes) }
         SourceKind.CHATS -> combine(around.shade.allowed, around.shade.notes, around.chats.changes) { allowed, notes, _ -> chatsOf(allowed, if (allowed) around.chats.list(notes) else emptyList()) }
@@ -244,6 +250,23 @@ class Feeds(private val folder: File, private val house: StateFlow<HouseNow>, pr
             emit(tell(kept(key), if (said == null) "The Mac can't be reached" else said.problem))
             // While it runs for the first time there is nothing yet, and it is done soon.
             withTimeoutOrNull(if (said?.at == null && said?.problem == null) 3_000 else (said?.every ?: 60.0).toLong().coerceIn(5, 3600) * 1000) { again.first() }
+        }
+    }
+
+    /** What an MCP server or an API answered. The Mac asks it, because the key is there. [asks] is what the tile worked out: a name, what to ask, and values. */
+    private fun from(asks: String, every: Double, json: Boolean): Flow<Value> = flow {
+        val key = "from:$asks"
+        val (name, body) = wire.parseToJsonElement(asks).jsonObject.let { it.getValue("name").jsonPrimitive.content to JsonObject(it - "name" + ("every" to JsonPrimitive(every.toInt()))) }
+        fun tell(kept: Kept?, problem: String?, allowed: Boolean = true) = shape(kept?.at, allowed, problem, mapOf("data" to (kept?.let { data(it.text, json) } ?: Null)))
+        emit(tell(kept(key), null))
+        while (true) {
+            val answer = mac.reach("POST", "/v1/connections/${android.net.Uri.encode(name)}/read", if (time() - since < 2_000) JsonObject(body + ("now" to JsonPrimitive(true))) else body)
+            val said = (answer as? Answer.Ok)?.readOrNull<ScriptSaid>()
+            if (said?.at != null && said.text != null) keep(key, Kept(said.at, said.text))
+            // Removed or switched off: the launcher says it under the tile, and what was there stays.
+            val gone = (answer as? Answer.Refused)?.takeIf { it.status == 404 || it.status == 403 }
+            emit(tell(kept(key), if (gone != null) gone.why.message.ifEmpty { "$name isn't connected." } else if (said == null) (answer as? Answer.Refused)?.why?.message?.ifEmpty { null } ?: "The Mac can't be reached" else said.problem, gone == null))
+            withTimeoutOrNull((if (said == null || said.problem != null) 60.0 else every).toLong().coerceIn(30, 3600) * 1000) { again.first() }
         }
     }
 

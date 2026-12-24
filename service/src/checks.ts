@@ -10,7 +10,7 @@ const Lines = z.array(z.string().max(4000)).max(60);
 export const CheckedInput = z.object({
   errors: Lines.default([]), notes: Lines.default([]), samples: z.record(z.string().max(200), z.string().max(8000)).default({}),
   /** A PNG in base64. */ picture: z.base64().max(6_000_000).nullish(), /** In dp. */ height: z.number().nullish(),
-  /** It wasn't tried: these would get text from the owner's chats or notifications. */ servers: z.array(z.string().max(300)).max(20).default([]),
+  /** It wasn't tried: these would get text from the owner's chats, notifications or connections. */ servers: z.array(z.string().max(300)).max(20).default([]),
 });
 /** What the phone found. The picture is apart from the words. */
 export type Checked = { errors: string[]; notes: string[]; samples: Record<string, string>; height: number | null; picture: Buffer | null; servers: string[] };

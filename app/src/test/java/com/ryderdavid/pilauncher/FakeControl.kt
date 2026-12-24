@@ -72,7 +72,7 @@ class FakeControl {
             "jobs" -> jobs(method, id, p.getOrNull(2), body)
             "roles" -> if (method == "GET") 200 to wire.encodeToString(roles) else { val was = roles; roles = roles.map { if (it.name == id) it.copy(on = on(body)) else it }; changed(roles.first { it.name == id }, "$id is ${if (on(body)) "on" else "off"}") { roles = was } }
             "access" -> access(method, id, p, body)
-            "connections" -> links(method, id, p.getOrNull(2), body)
+            "connections" -> if (p.getOrNull(2) == "read") null else links(method, id, p.getOrNull(2), body)
             "skills" -> skills(method, id, p.getOrNull(2), body)
             "engine" -> if (p.getOrNull(1) == "backup") { val was = engine; engine = engine.copy(backup = on(body)); changed<String>(null, "Another model steps in") { engine = was } } else 200 to (engineSays ?: wire.encodeToString(engine))
             "abilities" -> abilities(method, id, p.getOrNull(2), body)

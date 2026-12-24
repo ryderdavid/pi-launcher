@@ -225,6 +225,27 @@ class TilesTest {
         tap("2 open, no such session"); see("2 open, The Mac can't be reached")
     }
 
+    private val parks = "source p = pi.from(\"Parks\", \"/alerts\", {parkCode: \"whsa\"}) every 1h json\nonTap: refresh()\nText { text: \"\${p.data.n} alerts, \${p.error ?? \"fine\"}\" }"
+    private fun answered(n: Int, problem: String? = null) = 200 to """{"at": ${System.currentTimeMillis() / 1000.0}, "text": "{\"n\": $n}", "problem": ${problem?.let { "\"$it\"" }}, "every": 3600}"""
+
+    @Test fun `A tile from a connection`() {
+        var n = 5; val asks = CopyOnWriteArrayList<String>()
+        mac.reads["Parks"] = { asks += it.toString(); answered(++n) }
+        start("Parks" to parks); see("6 alerts, fine")
+        assertEquals("""{"what":"/alerts","values":{"parkCode":"whsa"},"every":3600}""", asks.single())
+        passTime(600_000); settle(); assertEquals("not again before its time", 1, asks.size)
+        tap("6 alerts, fine"); see("7 alerts, fine"); assertTrue(asks.last(), "\"now\":true" in asks.last())
+        mac.reads["Parks"] = { answered(7, "Parks took too long.") }; tap("7 alerts, fine"); see("7 alerts, Parks took too long.")
+        mac.offline = true; tap("7 alerts, Parks took too long."); see("7 alerts, The Mac can't be reached")
+        assertTrue("only the Mac is asked", web.asked.isEmpty())
+    }
+
+    @Test fun `A connection that is gone`() {
+        mac.reads["Parks"] = { answered(6) }; start("Parks" to parks); see("6 alerts, fine"); assertFalse(shown("See Tools"))
+        mac.reads.remove("Parks"); tap("6 alerts, fine")
+        see("6 alerts, Parks isn't connected."); see("isn't connected or is switched off"); tap("See Tools"); see("Each role gets only what you tick")
+    }
+
     @Test fun `Out of sight`() {
         var reads = 0
         web.pages["https://news.test/n"] = { "${++reads}" }

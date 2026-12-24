@@ -40,6 +40,7 @@ import { Connected } from "./connected.ts";
 import { Connections } from "./connections.ts";
 import { route } from "./chat/routing.ts";
 import { Checks } from "./checks.ts";
+import { Readings } from "./readings.ts";
 import { feedTool, Scripts } from "./scripts.ts";
 import { TILE_HELP, Tiles, TRY_TILE } from "./tiles.ts";
 import { Widgets } from "./widgets.ts";
@@ -101,6 +102,8 @@ export class Service {
   readonly tiles: Tiles;
   readonly changes: Changes;
   readonly connections: Connections;
+  /** What tiles read from connections. */
+  readonly readings: Readings;
   readonly access: Access;
   readonly skills: Skills;
   readonly grow: Grow;
@@ -169,8 +172,9 @@ export class Service {
     this.widgets = new Widgets(this.core, this.jobs, this.runs);
     this.scripts = new Scripts(this.core, options.scriptMs);
     this.scripts.may = (role, name) => this.access.mayFeed(role, name);
+    this.readings = new Readings({ core: this.core, connections: this.connections, connected: this.connected, reads: (api) => this.access.reads(api) });
     this.checks = new Checks(this.core, options.checkMs);
-    this.tiles = new Tiles({ core: this.core, runs: this.runs, changes: this.changes, checks: this.checks, scripts: this.scripts, house: this.house });
+    this.tiles = new Tiles({ core: this.core, runs: this.runs, changes: this.changes, checks: this.checks, scripts: this.scripts, house: this.house, readings: this.readings });
     this.widgets.route = (question) => route(question, (name) => this.awake(name));
     this.grow = new Grow({ core: this.core, access: this.access, changes: this.changes, jobs: this.jobs, runs: this.runs, skills: this.skills, widgets: this.widgets });
     this.runs.usesOfTrial = (run) => this.grow.usesOfTrial(run);

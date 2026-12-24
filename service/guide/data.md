@@ -9,6 +9,7 @@ Every source has `allowed`, `there` (something is known, however old), `at` (fro
 - `pi.script("name") json`: what a script on the owner's Mac printed, in `.data`. See the page about scripts.
 
 - `pi.media`: what plays in any app on the phone. `pi.notifications`: those that show now. `pi.chats`: recent chats of all apps that send them as notifications. All three tell by themselves when something changes, so they take no `every`.
+- `pi.from("Name", ...)`: an MCP server or an API that the owner connected. See the page connections.
 
 Intervals are written 30s, 10m, 2h, 1d.
 

@@ -52,7 +52,7 @@ class MakeActions(val tell: (String?) -> Unit = {}, val keep: () -> Unit = {}, v
 fun sayOf(it: Making, away: Boolean): String = when {
     it.status == "unsent" -> it.said ?: "Your Mac can't be reached. Your words are kept here."
     away && it.busy -> "Your Mac can't be reached. Nothing is lost."
-    it.status == "script" && it.servers.isNotEmpty() -> "This tile would send on what people write to you"
+    it.status == "script" && it.servers.isNotEmpty() -> "This tile would send on what it reads"
     it.status == "script" -> "Pi wants to run a script on your Mac"
     it.status == "waiting" -> "Your phone tries it next"
     it.status == "ready" -> it.said ?: "It works. Keep it?"
@@ -86,7 +86,7 @@ fun MakePage(it: Making, name: String?, away: Boolean, act: MakeActions, notice:
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { PiButton("Run it", { act.script(true) }, look = Look.Decide); PiButton("Don't run it", { act.script(false) }, look = Look.Outline) }
         }
         if (it.servers.isNotEmpty()) {
-            Text("Each time it refreshes, it would send text from your chats or notifications to:", style = Type.body)
+            Text("Each time it refreshes, it would send text from your chats, notifications or connections to:", style = Type.body)
             it.servers.forEach { name -> Text(name, style = Type.row, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Pi.colors.tile).padding(14.dp)) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { PiButton("Send it there", { act.script(true) }, look = Look.Decide); PiButton("Don't send it", { act.script(false) }, look = Look.Outline) }
         }
