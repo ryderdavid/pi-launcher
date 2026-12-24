@@ -1,6 +1,6 @@
 # The parts of a tile
 
-At the top of a tile: `size` (small, wide, large), `padding` (16), `background`, `says`, `version` (1), and `onTap` for the whole tile.
+At the top of a tile: `size` (small, wide, large), `padding` (16, here only one number), `background`, `says`, `version` (1), and `onTap` for the whole tile.
 A tile grows taller with what is in it. `tileWidth` and `tileHeight` are the room inside, about 320 wide for wide and large and about 140 for small. `tileSize` is "small", "wide" or "large".
 
 - `Column`: gap (4), align (start, center, end), justify

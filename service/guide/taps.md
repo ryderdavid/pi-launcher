@@ -1,6 +1,6 @@
 # What a tap does
 
-`onTap` goes on the tile or on any part. `onSubmit` of an Input and `onChange` of a Slider can do the same things, with `value`: `onSubmit: ask(value)`, `onChange: house("light.desk", "dim", value)`. It happens at once, so the tile should make clear what it will do. Several things go in `{ ... }`. It can set a state (`open = !open`), use `if` and `let`, and:
+`onTap` goes on the tile or on any part. `onSubmit` of an Input and `onChange` of a Slider can do the same things, with `value`: `onSubmit: ask(value)`, `onChange: house("light.desk", "dim", value)`. It happens at once, so the tile should make clear what it will do. Several things go in `{ ... }`. It can set a state (`open = !open`), use `if` and `let`, but not `for`. What a state holds is forgotten when the launcher starts again or the tile is changed, so say that in one sentence when the owner asks for something to keep, like a list. It can also:
 
 - `open("Spotify")`: an app on the phone, by its name
 - `link("https://...")`: a web page

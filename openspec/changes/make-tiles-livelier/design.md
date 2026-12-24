@@ -72,6 +72,28 @@ The phone tries drafts with these sources like any other. For pictures, movement
 ### E8. The guide
 The pages about parts, data, drawing and taps grow, and each new part is in an example that a test compiles. The examples are about different things.
 
+### With a real model
+
+Claude Sonnet 5.6, low thinking, 23 December 2026, on the emulator with an invented chat and player. No request was corrected.
+
+| Asked for | New part | Drafts | Seconds | Cost |
+|---|---|---|---|---|
+| Breathing exercise | movement | 1 | 8 | $0.03 |
+| Packing list | typing | 1 | 15 | $0.05 |
+| Paint for a room | sliders | 3 | 19 | $0.06 |
+| What is playing | media | 2 | 19 | $0.06 |
+| Notifications by app | notifications | 3 | 43 | $0.13 |
+| Last message of each person, with an answer | chats | 2 | 23 | $0.07 |
+| The same, asked on the phone's own page | chats | not noted | under 45 | $0.06 |
+
+The last one was kept and used by touch: the chat app got the answer, and the strip said what went to whom. Not seen yet: the same on the A35, which is locked, and the owner's own way through Android's settings to the access.
+
+What it showed:
+
+- The packing list is empty after the launcher starts again, because states live only in memory. Omalauncher has `persist` for this. The guide now says so; keeping them needs a change of its own.
+- A tap can't clear all notifications at once. Pi wrote out twenty places instead. Omalauncher has `notification("clear")`.
+- `padding` of the tile itself takes one number, and Pi gave two. The guide says so now.
+
 ## Risks
 
 - **Battery.** A drawing that always moves costs more than one that doesn't. It runs only in sight, and the cost is measured before the limit is set.
