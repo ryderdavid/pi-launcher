@@ -1,5 +1,8 @@
 package com.ryderdavid.pilauncher.widgets
 
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.map
 import android.app.Activity
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
@@ -35,8 +38,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.UUID
 
-/** Small ones stand two in a row. */
-@Serializable enum class Size { Small, Wide, Large }
+/** Small ones stand two in a row. Only a tile can have a [Page] of its own. */
+@Serializable enum class Size { Small, Wide, Large, Page }
 /** How a thing in the house shows itself. */
 @Serializable enum class Face { Switch, Dial, Graph }
 
@@ -65,6 +68,8 @@ class Widgets(private val context: Context, private val scope: CoroutineScope, p
     private val saved = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
     private val list = MutableStateFlow(read<List<Widget>>("list").orEmpty())
     val all: StateFlow<List<Widget>> = list
+    /** Those with a page of their own. */
+    val pages: StateFlow<List<Widget>> = list.map { all -> all.filter { it.size == Size.Page && it.tile != null } }.stateIn(scope, SharingStarted.Eagerly, list.value.filter { it.size == Size.Page && it.tile != null })
     /** Taken away a moment ago, so it can still come back. */
     private var leaving = read<List<Gone>>("gone").orEmpty()
     private val kept = MutableStateFlow(store[KEPT]?.let { runCatching { wire.decodeFromString<List<KeptAnswer>>(it) }.getOrNull() }.orEmpty().associateBy { it.id })

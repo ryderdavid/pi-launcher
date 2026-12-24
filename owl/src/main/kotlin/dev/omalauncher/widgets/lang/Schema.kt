@@ -70,7 +70,7 @@ internal val DRAW_NAMED = setOf("fill", "stroke", "width", "cap", "radius", "clo
 
 internal val TILE_PROPS = setOf("size", "padding", "background", "says", "version")
 
-internal val SIZES = setOf("small", "wide", "large")
+internal val SIZES = setOf("small", "wide", "large", "page")
 
 /** Set by where the tile stands. */
 internal val PLACE = setOf("tileWidth", "tileHeight", "tileSize")

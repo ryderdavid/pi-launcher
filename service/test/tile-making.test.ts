@@ -322,6 +322,46 @@ describe("tile-making", () => {
     assert.ok(change.id);
   });
 
+  const STANDING = { every: 60, about: "What the pond is doing", text: `#!/bin/sh\necho '{"fish": 7, "picture": "data:image/png;base64,${"A".repeat(200)}"}'` };
+  test("A tile from a standing script", async () => {
+    present();
+    assert.equal((await phone.raw("PUT", "/v1/scripts/pond", STANDING)).status, 403, "never from a phone");
+    await world.call("PUT", "/v1/scripts/pond", STANDING);
+    await phone.raw("GET", "/v1/scripts/pond?look=true");
+    world.model.script({ tools: [{ name: "tile_help", args: { page: "scripts" } }] }, hand(file('source s = pi.script("pond") json\nText { text: s.data.fish }'), "Seven fish"), "Your pond.");
+    await start("How is my pond?");
+    const made = await settled();
+    assert.match(JSON.stringify(world.model.asked[0]!.body.messages), /pond, every 60 seconds: What the pond is doing/);
+    assert.match(JSON.stringify(world.model.asked[1]!.body.messages.at(-1)), /fish.*7.*characters/, "the shape of it, and not the whole picture");
+    assert.equal(made.draft.scripts.pond.text, (await phone.raw("GET", "/v1/scripts/pond")).body.text);
+  });
+
+  test("Pi hands in a script with a standing name", async () => {
+    present();
+    await world.call("PUT", "/v1/scripts/pond", STANDING);
+    const text = file('source s = pi.script("pond") json\nText { text: s.data.fish }');
+    world.model.script(hand(text, "Mine", [script("pond", "#!/bin/sh\necho '{\"fish\": 1}'")]), hand(text, "Yours"), "Your pond.");
+    await start("How is my pond?");
+    await settled();
+    assert.match(JSON.stringify(world.model.asked[1]!.body.messages.at(-1)), /pond is a standing script of the owner/);
+    assert.equal(tries.length, 1);
+  });
+
+  test("No tile reads it any more", async () => {
+    present();
+    await world.call("PUT", "/v1/scripts/pond", STANDING);
+    world.model.script(hand(file('source s = pi.script("pond") json\nText { text: s.data.fish }'), "Fish"), "Your pond.");
+    await start("How is my pond?");
+    await settled();
+    const { tile } = await keep(), names = async () => (await world.call("GET", "/v1/scripts")).map((s: any) => s.id);
+    assert.deepEqual(await names(), ["pond"]);
+    await phone.raw("DELETE", `/v1/tiles/${tile.id}`);
+    assert.deepEqual(await names(), ["pond"]);
+    assert.equal((await phone.raw("DELETE", "/v1/scripts/pond")).status, 403);
+    await world.call("DELETE", "/v1/scripts/pond");
+    assert.deepEqual(await names(), []);
+  });
+
   const kept = async () => {
     present((text) => (text.includes("bad") ? { errors: ["1:1: no"] } : { picture: PNG }));
     world.model.script(hand(file('Text { text: "one" }')), "One.");

@@ -76,23 +76,24 @@ import com.ryderdavid.pilauncher.ui.Type
 data class MainState(val time: String, val date: String, val dock: List<AppEntry> = emptyList(), val apps: List<AppEntry> = emptyList())
 
 @Immutable
-class MainActions(val open: (AppEntry) -> Unit = {}, val hold: (AppEntry) -> Unit = {}, val allApps: () -> Unit = {}, val search: () -> Unit = {}, val settings: () -> Unit = {}, /** Opens the bar, listening. */ val talk: (() -> Unit)? = null, /** Opens the brief. Null when no Mac is connected. */ val day: (() -> Unit)? = null, /** Goes to one of the launcher's pages. */ val tab: ((Tab) -> Unit)? = null, /** The pages there are now. */ val tabs: List<Tab> = Tab.entries, /** What the last page is called: without a house it holds only widgets. */ val house: String = Tab.House.title)
+class MainActions(val open: (AppEntry) -> Unit = {}, val hold: (AppEntry) -> Unit = {}, val allApps: () -> Unit = {}, val search: () -> Unit = {}, val settings: () -> Unit = {}, /** Opens the bar, listening. */ val talk: (() -> Unit)? = null, /** Opens the brief. Null when no Mac is connected. */ val day: (() -> Unit)? = null, /** Goes to one of the launcher's pages. */ val tab: ((Tab) -> Unit)? = null, /** The pages there are now. */ val tabs: List<Tab> = Tab.entries, /** What the last page is called: without a house it holds only widgets. */ val house: String = Tab.House.title, /** Tiles with a page of their own, by key and name. They come after the others. */ val pages: List<Pair<String, String>> = emptyList(), val page: (String) -> Unit = {})
 
 /** The launcher's pages, side by side. */
 enum class Tab(val title: String) { Reading("Reading"), Now("Now"), House("House") }
 
 /** The row of pages at the top, with Settings at its end. */
 @Composable
-fun Tabs(at: Tab?, act: MainActions, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+fun Tabs(at: Tab?, act: MainActions, modifier: Modifier = Modifier, /** The page of a tile that is open. */ page: String? = null) = Row(modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     val ink = LocalContentColor.current
     // They all fit unless the text is large. Then the one that is open scrolls into view.
     Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup(), Arrangement.spacedBy(22.dp)) {
-        act.tabs.forEach { tab ->
-            val on = tab == at
+        val all = act.tabs.map { Triple(it.name, if (it == Tab.House) act.house else it.title, it) } + act.pages.map { (key, name) -> Triple(key, name, null) }
+        all.forEach { (key, name, tab) ->
+            val on = if (tab != null) page == null && tab == at else key == page
             val view = remember { BringIntoViewRequester() }
             LaunchedEffect(on) { if (on) view.bringIntoView() }
-            Box(Modifier.bringIntoViewRequester(view).selectable(on, role = SemanticRole.Tab) { act.tab?.invoke(tab) }.heightIn(min = 48.dp).drawBehind { if (on) drawRect(ink, Offset(0f, size.height - 6.dp.toPx()), Size(size.width, 3.dp.toPx())) }, Alignment.Center) {
-                Text(if (tab == Tab.House) act.house else tab.title, style = Type.input.copy(fontSize = 17.sp, fontWeight = FontWeight(if (on) 700 else 500)), color = if (on) ink else ink.copy(alpha = .82f), softWrap = false)
+            Box(Modifier.bringIntoViewRequester(view).selectable(on, role = SemanticRole.Tab) { if (tab != null) act.tab?.invoke(tab) else act.page(key) }.heightIn(min = 48.dp).drawBehind { if (on) drawRect(ink, Offset(0f, size.height - 6.dp.toPx()), Size(size.width, 3.dp.toPx())) }, Alignment.Center) {
+                Text(name, style = Type.input.copy(fontSize = 17.sp, fontWeight = FontWeight(if (on) 700 else 500)), color = if (on) ink else ink.copy(alpha = .82f), softWrap = false)
             }
         }
     }
@@ -128,7 +129,7 @@ fun CoverMain(state: MainState, act: MainActions, modifier: Modifier = Modifier,
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HouseSide(act: MainActions, strip: @Composable (Modifier) -> Unit, modifier: Modifier = Modifier, scroll: ScrollState = rememberScrollState(), content: @Composable () -> Unit) = OnNight {
-    Column(modifier.fillMaxSize().sideways(before = act.tab?.let { go -> { go(Tab.Now) } }).windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Column(modifier.fillMaxSize().sideways(before = act.tab?.let { go -> { go(Tab.Now) } }, after = act.pages.firstOrNull()?.let { { act.page(it.first) } }).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Tabs(Tab.House, act)
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(bottom = 12.dp)) { content() }
         strip(Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
@@ -137,11 +138,28 @@ fun HouseSide(act: MainActions, strip: @Composable (Modifier) -> Unit, modifier:
     }
 }
 
+/** One tile that has the whole page. It gets the height there is, and scrolls when it needs more. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TileSide(key: String, act: MainActions, strip: @Composable (Modifier) -> Unit, modifier: Modifier = Modifier, /** Null next to the page that has them. */ tabs: Boolean = true, scroll: ScrollState = rememberScrollState(), content: @Composable (room: androidx.compose.ui.unit.Dp) -> Unit) = OnNight {
+    val at = act.pages.indexOfFirst { it.first == key }
+    val next = act.pages.getOrNull(at + 1)?.first
+    Column(modifier.fillMaxSize().sideways(before = { if (at > 0) act.page(act.pages[at - 1].first) else act.tab?.invoke(Tab.House) }, after = next?.let { { act.page(it) } }).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        if (tabs) Tabs(null, act, page = key)
+        BoxWithConstraints(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 6.dp)) {
+            val room = maxHeight
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).verticalScroll(scroll)) { content(room) }
+        }
+        strip(Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+        if (!WindowInsets.isImeVisible) SearchBar(act, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp))
+    }
+}
+
 /** Pi's side of the open screen: the time, what needs the owner, and the bar. */
 @Composable
-fun NowSide(state: MainState, act: MainActions, modifier: Modifier = Modifier, /** The page on the other side. */ tab: Tab = Tab.Now, scroll: ScrollState = rememberScrollState(), strip: @Composable (Modifier) -> Unit = {}, cards: @Composable ColumnScope.() -> Unit = {}) = OnMain(act, modifier) {
+fun NowSide(state: MainState, act: MainActions, modifier: Modifier = Modifier, /** The page on the other side. */ tab: Tab = Tab.Now, page: String? = null, scroll: ScrollState = rememberScrollState(), strip: @Composable (Modifier) -> Unit = {}, cards: @Composable ColumnScope.() -> Unit = {}) = OnMain(act, modifier) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 14.dp, end = 8.dp)) {
-        if (act.tab != null) Tabs(tab, act)
+        if (act.tab != null) Tabs(tab, act, page = page)
         Column(Modifier.weight(1f).verticalScroll(scroll)) { Clock(state, act, small = true); Column(Modifier.padding(top = 10.dp), Arrangement.spacedBy(9.dp), content = cards) }
         strip(Modifier.padding(top = 8.dp))
         SearchBar(act, Modifier.padding(vertical = 11.dp))

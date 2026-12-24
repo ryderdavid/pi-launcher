@@ -123,13 +123,13 @@ fun AddPage(house: HouseNow, offers: List<Offers>?, mac: Boolean, clock: (Long) 
                 }
                 if (sources.size > 1) item("from") {
                     // An answer is a sentence or two, so it starts with room for them.
-                    Picks("From", sources.map { it to it.title }, from) { if (it == From.Pi && size == Size.Small) size = Size.Wide; if (it == From.Tiles) size = Size.Large; from = it }
+                    Picks("From", sources.map { it to it.title }, from) { if (it == From.Pi && size == Size.Small) size = Size.Wide; if (it == From.Tiles) size = Size.Large else if (size == Size.Page) size = Size.Large; from = it }
                 }
                 if (from == From.Pi) {
                     item("words") { WriteBox("What should it show?", words, { words = it }, hint = "Such as: how clear is it tonight?", long = true) }
                     item("how") { Text("Pi works it out again while you use it, about once an hour, or once a day when it searches the web. It can only look, never do.", style = Type.note, color = Pi.colors.soft) }
                 }
-                if (from != From.Apps || offer != null) item("size") { Picks("Size", SIZES, size) { size = it } }
+                if (from != From.Apps || offer != null) item("size") { Picks("Size", if (from == From.Tiles) TILE_SIZES else SIZES, size) { size = it } }
                 if (from == From.Tiles && mac) {
                     item("wish") { WriteBox("Ask Pi for a tile", wish, { wish = it }, hint = "Such as: ${com.ryderdavid.pilauncher.tiles.TILE_IDEAS[0]}", long = true) }
                     if (wish.isBlank()) item("ideas") { Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { com.ryderdavid.pilauncher.tiles.TILE_IDEAS.drop(1).forEach { PiButton(it, { wish = it }, look = Look.Tile) } } }

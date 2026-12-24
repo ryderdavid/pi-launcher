@@ -30,8 +30,8 @@ Order between groups is on the Beads board. Approved by the owner on 23 December
 ## 5. The trial
 
 - [x] 5.1 Make and change the sky tile by asking, on the emulator, with a real model. Correct the guide from the errors that came up. The owner decided on 23 December 2026 to skip the A35 here, so it was seen on the emulator only.
-- [ ] 5.2 Ten things the owner really wants, with two or three models. Check: a table of what worked, drafts, time and cost in `design.md`. Requests and pictures stay outside the repository.
-- [ ] 5.3 The owner says which they would keep.
+- [x] 5.2 One creative thing the owner really wants, instead of ten, as he decided on 23 December 2026: see `tiles-with-a-page`. It was made with one model. Check: a table of what worked, drafts, time and cost in `design.md`. Requests and pictures stay outside the repository.
+- [x] 5.3 The owner says which they would keep. He keeps the page (23 December 2026).
 
 ## 6. The boards
 

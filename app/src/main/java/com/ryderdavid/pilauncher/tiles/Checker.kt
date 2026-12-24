@@ -65,7 +65,7 @@ import kotlin.math.roundToInt
 @Serializable data class Checked(val errors: List<String> = emptyList(), val notes: List<String> = emptyList(), val samples: Map<String, String> = emptyMap(), /** A PNG, in base64. */ val picture: String? = null, /** In dp. */ val height: Int? = null, val servers: List<String> = emptyList())
 
 /** How tiles look on this phone now. */
-class Looks(val wide: Int, val dark: Boolean, val fontScale: Float)
+class Looks(val wide: Int, val dark: Boolean, val fontScale: Float, /** What a page can show of a tile, in dp. */ val tall: Int = 640)
 
 /** Tries a draft the way the owner would see it, with their own data. */
 class Checker(private val stage: Stage, private val feeds: Feeds, private val pool: CoroutineDispatcher = Dispatchers.Default, /** Finding out where the phone is can take 12 seconds alone. */ private val patience: Long = 16_000, /** What the owner has put into a tile. */ private val held: (String) -> Map<String, Value> = { emptyMap() }, private val looks: () -> Looks) {
@@ -78,7 +78,7 @@ class Checker(private val stage: Stage, private val feeds: Feeds, private val po
         val looks = looks()
         val size = Size.entries.firstOrNull { it.name.equals(draft.size, true) } ?: Size.Wide
         val wide = if (size == Size.Small) (looks.wide - 10) / 2 else looks.wide
-        val place = Place(wide.toDouble(), usual(size).value.toDouble(), size.name.lowercase(), colorsOf(paletteOf(looks.dark)))
+        val place = Place(wide.toDouble(), (if (size == Size.Page) looks.tall else usual(size).value.toInt()).toDouble(), size.name.lowercase(), colorsOf(paletteOf(looks.dark)))
         val values = if (program.sources.isEmpty()) emptyMap() else gather(draft, program, place, saved)
         withContext(pool) { trial.run(values, place) }
         if (trial.errors.isEmpty()) draw(trial, values, place, looks, size, only = program.sources.all { it.kind == SourceKind.CLOCK }).let { (picture, height) -> return Checked(trial.errors, trial.notes.distinct().take(NOTES), trial.samples(values).toMap(), picture, height) }
@@ -119,13 +119,13 @@ class Checker(private val stage: Stage, private val feeds: Feeds, private val po
         val images = shown.sumOf { count(it.second.parts) { part -> part.kind == "Image" && (part.props["src"] ?: Null) != Null } }
         val density = Density(SCALE, looks.fontScale)
         val across = states.size * (place.width.toInt() + GAP) + GAP
-        val result = stage.show((across * SCALE).roundToInt(), (TALLEST * SCALE).roundToInt(), {
+        val result = stage.show((across * SCALE).roundToInt(), ((if (size == Size.Page) 2 * looks.tall else TALLEST) * SCALE).roundToInt(), {
             CompositionLocalProvider(LocalDensity provides density) {
                 PiTheme(looks.dark) {
                     Row(Modifier.fillMaxSize().background(Ink.night).padding(GAP.dp), Arrangement.spacedBy(GAP.dp)) {
                         for ((state, picture, use) in shown) Column(Modifier.width(place.width.dp).wrapContentSize(Alignment.TopStart, unbounded = true).width(place.width.dp), Arrangement.spacedBy(6.dp)) {
                             Text(state.title, style = Type.note, color = Color.White)
-                            Box(Modifier.onGloballyPositioned { spots[state] = Rect(it.positionInRoot(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }) { TilePicture(picture, use) }
+                            Box(Modifier.onGloballyPositioned { spots[state] = Rect(it.positionInRoot(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }) { TilePicture(picture, use, least = if (size == Size.Page) looks.tall.dp else TILE_LEAST) }
                         }
                     }
                 }
@@ -150,7 +150,8 @@ class Checker(private val stage: Stage, private val feeds: Feeds, private val po
         }
         for (url in lost) trial.notes += "The picture at ${url.take(120)} didn't load."
         val height = result?.second
-        if (height != null && height > usual(size).value * 1.5) trial.notes += "It is $height dp tall, and a ${size.name.lowercase()} one is usually ${usual(size).value.toInt()}."
+        if (height != null && size == Size.Page) { if (height > looks.tall + 1) trial.notes += "It is $height dp tall, and ${looks.tall} can be seen without scrolling." }
+        else if (height != null && height > usual(size).value * 1.5) trial.notes += "It is $height dp tall, and a ${size.name.lowercase()} one is usually ${usual(size).value.toInt()}."
         if (result?.first == null) trial.notes += "It couldn't be drawn this time, so nobody has looked at it."
         return result?.first to height
     }

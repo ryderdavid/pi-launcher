@@ -54,11 +54,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** How tall a tile of this size usually is. It grows when what is in it needs more. */
-fun usual(size: Size) = when (size) { Size.Small -> 118.dp; Size.Wide -> 170.dp; Size.Large -> 360.dp }
+fun usual(size: Size) = when (size) { Size.Small -> 118.dp; Size.Wide -> 170.dp; Size.Large -> 360.dp; Size.Page -> 640.dp }
 
 /** A tile on a page. It is at work only while it can be seen. */
 @Composable
-fun TileHost(name: String, live: LiveTile, size: Size, modifier: Modifier = Modifier, picture: suspend (String) -> androidx.compose.ui.graphics.ImageBitmap?, clock: (Long) -> String, perform: suspend (List<Act>) -> Boolean, allow: (SourceKind) -> Unit, change: (() -> Unit)? = null) {
+fun TileHost(name: String, live: LiveTile, size: Size, modifier: Modifier = Modifier, picture: suspend (String) -> androidx.compose.ui.graphics.ImageBitmap?, clock: (Long) -> String, perform: suspend (List<Act>) -> Boolean, allow: (SourceKind) -> Unit, change: (() -> Unit)? = null, /** The height it can have, for one with a page of its own. */ room: androidx.compose.ui.unit.Dp? = null) {
+    val tall = room ?: usual(size)
     val shown by live.shown.collectAsStateWithLifecycle()
     val density = LocalDensity.current.density
     val colors = Pi.colors.let { remember(it) { colorsOf(it) } }
@@ -66,7 +67,7 @@ fun TileHost(name: String, live: LiveTile, size: Size, modifier: Modifier = Modi
     var seen by remember { mutableStateOf(false) }
     val owner = LocalLifecycleOwner.current
     val word = size.name.lowercase()
-    val place = remember(wide, density, colors, word) { if (wide == 0) null else Place((wide / density).toDouble(), usual(size).value.toDouble(), word, colors) }
+    val place = remember(wide, density, colors, word, tall) { if (wide == 0) null else Place((wide / density).toDouble(), tall.value.toDouble(), word, colors) }
     val now = remember { mutableStateOf(place) }.also { it.value = place }
     LaunchedEffect(live, seen) { if (seen) owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { live.follow(snapshotFlow { now.value }.filterNotNull()) } }
     // One after the other: "off" must never overtake "on".
@@ -77,7 +78,7 @@ fun TileHost(name: String, live: LiveTile, size: Size, modifier: Modifier = Modi
     val motion = seen && resumed && mayMove()
     CompositionLocalProvider(LocalMotion provides motion) { Column(modifier.fillMaxWidth().onGloballyPositioned { wide = it.size.width; seen = !it.boundsInWindow().isEmpty }.semantics { contentDescription = says; if (change != null) customActions = listOf(CustomAccessibilityAction("Change this tile") { change(); true }) }, Arrangement.spacedBy(6.dp)) {
         val drawn = shown.picture
-        if (drawn != null) TilePicture(drawn, use, if (size == Size.Small) Modifier.weight(1f, fill = false).fillMaxHeight() else Modifier)
+        if (drawn != null) TilePicture(drawn, use, if (size == Size.Small) Modifier.weight(1f, fill = false).fillMaxHeight() else Modifier, if (size == Size.Page) tall else TILE_LEAST)
         else Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Pi.colors.card).heightIn(min = 118.dp).padding(16.dp), Alignment.CenterStart) { if (shown.problem != null) Text("$name doesn't work", style = Type.row, color = Pi.colors.text) }
         shown.problem?.let { Text(if (drawn != null) "$name stopped. This is from ${clock(shown.at)}." else it.lineSequence().first(), style = Type.note, modifier = Modifier.padding(horizontal = 6.dp)) }
         val phone = shown.wants.firstOrNull { it == SourceKind.MEDIA || it == SourceKind.NOTES || it == SourceKind.CHATS }

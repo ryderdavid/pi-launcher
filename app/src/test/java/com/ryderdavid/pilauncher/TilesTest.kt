@@ -552,6 +552,47 @@ class TilesTest {
         assertEquals(listOf(true, true, false), listOf(red("colour"), red("both"), red("none")))
     }
 
+    // ---- A page of its own ----
+
+    private val pond = "size: page\nsays: \"The pond\"\nColumn { justify: spaceBetween; Text { text: \"seven fish\" }\nText { text: \"\${tileSize} \${tileHeight > 400}\" }\nText { text: \"the bottom\"; says: \"the bottom\" } }"
+    private fun spot(text: String) = rule.onAllNodesWithText(text).onFirst().fetchSemanticsNode().boundsInRoot
+
+    @Test fun `Open a page`() {
+        start(); ask("My pond")
+        move { it.copy(status = "ready", draft = draft("Pond", pond).copy(size = "page", text = "tile \"Pond\" {\n$pond\n}")) }; see("seven fish"); tap("Keep it")
+        until("the page in the row") { rule.waitForIdle(); rule.onAllNodes(hasText("Pond") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        see("seven fish"); see("page true"); assertFalse("not on House too", shown("lights on"))
+        // From the row to the bar.
+        assertTrue("${spot("seven fish")}", spot("seven fish").top < spot("Pond").bottom + 80); // The line that says "Added" stands between them for a moment.
+        assertTrue("${spot("the bottom")} ${spot("Ask or open anything")}", spot("the bottom").bottom > spot("Ask or open anything").top - 400)
+        tap("House"); see("lights on"); assertFalse(shown("seven fish")); tap("Pond"); see("seven fish")
+    }
+
+    @Test fun `More than fits on a page`() {
+        start("Pond" to "size: page\nColumn { for i in range(60) { Text { text: \"fish \${i}\" } } }", size = Size.Page); tap("Pond"); see("fish 0")
+        assertTrue(spot("fish 59").top >= spot("Ask or open anything").top || spot("fish 59").isEmpty); rule.onAllNodesWithText("fish 59").onFirst().performScrollTo(); assertTrue(spot("fish 59").bottom < spot("Ask or open anything").top)
+    }
+
+    @Test fun `Change a page`() {
+        start("Pond" to pond, size = Size.Page); tap("Pond"); see("seven fish"); hold("seven fish"); see("Change it by asking"); see("Earlier versions"); assertFalse("it has no neighbours", shown("Move up"))
+        tap("Large"); see("lights on"); see("seven fish"); assertEquals(Size.Large, app.parts.widgets.all.value.single().size)
+    }
+
+    @Test fun `Remove a page`() {
+        start("Pond" to pond, size = Size.Page); tap("Pond"); see("seven fish"); hold("seven fish"); tap("Remove"); see("lights on"); assertFalse(shown("Pond"))
+        tap("Undo"); see("Pond"); tap("Pond"); see("seven fish")
+    }
+
+    @Test fun `A picture in an answer`() {
+        val png = java.io.ByteArrayOutputStream().also { android.graphics.Bitmap.createBitmap(40, 20, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val address = "data:image/png;base64," + android.util.Base64.encodeToString(png, android.util.Base64.NO_WRAP)
+        app.parts; val asked = web.asked.size
+        val picture = finish("the picture") { app.parts.tiles.feeds.picture(address) }!!
+        assertEquals(40 to 20, picture.width to picture.height); assertEquals(asked, web.asked.size)
+        assertTrue("kept for the next time", picture === finish("the same") { app.parts.tiles.feeds.picture(address) })
+        assertEquals(null, finish("none") { app.parts.tiles.feeds.picture("data:image/png;base64,AAAA") })
+    }
+
     // ---- What the owner puts in ----
 
     private fun packing(v: Int, more: String = "") = "state items = [] persist\nstate open = false\nsays: \"Packing\"\nColumn { Text { text: \"v$v has \${len(items)}\" }\nfor i in items { Text { text: \"\${i.name}$more\" } }\nInput { placeholder: \"Add\"; clear: true; onSubmit: { items = items + [{name: value}]; open = true } } }"

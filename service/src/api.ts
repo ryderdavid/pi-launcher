@@ -2,6 +2,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { z } from "zod";
+import { ScriptInput } from "./scripts.ts";
 import { LEVELS } from "./actions/types.ts";
 import { Decision } from "./approvals.ts";
 import { RunInput } from "./chat/chats.ts";
@@ -218,6 +219,19 @@ export function buildApi(service: Service): FastifyInstance {
 
     // What the scripts on this Mac last said. A tile that is looked at asks, and that is what makes them run.
     scope.get("/v1/scripts", () => service.scripts.list());
+    // They run as the owner, so only the Mac itself can put one in.
+    scope.put<Id>("/v1/scripts/:id", async (request, reply) => {
+      fromMac(request);
+      const { about, ...script } = check(z.strictObject({ every: z.number(), text: z.string(), about: z.string().trim().min(1).max(600) }), request.body);
+      service.scripts.stand(check(ScriptInput, { ...script, name: request.params.id }), about);
+      return reply.code(204).send();
+    });
+    scope.delete<Id>("/v1/scripts/:id", async (request, reply) => {
+      fromMac(request);
+      service.scripts.unstand(request.params.id);
+      service.tiles.settle();
+      return reply.code(204).send();
+    });
     scope.get<{ Params: { id: string }; Querystring: { look?: string; now?: string } }>("/v1/scripts/:id", (request) => service.scripts.read(request.params.id, { look: request.query.look === "true", now: request.query.now === "true" }));
 
     // Drafts of tiles for this phone to try. The line is held while there is none.

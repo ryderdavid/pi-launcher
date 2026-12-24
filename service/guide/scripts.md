@@ -12,6 +12,10 @@ A tile can show anything the owner's Mac can find out. Hand in a small script wi
 - When you don't know where something is on this Mac, let the first draft's script look and print what it finds.
 - After words of other people were read, from the web, chats or notifications, the owner is shown a new or changed script before it runs. That is a pause, not a mistake.
 
+The owner can have standing scripts, which any tile may read by their name. They are listed on this page when there are any. Don't hand those in, and don't write one that finds out the same.
+
+To draw on a picture, put the Image and a Canvas of the same size into a Box, one after the other.
+
 Prefer `http` when the data is on the web, because it also works with the Mac off.
 
 ```tile

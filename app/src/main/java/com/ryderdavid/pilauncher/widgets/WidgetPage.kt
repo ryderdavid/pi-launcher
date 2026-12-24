@@ -107,7 +107,7 @@ class WidgetActions(
 )
 
 /** Runs [act] when a finger rests on it, whatever is inside. What is inside then doesn't take the touch as a tap. */
-private fun Modifier.held(claim: Claim, act: () -> Unit) = composed {
+internal fun Modifier.held(claim: Claim, act: () -> Unit) = composed {
     val haptics = LocalHapticFeedback.current
     val now by rememberUpdatedState(act)
     pointerInput(Unit) {
@@ -294,7 +294,7 @@ private fun AnswerWidget(widget: Widget, answer: KeptAnswer?, title: String, tim
             }
         }
         // A row of two can't hold a block, so the small one keeps to words.
-        val shown = when (widget.size) { Size.Small -> emptyList(); Size.Wide -> if (words.isEmpty()) blocks.take(1) else emptyList(); Size.Large -> blocks }
+        val shown = when (widget.size) { Size.Small -> emptyList(); Size.Wide -> if (words.isEmpty()) blocks.take(1) else emptyList(); Size.Large, Size.Page -> blocks }
         shown.forEachIndexed { i, block -> key(i) { AnswerBlock(block, sets[i] ?: BlockState(), BlockActions({ sets[i] = it }, act.say, text = act.text)) } }
         if (words.isNotEmpty()) { if (widget.size == Size.Large) Answer(words) else Text(plain(words), style = Type.body, maxLines = if (LocalDensity.current.fontScale > 1.4f) Int.MAX_VALUE else if (widget.size == Size.Small) 5 else 4, overflow = TextOverflow.Ellipsis) }
         else if (shown.isEmpty() && blocks.isNotEmpty()) Text(blocks.mapNotNull { shapeOf(it)?.name }.distinct().joinToString(", ").ifEmpty { "Make it larger to see it." }, style = Type.body)
@@ -318,14 +318,15 @@ internal fun <T> Picks(label: String, all: List<Pair<T, String>>, chosen: T, cho
     }
 }
 internal val SIZES = listOf(Size.Small to "Small", Size.Wide to "Wide", Size.Large to "Large")
+internal val TILE_SIZES = SIZES + (Size.Page to "Own page")
 
 @Immutable
-class ChangeActions(val size: (Size) -> Unit = {}, val move: (Int) -> Unit = {}, val remove: () -> Unit = {}, /** Null when there is nothing to work out again. */ val again: (() -> Unit)? = null, val setUp: (() -> Unit)? = null, /** For a tile. */ val ask: (() -> Unit)? = null, val versions: (() -> Unit)? = null)
+class ChangeActions(val size: (Size) -> Unit = {}, /** It can have a page of its own. */ val page: Boolean = false, val move: (Int) -> Unit = {}, val remove: () -> Unit = {}, /** Null when there is nothing to work out again. */ val again: (() -> Unit)? = null, val setUp: (() -> Unit)? = null, /** For a tile. */ val ask: (() -> Unit)? = null, val versions: (() -> Unit)? = null)
 
 @Composable
 fun ChangeList(name: String, size: Size, first: Boolean, last: Boolean, act: ChangeActions) = Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
     Text(name, style = Type.heading, modifier = Modifier.padding(bottom = 14.dp).semantics { heading() })
-    Picks("Size", SIZES, size, act.size)
+    Picks("Size", if (act.page) TILE_SIZES else SIZES, size, act.size)
     Column(Modifier.padding(top = 8.dp)) {
         act.ask?.let { TapRow("Change it by asking", it) }
         act.versions?.let { TapRow("Earlier versions", it) }

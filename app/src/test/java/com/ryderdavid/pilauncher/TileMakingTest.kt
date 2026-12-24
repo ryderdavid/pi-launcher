@@ -142,6 +142,13 @@ class TileMakingTest {
         assertEquals(emptyList<String>(), good.errors); assertNotNull(good.picture)
     }
 
+    @Test fun `A page that has to be scrolled`() {
+        looks = Looks(352, false, 1f, 500)
+        fun page(rows: Int) = check("size: page\nColumn { for i in range($rows) { Text { text: \"fish \${i}\" } } }", size = "page")
+        val fits = page(5); assertEquals(emptyList<String>(), fits.notes); assertEquals("all of the page", 500, fits.height)
+        val long = page(40); assertTrue(long.notes.toString(), long.notes.single().let { it.startsWith("It is ") && it.endsWith("and 500 can be seen without scrolling.") })
+    }
+
     @Test fun `only wrong with nothing yet`() {
         web.pages["https://a.test"] = { "fine" }
         val seen = check("source n = http(\"https://a.test\")\nText { text: n.there ? n.data : \"wait\"; fontSize: n.there ? 15 : 8 }")

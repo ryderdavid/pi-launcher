@@ -162,7 +162,8 @@ CREATE TABLE health (name TEXT PRIMARY KEY, ok_at INTEGER, bad_at INTEGER, why T
 `,
   `
 -- Programs that feed tiles, under their name, with what each last printed. "every" is in seconds.
-CREATE TABLE scripts (id TEXT PRIMARY KEY, every INTEGER NOT NULL, text TEXT NOT NULL, said TEXT, at INTEGER, problem TEXT, tried_at INTEGER, created_at INTEGER NOT NULL) STRICT;
+-- "about" is what a standing script of the owner's tells. Others belong to tiles and have none.
+CREATE TABLE scripts (id TEXT PRIMARY KEY, about TEXT, every INTEGER NOT NULL, text TEXT NOT NULL, said TEXT, at INTEGER, problem TEXT, tried_at INTEGER, created_at INTEGER NOT NULL) STRICT;
 -- Drafts of tiles, and what the phone said when it tried each. "making" is the piece of work a draft belongs to; only its latest counts.
 CREATE TABLE drafts (
   id TEXT PRIMARY KEY, making TEXT NOT NULL, n INTEGER NOT NULL, phone TEXT, size TEXT NOT NULL, text TEXT NOT NULL, scripts TEXT NOT NULL, asked_at INTEGER NOT NULL,

@@ -122,7 +122,7 @@ class Parts(context: Context, apps: Apps? = null, client: Client = Client(), lin
     val checks = Checks(scope, mac, Checker(stage ?: HiddenStage(context), tiles.feeds, held = tiles::held) {
         val now = context.resources.configuration
         // The open phone has two pages next to each other.
-        Looks((if (now.screenWidthDp >= 600) now.screenWidthDp / 2 else now.screenWidthDp) - 32, now.isNightModeActive, now.fontScale)
+        Looks((if (now.screenWidthDp >= 600) now.screenWidthDp / 2 else now.screenWidthDp) - 32, now.isNightModeActive, now.fontScale, (now.screenHeightDp - AROUND_A_PAGE).coerceAtLeast(320))
     }::check)
     val widgets = Widgets(context, scope, store, mac, { screen }, io, dropTile = tiles::forget)
     init { mac.onDraft = checks::expect }
@@ -138,7 +138,7 @@ class Parts(context: Context, apps: Apps? = null, client: Client = Client(), lin
     val talking = Talking(scope, mac, chats, listener, mouth ?: PhoneMouth(context)) { mayListen(context) }
     val alerts = Alerts(context, mac).also { alerts -> mac.onChange = alerts::follow }
 
-    private companion object { val SHOWS_CHATS = Regex("""\bpi\s*\.\s*chats\b""") }
+    private companion object { /** The bars, the row of pages and the bar to ask, in dp. */ const val AROUND_A_PAGE = 206; val SHOWS_CHATS = Regex("""\bpi\s*\.\s*chats\b""") }
 
     fun healthyAfter(guard: CrashGuard) = scope.launch { delay(CrashGuard.HEALTHY); guard.healthy() }
 }

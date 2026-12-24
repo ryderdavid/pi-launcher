@@ -250,7 +250,12 @@ class Feeds(private val folder: File, private val house: StateFlow<HouseNow>, pr
     // ---- Pictures ----
 
     private val pictures = object : LruCache<String, ImageBitmap>(24_000_000) { override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 }
-    suspend fun picture(url: String): ImageBitmap? = if (url.startsWith("media:")) around.player.art(url) else pictures[url] ?: kotlinx.coroutines.withContext(io) {
+    /** One that a script printed, as "data:image/jpeg;base64,...". */
+    private suspend fun printed(address: String): ImageBitmap? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val key = "data:${address.length}:${address.hashCode()}"
+        pictures[key] ?: runCatching { android.util.Base64.decode(address.substringAfter(";base64,"), android.util.Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap() }.getOrNull()?.also { pictures.put(key, it) }
+    }
+    suspend fun picture(url: String): ImageBitmap? = if (url.startsWith("media:")) around.player.art(url) else if (url.startsWith("data:image/")) printed(url) else pictures[url] ?: kotlinx.coroutines.withContext(io) {
         runCatching {
             http.newCall(Request.Builder().url(url).build()).execute().use { said ->
                 if (!said.isSuccessful || said.body.source().request(MOST * 4 + 1)) return@runCatching null

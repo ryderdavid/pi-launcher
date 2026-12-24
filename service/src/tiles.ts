@@ -13,7 +13,7 @@ import type { RunRow } from "./store.ts";
 import { type Seen, tool, type Tool } from "./tools/types.ts";
 import { newId, ServiceError, sha256 } from "./util.ts";
 
-const SIZES = ["small", "wide", "large"] as const;
+const SIZES = ["small", "wide", "large", "page"] as const;
 const Name = z.string().trim().min(1).max(80);
 export const NewMaking = z.strictObject({
   words: z.string().trim().min(1).max(4000), size: z.enum(SIZES),
@@ -28,6 +28,16 @@ const Draft = z.strictObject({
 });
 const PAGES = ["parts", "data", "drawing", "functions", "taps", "scripts"] as const;
 const Help = z.strictObject({ page: z.enum(PAGES) });
+/** What a script prints, cut short, so Pi sees the shape of it. */
+function shape(said: string): string {
+  const short = (v: unknown, deep: number): unknown =>
+    typeof v === "string" ? (v.length > 60 ? `${v.slice(0, 40)}… (${v.length} characters)` : v)
+    : Array.isArray(v) ? [...v.slice(0, 1).map((x) => short(x, deep + 1)), ...(v.length > 1 ? [`… ${v.length - 1} more`] : [])]
+    : v && typeof v === "object" ? (deep > 6 ? "…" : Object.fromEntries(Object.entries(v).slice(0, 40).map(([k, x]) => [k, short(x, deep + 1)])))
+    : v;
+  try { return JSON.stringify(short(JSON.parse(said), 0)).slice(0, 6000); } catch { return said.slice(0, 600); }
+}
+
 export const TRY_TILE = { name: "try_tile", description: "Hand in a draft of the tile. The owner's phone tries it with their own data. You get the mistakes, or a picture of it.", schema: Draft, label: () => "Try a draft on the phone" };
 export const TILE_HELP = { name: "tile_help", description: "Read one page about tiles: parts (what a tile is made of), data (what it can read), drawing (on a Canvas), functions, taps (what a touch can do), scripts (on the owner's Mac).", schema: Help, label: ({ page }: z.infer<typeof Help>) => `Read about ${page}` };
 const guide = (page: string): string => readFileSync(new URL(`../guide/${page}.md`, import.meta.url), "utf8");
@@ -100,7 +110,7 @@ export class Tiles {
         }
         const scripts = was ? (JSON.parse(was.scripts) as ScriptInput[]) : [];
         db.insert("makings", { id, phone, words: input.words, size: input.size, tile_id: input.tile?.id ?? null, status: "working", tries: 0, web: was?.web ?? 0, allowed: JSON.stringify([...scripts.map((s) => sha256(s.text)), ...(JSON.parse(was?.servers ?? "[]") as string[]).map((s) => SERVER + s)]), created_at: at, updated_at: at });
-        const asked = { words: input.words, size: input.size, guide: guide("start") };
+        const asked = { words: input.words, size: input.size, guide: guide("start"), standing: this.#scripts.standing() };
         this.#work(id, was ? changeTile({ ...asked, text: was.text, scripts }) : makeTile(asked), input.words, true);
       });
     return this.view(id);
@@ -213,8 +223,9 @@ export class Tiles {
   /** Scripts follow the tiles that are kept now: those of their present versions, and no others. */
   settle(): void {
     const wanted = new Map(this.#kept().flatMap((version) => (JSON.parse(version.scripts) as ScriptInput[]).map((s) => [s.name, s] as const)));
-    for (const script of wanted.values()) this.#scripts.put(script);
-    for (const { id } of this.#scripts.list()) if (!wanted.has(id)) this.#scripts.remove(id);
+    const standing = new Set(this.#scripts.standing().map((s) => s.name));
+    for (const script of wanted.values()) if (!standing.has(script.name)) this.#scripts.put(script);
+    for (const { id } of this.#scripts.list()) if (!wanted.has(id) && !standing.has(id)) this.#scripts.remove(id);
   }
   #kept(except?: string): VersionRow[] {
     return this.#core.db.all<VersionRow>("SELECT v.* FROM tile_versions v JOIN tiles t ON t.id=v.tile_id AND t.version=v.n WHERE t.removed_at IS NULL AND t.id IS NOT ?", except ?? null);
@@ -258,7 +269,9 @@ export class Tiles {
     if (page === "taps") return `Pi's jobs: ${this.#core.db.all<{ title: string }>("SELECT title FROM jobs WHERE deleted_at IS NULL").map((job) => job.title).join(", ") || "none yet"}.`;
     if (page === "scripts") {
       const all = [...new Map(this.#kept().flatMap((v) => (JSON.parse(v.scripts) as ScriptInput[]).map((s) => [s.name, v.name] as const))).entries()];
-      return all.length ? `Scripts that feed other tiles already, which this one can read too:\n${all.map(([script, tile]) => `${script}, for ${tile}`).join("\n")}` : "";
+      const standing = this.#scripts.standing();
+      const own = standing.length ? `The owner's standing scripts. Read them by their name and don't hand them in:\n${standing.map((s) => `${s.name}, every ${s.every} seconds: ${s.about}${s.said ? `\nIt prints: ${shape(s.said)}` : ""}`).join("\n")}\n\n` : "";
+      return own + (all.length ? `Scripts that feed other tiles already, which this one can read too:\n${all.map(([script, tile]) => `${script}, for ${tile}`).join("\n")}` : "");
     }
     return "";
   }
@@ -302,11 +315,13 @@ export class Tiles {
     if (row.tile_id) add(this.#version(row.tile_id).scripts);
     for (const { inputs } of db.all<{ inputs: string }>("SELECT inputs FROM drafts WHERE making=? ORDER BY n", row.id)) add(inputs);
     for (const s of handed) known.set(s.name, s);
-    const names = scriptsIn(text), missing = names.find((name) => !known.has(name));
+    const names = scriptsIn(text), own = new Set(this.#scripts.standing().map((s) => s.name)), missing = names.find((name) => !known.has(name) && !own.has(name));
+    const mine = handed.find((s) => own.has(s.name));
+    if (mine) return `The draft wasn't tried. ${mine.name} is a standing script of the owner. Read it as it is, or give yours another name.`;
     if (missing) return `The draft wasn't tried. It reads pi.script("${missing}"), and there is no such script. Hand it in with the draft.`;
     const idle = handed.find((s) => !names.includes(s.name));
     if (idle) return `The draft wasn't tried. You handed in the script ${idle.name}, and the tile doesn't read it with pi.script("${idle.name}").`;
-    const all = names.map((name) => known.get(name)!), taken = this.#taken(row.tile_id, all);
+    const all = names.filter((name) => !own.has(name)).map((name) => known.get(name)!), taken = this.#taken(row.tile_id, all);
     if (taken) return `The draft wasn't tried. Another tile has a different script called ${taken}. Give yours another name.`;
     return all;
   }
@@ -324,6 +339,9 @@ export class Tiles {
     const bad = ran.filter((r) => r.problem);
     if (bad.length) return { say: this.#count(row, `The draft wasn't tried, because its script failed.\n${bad.map((r) => `${r.script.name}: ${r.problem}\n${r.complaint.slice(-2000)}`).join("\n")}`), picture: null, draft: null };
     const said: Record<string, ScriptSaid> = Object.fromEntries(ran.map((r) => [r.script.name, { at: now() / 1000, text: r.text, problem: null, every: r.script.every }]));
+    // The owner's own ones run as they always do.
+    const own = new Set(this.#scripts.standing().map((s) => s.name));
+    for (const name of scriptsIn(text)) if (own.has(name)) said[name] = await this.#scripts.read(name, { look: true, now: false });
     const { tries } = db.get<{ tries: number }>("UPDATE makings SET tries=tries+1, updated_at=? WHERE id=? RETURNING tries", now(), row.id)!;
     const { id, checked } = await this.#checks.ask({ making: row.id, phone: row.phone, size, text, scripts: said, line, inputs: JSON.stringify(scripts), servers: serversIn(this.#row(row.id).allowed) }, signal);
     if (!checked) return null;

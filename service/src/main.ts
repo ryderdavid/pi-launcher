@@ -9,7 +9,7 @@
 //   main.ts scripts    what feeds tiles from this Mac
 //   main.ts version    which version is running
 import { spawnSync } from "node:child_process";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import qrcode from "qrcode-generator";
@@ -65,6 +65,9 @@ const HELP = `Pi launcher, on this Mac.
   pi-launcher hands-off on|off  on: look only, nothing real is changed. off: Pi may act, by your rules
   pi-launcher key NAME          put in a new key, such as fastmail. It isn't shown while you paste it
   pi-launcher scripts           what feeds your tiles from this Mac, and when each last ran
+  pi-launcher scripts add NAME FILE SECONDS "what it tells"
+                                a script of your own that any tile may read
+  pi-launcher scripts remove NAME
   pi-launcher version           which version is running`;
 
 async function main([command, ...rest]: string[]): Promise<void> {
@@ -112,6 +115,15 @@ async function main([command, ...rest]: string[]): Promise<void> {
       return console.log(restarted ? "Saved, and Pi is starting again with it." : "Saved. Pi uses it the next time it starts.");
     }
     case "scripts": {
+      const [what, name = "", file = "", seconds = "", ...about] = rest;
+      if (what === "add") {
+        await ask(config, "PUT", `/v1/scripts/${encodeURIComponent(name)}`, { text: readFileSync(file, "utf8"), every: Number(seconds), about: about.join(" ") });
+        return console.log(`${name} is there for every tile now.`);
+      }
+      if (what === "remove") {
+        await ask(config, "DELETE", `/v1/scripts/${encodeURIComponent(name)}`);
+        return console.log(`${name} is gone.`);
+      }
       const scripts = await ask(config, "GET", "/v1/scripts");
       const last = (s: any) => (s.at ? `last worked ${date(s.at)}` : "hasn't worked yet") + (s.problem ? `, and then: ${s.problem}` : "");
       return console.log(scripts.length ? scripts.map((s: any) => `${s.id}  every ${s.every >= 120 ? `${Math.round(s.every / 60)} minutes` : `${s.every} seconds`} while a tile shows it, ${last(s)}\n  ${s.file}`).join("\n") : "No tile reads a script yet.");

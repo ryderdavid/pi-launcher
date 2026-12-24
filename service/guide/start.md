@@ -4,7 +4,7 @@ A tile is one file. It says what it reads and what it shows. The phone works it 
 
 ```tile
 tile "Parcels" {
-  size: wide                       // small, wide or large
+  size: wide                       // small, wide, large or page
   // Sources come first. Each has: allowed, there, at (seconds, from when), error, and its own fields.
   source parcels = http("https://example.com/parcels.json") every 10m json
   source now = clock               // now.time, in seconds, every minute

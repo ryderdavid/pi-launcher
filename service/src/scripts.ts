@@ -15,7 +15,7 @@ export const ScriptInput = z.strictObject({
   text: z.string().max(200_000).regex(/^#!\s*\//, "the first line says what runs it, like #!/usr/bin/env python3"),
 });
 export type ScriptInput = z.infer<typeof ScriptInput>;
-type Row = Omit<ScriptInput, "name"> & { /** Its name. */ id: string; said: string | null; at: number | null; problem: string | null; tried_at: number | null; created_at: number };
+type Row = Omit<ScriptInput, "name"> & { /** Its name. */ id: string; /** What a standing one tells. */ about: string | null; said: string | null; at: number | null; problem: string | null; tried_at: number | null; created_at: number };
 /** As a phone reads it. Times are in seconds, like everything in a tile. */
 export type ScriptSaid = { at: number | null; text: string | null; problem: string | null; every: number };
 export type Ran = { text: string; problem: string | null; /** What it complained about, for Pi. */ complaint: string };
@@ -48,6 +48,18 @@ export class Scripts {
     return row;
   }
 
+  /** One of the owner's own, which any tile may read. It stays when none does. */
+  stand(input: ScriptInput, about: string): void {
+    this.put(input);
+    this.#core.db.update("scripts", input.name, { about });
+  }
+  unstand(name: string): void {
+    if (this.#row(name).about === null) throw new ServiceError(409, "tile_script", `${name} belongs to a tile and goes with it.`);
+    this.remove(name);
+  }
+  standing(): { name: string; every: number; about: string; said: string | null }[] {
+    return this.#core.db.all<Row>("SELECT * FROM scripts WHERE about IS NOT NULL ORDER BY id").map(({ id, every, about, said }) => ({ name: id, every, about: about!, said }));
+  }
   /** Keeps one, new or changed. What the old one printed stays only while the words are the same. */
   put(input: ScriptInput): void {
     const { db, now } = this.#core;

@@ -54,6 +54,8 @@ const commands: Record<string, (rest: string) => unknown> = {
   change: async (rest) => { if (!tile) throw new Error("Keep one first."); id = `trial-${Date.now()}`; from = Date.now(); tiles.start(id, null, { words: rest, size: tile.size, tile: { id: tile.id, name: tile.name, text: tile.text } }); await done(); },
   tell: async (rest) => { from = Date.now(); tiles.tell(id, rest || null); await done(); },
   script: async (rest) => { from = Date.now(); say(JSON.stringify(tiles.view(id).scripts)); tiles.answer(id, rest === "yes"); await done(); },
+  // stand NAME FILE SECONDS what it tells
+  stand: (rest) => { const [name = "", file = "", every = "60", ...about] = rest.split(" "); world.service.scripts.stand({ name, every: Number(every), text: readFileSync(file, "utf8") }, about.join(" ")); say("STANDS", name); },
   keep: () => { const got = tiles.keep(id).tile; tile = { id: got.id, name: got.name, text: got.text, size: got.size }; say("KEPT", got.name, got.version); },
   // For one that was asked for on the phone itself.
   watch: async () => { from = Date.now(); while (!tiles.list().length) await new Promise((next) => setTimeout(next, 300)); id = tiles.list()[0]!.id; from = Date.now(); await done(); },
