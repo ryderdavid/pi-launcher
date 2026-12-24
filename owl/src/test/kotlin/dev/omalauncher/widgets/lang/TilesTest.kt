@@ -138,6 +138,8 @@ class TilesTest {
         refused("Slider { onSubmit: ask(value) }", "Slider only has onChange, not onSubmit")
     }
 
+    @Test fun aDay() { assertEquals(86_400.0, Compiler.compile("tile \"t\" {\nsource a = http(\"https://a.test\") every 1d\nText { text: a.data }\n}").sources.single().every, 0.0) }
+
     @Test fun whatStays() {
         val p = Compiler.compile("tile \"t\" {\nstate a = [1] persist\nstate persist = 2\nstate b = 0\nText { text: persist + b }\n}")
         assertEquals(listOf("a" to true, "persist" to false, "b" to false), p.globals.filterIsInstance<Global.State>().map { it.name to it.persist })

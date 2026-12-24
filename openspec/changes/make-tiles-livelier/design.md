@@ -26,7 +26,7 @@
 ### Assumed, and settled by the first tasks
 
 - Working out one drawing 30 times a second is cheap enough on the A35.
-- Android lets the owner give this access to an app that didn't come from the store, after "Allow restricted settings". Listening, answering and media control were seen on the emulator and the A35 with the access given over adb. The owner's own way through the settings is still to be seen.
+- Android lets the owner give this access to an app that didn't come from the store, after "Allow restricted settings". Listening, answering and media control were seen on the emulator and the A35 with the access given over adb. The owner's own way through the settings was seen on the emulator.
 
 ## Decisions
 
@@ -86,12 +86,12 @@ Claude Sonnet 5.6, low thinking, 23 December 2026, on the emulator with an inven
 | Last message of each person, with an answer | chats | 2 | 23 | $0.07 |
 | The same, asked on the phone's own page | chats | not noted | under 45 | $0.06 |
 
-The last one was kept and used by touch: the chat app got the answer, and the strip said what went to whom. Not seen yet: the same on the A35, which is locked, and the owner's own way through Android's settings to the access.
+The last one was kept and used by touch: the chat app got the answer, and the strip said what went to whom. Not seen yet: the same on the A35, which is locked.
 
 What it showed:
 
-- The packing list is empty after the launcher starts again, because states live only in memory. Omalauncher has `persist` for this. The guide now says so; keeping them needs a change of its own.
-- A tap can't clear all notifications at once. Pi wrote out twenty places instead. Omalauncher has `notification("clear")`.
+- The packing list is empty after the launcher starts again, because states lived only in memory. Solved in `tiles-that-remember`.
+- A tap can't clear all notifications at once. Pi wrote out twenty places instead. Solved there too.
 - `padding` of the tile itself takes one number, and Pi gave two. The guide says so now.
 
 ## Risks

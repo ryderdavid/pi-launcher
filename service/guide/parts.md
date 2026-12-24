@@ -23,7 +23,7 @@ A tile grows taller with what is in it. `tileWidth` and `tileHeight` are the roo
 A drawing that moves by itself uses `time`. See the page about drawing.
 
 ## All parts
-Every part takes: width, height, size, fill (true, width, height), weight (a share of the Row), padding (one number, [sides, top and bottom], or [left, top, right, bottom]), background, border, borderColor, radius, opacity (0 to 1), rotation, scale, offset ([x, y]), clip, visible, says, onTap.
+Every part takes: width, height, size, fill (true, width, height), weight (a share of the Row), padding (one number, [sides, top and bottom], or [left, top, right, bottom]), background, border (its width, or only a colour), borderColor, radius, opacity (0 to 1), rotation, scale, offset ([x, y]), clip, visible, says, onTap.
 
 Colours that follow light and dark: accent, background, foreground, muted, surface, border, red, green, yellow, blue, magenta, cyan, orange, purple, brown, white, black, and `transparent`. Others are written `#rrggbb`. A background can be `linear(0, 0, 1, 1, [blue, purple])` or `radial(0.5, 0.5, 0.7, [yellow, orange])`, in shares of the part.
 

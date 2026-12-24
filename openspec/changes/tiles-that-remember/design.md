@@ -23,6 +23,23 @@ With the kept values, which is also what the picture shows, and with none. Pi ge
 ### R5. Clearing
 `notification("clear")` clears what Android lets be cleared, and `notification("clear", n.app)` that of one app. An app that isn't known clears nothing: it must never turn into clearing everything.
 
+## Tried with a real model
+
+Claude Sonnet 5.6, low thinking, 23 December 2026, on the emulator with an invented chat. No request was corrected.
+
+| Asked for | Drafts | Seconds | Cost |
+|---|---|---|---|
+| Packing list | 1 | 13 | $0.04 |
+| Notifications by app, with clearing | 2 | 25 | $0.08 |
+| Coffees today | 1 | 8 | $0.03 |
+| Newest chat message in French, through a web service | see below | not noted | $0.04 up to the question |
+
+Pi used `persist` and `notification("clear")` by itself, also for the coffees, where nobody asked for something to stay. By touch: what was put into the draft was there after leaving the page, keeping it, stopping the app and installing a newer one over it. Asked for a count of each item, Pi's version showed the old items with a count of 1. Going back to the first version and forward again lost nothing, not even the counts. One tap cleared all notifications. The owner's way through Android's settings to the access works on the emulator.
+
+The French one stopped at the question whether message text may go to that server, before anything was sent. After the yes it worked.
+
+Two faults showed and are corrected: the guide said `1d` and the language refused it, and a border given only as a colour wasn't drawn, so Pi's tick boxes couldn't be seen.
+
 ## Risks
 
 - What is kept is only on this phone. It goes with the app's data, and two phones each have their own.

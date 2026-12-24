@@ -542,6 +542,16 @@ class TilesTest {
         tap("Undo"); until("the second one again") { "v2" in app.parts.tiles.all.value.getValue(id).text }
     }
 
+    @Test fun `a border that is only a colour`() {
+        val edges = "Row { gap: 10\nBox { size: 40; border: red; says: \"colour\" }\nBox { size: 40; border: 2; borderColor: red; says: \"both\" }\nBox { size: 40; border: transparent; says: \"none\" } }"
+        rule.setContent { InFrame(Frame("cover", 296, 600, false, 1f)) { Host(still(edges), Size.Large) } }
+        hear("both"); settle()
+        val whole = android.graphics.Bitmap.createBitmap(1000, 1400, android.graphics.Bitmap.Config.ARGB_8888)
+        rule.runOnIdle { (rule.onAllNodes(hasContentDescription("both"), useUnmergedTree = true).onFirst().fetchSemanticsNode().root as androidx.compose.ui.platform.ViewRootForTest).view.draw(android.graphics.Canvas(whole)) }
+        fun red(name: String): Boolean = rule.onAllNodes(hasContentDescription(name), useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot.let { b -> whole.getPixel(b.center.x.toInt(), b.top.toInt() + 1).let { android.graphics.Color.red(it) > android.graphics.Color.blue(it) + 60 } }
+        assertEquals(listOf(true, true, false), listOf(red("colour"), red("both"), red("none")))
+    }
+
     // ---- What the owner puts in ----
 
     private fun packing(v: Int, more: String = "") = "state items = [] persist\nstate open = false\nsays: \"Packing\"\nColumn { Text { text: \"v$v has \${len(items)}\" }\nfor i in items { Text { text: \"\${i.name}$more\" } }\nInput { placeholder: \"Add\"; clear: true; onSubmit: { items = items + [{name: value}]; open = true } } }"

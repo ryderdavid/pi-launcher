@@ -186,6 +186,7 @@ class Lexer(
             "s", "deg", "dp", "px" -> {}
             "m", "min" -> v *= 60
             "h" -> v *= 3600
+            "d" -> v *= 86_400
             else -> {
                 val m = Regex("""[eE]([+-]?\d+)""").matchAt(src, unitStart)
                 val exp = m?.groupValues?.get(1)?.toIntOrNull()

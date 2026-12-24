@@ -330,7 +330,9 @@ private fun modifierOf(part: Part, scope: Any?, tall: Boolean): Modifier {
     if (part.yes("clip") || part.tap != null && radius > 0f) m = m.clip(RoundedCornerShape(radius.dp))
     val behind = paints.color(p["background"])
     if (behind != null && "background" in part.glides) { val color = glide(part, "background", behind); m = m.drawBehind { drawRoundRect(color.value, cornerRadius = CornerRadius(radius.dp.toPx())) } } else m = m.fill(p["background"], radius, paints)
-    part.n("border")?.takeIf { it > 0 }?.let { m = m.border(room(it), paints.color(p["borderColor"]) ?: Pi.colors.line, RoundedCornerShape(radius.dp)) }
+    // A width, or just a colour.
+    val edge = if (p["border"].let { it != null && it !is Num }) paints.color(p["border"]) else null
+    (if (edge != null) 1.5 else part.n("border"))?.takeIf { it > 0 }?.let { m = m.border(room(it), paints.color(p["borderColor"]) ?: edge ?: Pi.colors.line, RoundedCornerShape(radius.dp)) }
     val says = p["says"]?.takeIf { it != Null }?.text()
     if (says != null) m = m.semantics(mergeDescendants = part.tap != null) { contentDescription = says }
     if (part.tap != null) m = m.touched(part.tap, LocalUse.current, LocalWork.current)
