@@ -1,3 +1,3 @@
 - [x] 1.1 Read the watcher, list dialogs on Now and take them away again, with tests for each scenario
 - [x] 1.2 Keep Studio Launcher in the installer
-- [ ] 1.3 Install the service and see a marked test alert reach the phone
+- [x] 1.3 Install the service and see a marked test alert reach the phone
