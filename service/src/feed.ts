@@ -177,9 +177,9 @@ export class Feed {
     });
   }
 
-  /** Something only the owner can do, away from the phone. It stays until it is settled. */
+  /** Something only the owner can do, away from the phone. It stays until it is settled, and doesn't wait for the end of quiet hours. */
   need(subject: string, title: string, detail: string): void {
-    this.#put(`news:${subject}`, { section: "needs", kind: "news", role: "pi", title, detail, progress: null });
+    this.#put(`news:${subject}`, { section: "needs", kind: "news", role: "pi", title, detail, progress: null }, undefined, true);
   }
   /** What is still open of these. */
   needed(prefix: string): string[] {
@@ -189,7 +189,7 @@ export class Feed {
     this.#remove(`news:${subject}`);
   }
 
-  #put(subject: string, body: Body, at = this.#core.now()): void {
+  #put(subject: string, body: Body, at = this.#core.now(), atNight = false): void {
     const { db } = this.#core;
     const text = JSON.stringify(body);
     let wake: boolean | null = null;
@@ -198,7 +198,7 @@ export class Feed {
       if (before && !before.gone && before.body === text) return;
       let alert: Alert = "none";
       if (body.section === "needs") {
-        alert = before && !before.gone && before.alert !== "none" ? before.alert : isQuiet(this.#core) && !this.#urgent(body) ? "held" : "sent";
+        alert = before && !before.gone && before.alert !== "none" ? before.alert : isQuiet(this.#core) && !atNight && !this.#urgent(body) ? "held" : "sent";
         if (alert === "sent" && (before?.gone || before?.alert !== "sent")) wake = true;
       } else if (before?.alert === "sent" && !before.gone) wake = false;
       this.#write(subject, { section: body.section, body: text, alert, at, gone: 0 });

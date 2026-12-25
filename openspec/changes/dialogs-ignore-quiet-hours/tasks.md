@@ -1,0 +1,2 @@
+- [x] 1.1 Announce a waiting dialog during quiet hours, with a test
+- [ ] 1.2 Install the service and check it
