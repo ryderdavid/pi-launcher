@@ -17,6 +17,10 @@ CONFIG="$HOME/.config/pi-launcher/config.json"
 NODE=/opt/homebrew/bin/node
 DB="$HOME_DIR/launcher.db"
 me="gui/$(id -u)"
+# Starts this Mac's background jobs with one set of macOS permissions (~/Code/studio-launcher). It only accepts the
+# exact command below: after changing it, take a new snapshot there. Without it the service starts by itself.
+LAUNCHER="$HOME/Applications/Studio Launcher.app/Contents/MacOS/studio-launcher"
+through=""; [ -x "$LAUNCHER" ] && through="<string>$LAUNCHER</string><string>$NAME</string><string>--</string>"
 
 stop() {
   launchctl bootout "$me/$NAME" 2>/dev/null || true
@@ -81,7 +85,7 @@ cat > "$PLIST" <<XML
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>$NAME</string>
-  <key>ProgramArguments</key><array><string>$NODE</string><string>--disable-warning=ExperimentalWarning</string><string>$APPS/current/service/src/main.ts</string><string>serve</string></array>
+  <key>ProgramArguments</key><array>$through<string>$NODE</string><string>--disable-warning=ExperimentalWarning</string><string>$APPS/current/service/src/main.ts</string><string>serve</string></array>
   <key>WorkingDirectory</key><string>$HOME_DIR</string>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin</string></dict>
   <key>RunAtLoad</key><true/>

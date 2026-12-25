@@ -14,6 +14,7 @@ import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import qrcode from "qrcode-generator";
 import { type Config, defaultConfigFile, handsOffFile, loadConfig, loadKeys, saveKey } from "./config.ts";
+import { watcher } from "./dialogs.ts";
 import { KEYS, nameOfKey } from "./engine.ts";
 import { Service } from "./service.ts";
 import { message } from "./util.ts";
@@ -77,7 +78,7 @@ async function main([command, ...rest]: string[]): Promise<void> {
     case undefined:
       return console.log(HELP);
     case "serve": {
-      const service = await new Service({ config, keys: loadKeys(config.keysFile), handsOff: () => existsSync(handsOffFile()) }).start();
+      const service = await new Service({ config, keys: loadKeys(config.keysFile), handsOff: () => existsSync(handsOffFile()), dialogs: watcher() }).start();
       for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => void service.stop().then(() => process.exit(0)));
       return;
     }

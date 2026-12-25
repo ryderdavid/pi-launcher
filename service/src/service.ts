@@ -25,6 +25,7 @@ import { Models } from "./models.ts";
 import { showWhy } from "./evidence.ts";
 import { Feed } from "./feed.ts";
 import { Phones } from "./phones.ts";
+import { DialogWatch, type Dialogs } from "./dialogs.ts";
 import { firebaseSender, Push, type Sender } from "./push.ts";
 import { adviceWithout, type Role, Roles } from "./roles.ts";
 import { NEED_FASTMAIL, NEED_HOUSE, NEED_SEARCH, NEED_SERVERS, ROLES } from "./roster.ts";
@@ -76,6 +77,8 @@ export type Options = {
   pushWaits?: number[];
   /** True while nothing outside this Mac may be changed. */
   handsOff?: () => boolean;
+  /** Which permission dialogs wait on this Mac. Without it nobody looks. */
+  dialogs?: Dialogs;
   /** Fetches articles and their pictures. Tests use their own. */
   web?: Web;
 };
@@ -109,6 +112,7 @@ export class Service {
   readonly grow: Grow;
   readonly engine: Engine;
   readonly #mails: MailWatch;
+  readonly #dialogs: DialogWatch | undefined;
   readonly #health: Health;
   readonly #zone: string;
   readonly handsOff: () => boolean;
@@ -192,6 +196,7 @@ export class Service {
     this.chats.awake = (name) => this.awake(name);
     this.runs.found = (run, source) => this.chats.found(run, source.n);
     this.feed = new Feed(this.core, this.approvals, this.runs, (chat) => this.chats.watched(chat));
+    this.#dialogs = options.dialogs && new DialogWatch(this.core, this.feed, options.dialogs);
     this.brief = new Brief(this.core, this.jobs, this.runs, this.approvals, fastmail);
     this.reading = new Reading(this.core, config.vault ? new Vault(config.vault, this.handsOff) : undefined, options.web);
     this.chats.watchedChanged = (chat) => this.feed.watchedChanged(chat);
@@ -268,6 +273,7 @@ export class Service {
     this.approvals.due();
     this.jobs.tick();
     this.#mails.tick();
+    this.#dialogs?.tick();
     this.runs.pump();
     this.feed.tick();
     this.reading.tick();
@@ -292,6 +298,7 @@ export class Service {
     await this.scripts.close();
     await this.reading.close();
     await this.#mails.close();
+    await this.#dialogs?.close();
     await this.approvals.close();
     this.chats.close();
     this.feed.close();
