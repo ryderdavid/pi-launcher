@@ -29,11 +29,15 @@ The notification SHALL show the real title and, for short `ask` items, approve a
 - **THEN** its notification disappears
 
 ### Requirement: Alerts respect the day
-Quiet hours SHALL hold alerts until they end, except for kinds the owner marked urgent.
+Quiet hours SHALL hold alerts until they end, except for kinds the owner marked urgent and for a permission dialog waiting on the Mac.
 
 #### Scenario: Quiet hours
 - **WHEN** a normal card arrives at night
 - **THEN** it waits on Now without a sound
+
+#### Scenario: Dialog at night
+- **WHEN** a permission dialog has waited for a minute during quiet hours
+- **THEN** the phone is told at once, and other alerts are still held
 
 ### Requirement: A dialog waiting on the Mac reaches the phone
 When a macOS permission dialog has had no answer for a minute, the service SHALL list it under "Needs you" once, naming the program, what it asks for and since when. The entry SHALL go when the dialog is answered, and SHALL NOT offer an answer the service can't give.
