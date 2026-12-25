@@ -3,6 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
+import { type Dialog, parseDialogs } from "../src/dialogs.ts";
 import { firebaseSender, type Wake } from "../src/push.ts";
 import { Phone } from "./phone.ts";
 import { outbox, propose, until, World } from "./world.ts";
@@ -29,6 +30,62 @@ describe("phone-alerts", () => {
     assert.deepEqual(Object.keys(sent[0]!), ["to", "data", "loud"]);
     assert.deepEqual([sent[0]!.to, sent[0]!.loud, Object.keys(sent[0]!.data)], ["address-1", true, ["look"]]);
     assert.match(sent[0]!.data.look, /^[0-9a-f]{20}$/);
+  });
+
+  describe("a dialog on the Mac", () => {
+    let waiting: Dialog[] | null;
+    const needs = async () => ((await world.call("GET", "/v1/feed")).entries as { section?: string; title: string; detail: string }[]).filter((e) => e.section === "needs");
+    /** Looks once, and waits for it. */
+    const look = async (ms: number) => { world.pass(ms); await new Promise((done) => setTimeout(done, 50)); };
+    beforeEach(async () => {
+      waiting = [];
+      await world.restart({}, { push: async (wake) => (sent.push(wake), "sent"), pushWaits: [0], dialogs: async () => waiting });
+      waiting = [{ app: "/opt/homebrew/bin/python3.15", service: "kTCCServiceSystemPolicyRemovableVolumes", at: world.now() }];
+    });
+
+    test("Nobody at the Mac", async () => {
+      await look(61_000);
+      await until(() => sent.length === 1, "a push");
+      const [entry, ...more] = await needs();
+      assert.equal(more.length, 0);
+      assert.match(entry!.detail, /^python3\.15 wants files on an external drive, since 12:00\sPM\. /);
+      for (let i = 0; i < 5; i++) await look(3_600_000);
+      assert.equal(sent.length, 1);
+      assert.doesNotMatch(JSON.stringify(sent), /python/);
+    });
+
+    test("Answered at the Mac", async () => {
+      await look(61_000);
+      await until(() => sent.length === 1, "a push");
+      waiting = [];
+      await look(30_000);
+      assert.equal((await needs()).length, 0);
+      await until(() => sent.length === 2, "the push that takes it away");
+      assert.equal(sent[1]!.loud, false);
+    });
+
+    test("Answered quickly", async () => {
+      await look(30_000);
+      waiting = [];
+      await look(60_000);
+      assert.deepEqual([sent.length, (await needs()).length], [0, 0]);
+    });
+
+    test("The watcher can't say", async () => {
+      await look(61_000);
+      waiting = null;
+      await look(30_000);
+      assert.equal((await needs()).length, 1);
+      assert.equal(parseDialogs("no json"), null);
+      assert.equal(parseDialogs(JSON.stringify({ monitor: "stale", events: [] })), null);
+      assert.deepEqual(parseDialogs(JSON.stringify({ monitor: "running", events: [{ observed_at: "2026-12-25T10:15:41+00:00", app: "a", service: "s" }] })), [{ app: "a", service: "s", at: Date.UTC(2026, 11, 25, 10, 15, 41) }]);
+    });
+
+    test("one without a recorded answer isn't kept for ever", async () => {
+      await look(61_000);
+      await look(86_400_000);
+      assert.equal((await needs()).length, 0);
+    });
   });
 
   test("the message to Firebase holds nothing else", async () => {

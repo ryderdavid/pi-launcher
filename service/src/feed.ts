@@ -177,6 +177,18 @@ export class Feed {
     });
   }
 
+  /** Something only the owner can do, away from the phone. It stays until it is settled. */
+  need(subject: string, title: string, detail: string): void {
+    this.#put(`news:${subject}`, { section: "needs", kind: "news", role: "pi", title, detail, progress: null });
+  }
+  /** What is still open of these. */
+  needed(prefix: string): string[] {
+    return this.#core.db.all<{ subject: string }>("SELECT subject FROM feed WHERE gone=0 AND section='needs' AND subject LIKE 'news:%'").map((row) => row.subject.slice(5)).filter((subject) => subject.startsWith(prefix));
+  }
+  settled(subject: string): void {
+    this.#remove(`news:${subject}`);
+  }
+
   #put(subject: string, body: Body, at = this.#core.now()): void {
     const { db } = this.#core;
     const text = JSON.stringify(body);
