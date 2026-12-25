@@ -17,6 +17,8 @@ One signed Android app and one Mac service. How to install: [INSTALL.md](INSTALL
 | Always on, Tools, Skills, Engine, teaching new abilities | `add-control-and-grow` | done |
 | Journeys, speed, the long run, this release | `finish-and-release` | done |
 | Pages that move, and follow the finger (1.0.2) | `move-between-pages` | done |
+| The phone hears about a dialog waiting on the Mac | `tell-about-mac-dialogs` | done |
+| Those alerts come through quiet hours | `dialogs-ignore-quiet-hours` | done |
 
 ## What was tested where
 

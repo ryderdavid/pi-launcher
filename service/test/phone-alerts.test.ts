@@ -54,6 +54,18 @@ describe("phone-alerts", () => {
       assert.doesNotMatch(JSON.stringify(sent), /python/);
     });
 
+    test("Dialog at night", async () => {
+      world.offset += 14 * 3_600_000;
+      waiting = [];
+      await world.ask({ tools: [propose([outbox("one")])] });
+      waiting = [{ app: "com.example.app", service: "kTCCServiceMicrophone", at: world.now() }];
+      await look(61_000);
+      await until(() => sent.length === 1, "a push for the dialog");
+      const entries = (await world.call("GET", "/v1/feed")).entries as { kind?: string; section?: string; alert?: string }[];
+      assert.deepEqual(entries.filter((e) => e.section === "needs").map((e) => `${e.kind} ${e.alert}`).sort(), ["card held", "news sent"]);
+      assert.equal(sent.length, 1);
+    });
+
     test("Answered at the Mac", async () => {
       await look(61_000);
       await until(() => sent.length === 1, "a push");
